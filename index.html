@@ -300,6 +300,19 @@ nav button.on{background:var(--bg);color:var(--ink)}
 
 <section id="tab-report" class="hide">
   <div class="panel">
+    <h2>전체 기록 (로그)</h2>
+    <p>대리점·제조원·물류·사무실의 모든 요청, 답변, 상태 변경, 전달, 전산 반영, 공지 발송·읽음, 업무보드 처리가 자동으로 남습니다. 누가 보내고 누가 받았는지 확인할 수 있습니다.</p>
+    <div class="bar" style="margin-bottom:10px">
+      <input type="date" id="lgFrom" style="width:auto"><span class="note">~</span><input type="date" id="lgTo" style="width:auto">
+      <select id="lgArea"><option value="">모든 구분</option><option>업체요청</option><option>업무보드</option><option>공지</option></select>
+      <select id="lgOrg"><option value="">모든 업체·사람</option></select>
+      <input id="lgQ" type="search" placeholder="내용·이름 검색">
+      <button type="button" class="ghost" id="lgCsv">엑셀(CSV)</button>
+    </div>
+    <p class="note" id="lgCount"></p>
+    <div class="scroll"><table class="stack" id="lgTable"><thead><tr><th>시간</th><th>구분</th><th>작업</th><th>보낸 쪽 (한 사람)</th><th>받는 쪽</th><th>내용</th></tr></thead><tbody id="lgBody"></tbody></table></div>
+  </div>
+  <div class="panel">
     <h2>월간 민원 통계</h2>
     <p>한 달 동안 들어온 요청을 업체·유형·품목·담당자별로 봅니다. 제조원에 전달한 건은 따로 세지 않습니다.</p>
     <div class="row"><input id="sMonth" type="month" style="width:auto"></div>
@@ -449,6 +462,7 @@ const status=m=>{const e=$('#status');e.textContent=m||'';e.classList.toggle('hi
 let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],chan=null,F={st:'열린',q:'',type:'',kind:'',org:'',who:'',quick:'',how:''};
 let notices=[],reads=[],templates=[],staff=[];
 const DELAY_H=2;
+const actorName=()=>me?me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''):'';
 const SYS_TYPES=['추가','취소','수량변경','일자변경','전산변경'];
 const sysWait=t=>open(t)&&!t.parent_id&&!t.from_office&&SYS_TYPES.includes(t.type)&&!t.handling;
 const late=t=>t.status==='접수'&&!t.from_office&&(Date.now()-new Date(t.created_at))>DELAY_H*3600e3;
@@ -543,6 +557,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
     .subscribe();
   if(TEST)setInterval(()=>loadTickets(true),60000);
@@ -584,7 +599,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
@@ -694,7 +709,7 @@ $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
   try{
     const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),sys:$('#nSys').value.trim(),
-      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:me.orgName+(me.name?' '+me.name:''),from_office:office};
+      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
     for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
     $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 요청 보드에서 확인할 수 있어요.';loadTickets(true)}
@@ -748,7 +763,7 @@ $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)ret
   const sysn=$('#sysName').value.trim(),who=myName||'솔바로';$('#sysDone').disabled=true;$('#dMsg').textContent='저장 중…';
   try{
     if($('#sysNotify').checked){const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:`본사 전산${sysn?'('+sysn+')':''}에 반영했습니다: ${note}. 처리 완료되었습니다.`,author_name:me.orgName+(myName?' '+myName:''),from_office:true});if(error)throw error}
-    const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note+(sysn?' ['+sysn+']':''),handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true}).eq('id',t.id);if(error)throw error;
+    const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note+(sysn?' ['+sysn+']':''),handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);if(error)throw error;
     $('#dMsg').textContent='전산 반영 완료로 처리했습니다.';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='저장하지 못했습니다: '+(err.message||err)}finally{$('#sysDone').disabled=false}};
 $('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
@@ -758,9 +773,9 @@ $('#dMine').onclick=()=>{if(myName)patch({assignee:myName})};
 $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$('#fwdOrg').value;if(!t||!to){$('#dMsg').textContent='전달할 업체를 골라주세요.';return}
   const msg=$('#fwdMsg').value.trim();$('#fwdGo').disabled=true;$('#dMsg').textContent='전달 중…';
   try{
-    const row={org_id:to,type:t.type,delivery_date:t.delivery_date,school:t.school,item:t.item,qty:t.qty,sys:t.sys,chg_from:t.chg_from,chg_to:t.chg_to,body:msg||t.body,urgent:t.urgent,created_name:'솔바로',from_office:true,parent_id:t.id,assignee:t.assignee||''};
+    const row={org_id:to,type:t.type,delivery_date:t.delivery_date,school:t.school,item:t.item,qty:t.qty,sys:t.sys,chg_from:t.chg_from,chg_to:t.chg_to,body:msg||t.body,urgent:t.urgent,created_name:'솔바로'+(myName?' '+myName:''),from_office:true,parent_id:t.id,assignee:t.assignee||''};
     const {error}=await sb.from('hub_tickets').insert(row);if(error)throw error;
-    await sb.from('hub_tickets').update({handling:'forward',handled_by:myName||'솔바로',handled_at:new Date().toISOString(),last_actor_office:true}).eq('id',t.id);
+    await sb.from('hub_tickets').update({handling:'forward',handled_by:myName||'솔바로',handled_at:new Date().toISOString(),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);
     await sb.from('hub_comments').insert({ticket_id:t.id,body:`[전달] ${orgMap[to]?.name||''}에 전달했습니다.${msg?' — '+msg:''}`,author_name:me.orgName+(myName?' '+myName:''),from_office:true,internal:true});
     $('#fwdMsg').value='';$('#fwdOrg').value='';$('#fwdBox').open=false;$('#dMsg').textContent=(orgMap[to]?.name||'')+'에 전달했습니다.';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='전달하지 못했습니다: '+(err.message||err)}finally{$('#fwdGo').disabled=false}};
@@ -772,7 +787,7 @@ async function loadComments(){const id=openId;
   comments=data;const paths=data.map(c=>c.photo_path).filter(Boolean);let urls={};
   if(paths.length){const {data:s}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(s||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
   $('#dCm').innerHTML=data.length?data.map(c=>`<div class="cm ${c.internal?'memo':c.from_office?'o':''}">${c.internal?'<span class="mtag">내부 메모</span>':''}<b>${esc(c.author_name)}</b><time>${tm(c.created_at)}</time>${c.body?`<p>${esc(c.body)}</p>`:''}${c.photo_path&&urls[c.photo_path]?`<a href="${esc(urls[c.photo_path])}" target="_blank" rel="noopener"><img src="${esc(urls[c.photo_path])}" alt="첨부 사진"></a>`:''}</div>`).join(''):'<p class="note">아직 대화가 없습니다.</p>'}
-async function patch(f){const {error}=await sb.from('hub_tickets').update({...f,last_actor_office:office}).eq('id',openId);$('#dMsg').textContent=error?'저장하지 못했습니다: '+error.message:'';loadTickets(true)}
+async function patch(f){const {error}=await sb.from('hub_tickets').update({...f,last_actor_office:office,last_actor_name:actorName()}).eq('id',openId);$('#dMsg').textContent=error?'저장하지 못했습니다: '+error.message:'';loadTickets(true)}
 $('#dSt').onclick=e=>{const b=e.target.closest('button');if(b)patch({status:b.dataset.s})};
 $('#dWho').onchange=e=>patch({assignee:e.target.value.trim()});
 $('#dUrg').onchange=e=>patch({urgent:e.target.checked});
@@ -792,7 +807,7 @@ $('#rDate').value=today();$('#rDate').onchange=renderReport;
 function renderReport(){if(!office)return;
   const d=$('#rDate').value||today(),on=t=>ymd(new Date(t));
   const made=tickets.filter(t=>on(t.created_at)===d),done=tickets.filter(t=>t.done_at&&on(t.done_at)===d),pend=tickets.filter(open);
-  const line=t=>`- [${t.type}]${t.handling==='system'?'[전산]':t.handling==='forward'?'[전달]':''} ${orgName(t)} | ${[t.delivery_date?md(t.delivery_date)+' 납품':'',t.school,t.item,t.qty].filter(Boolean).join(' ')}${t.chg_from||t.chg_to?' ('+(t.chg_from||'?')+'→'+(t.chg_to||'?')+')':''}${t.assignee?' · '+t.assignee:''}`;
+  const line=t=>`- [${t.type}]${t.handling==='system'?'[전산]':t.handling==='forward'?'[전달]':''} ${t.from_office?'솔바로 → '+orgName(t):orgName(t)+' → 솔바로'} | ${[t.delivery_date?md(t.delivery_date)+' 납품':'',t.school,t.item,t.qty].filter(Boolean).join(' ')}${t.chg_from||t.chg_to?' ('+(t.chg_from||'?')+'→'+(t.chg_to||'?')+')':''}${t.assignee?' · '+t.assignee:''}`;
   $('#rText').textContent=[`[솔바로 소통센터] ${md(d)} 처리 현황`,`접수 ${made.length}건 / 완료 ${done.length}건 / 남은 미완료 ${pend.length}건`,'',`■ 완료 (${done.length})`,...done.map(line),'',`■ 미완료 (${pend.length})`,
     ...pend.sort((a,b)=>b.urgent-a.urgent||(a.delivery_date||'9').localeCompare(b.delivery_date||'9')).map(t=>(t.urgent?'★':'')+line(t)+' — '+t.status)].join('\n');
   const by={};made.forEach(t=>{const k=orgName(t);by[k]=(by[k]||0)+1});const mx=Math.max(1,...Object.values(by));
@@ -1043,7 +1058,7 @@ function renderDay(){const rows=dayRows(),d=$('#wbDay').value||today();
   const k=[['전체',rows.length,'var(--ink)'],['아직 미처리',rows.filter(b=>b.status!=='완료').length,'var(--red)'],['완료·전산 미반영',rows.filter(b=>b.status==='완료'&&!b.erp&&ERP_TYPES.includes(b.type)).length,'var(--blue)'],['미입고·파손',rows.filter(b=>b.type==='미입고·파손').length,'var(--orange)']];
   $('#wbKpis').innerHTML=k.map(([l,n,c])=>`<div class="kpi" style="border-top:4px solid ${c}"><span>${l}</span><b>${n}</b></div>`).join('');
   let s=`[솔바로 업무 요약 ${md(d)}(${dow(d)})]\n`;WT.forEach(t=>{const r=rows.filter(b=>b.type===t.k);if(!r.length)return;
-    s+=`\n■ ${t.k} ${r.length}건\n`+r.map(b=>`- ${wTitle(b)}${b.place?' / '+b.place:''}${b.sub?' ('+b.sub+')':''} → ${b.status}${b.erp?'·전산O':''}${b.answer?' : '+b.answer.replace(/\n/g,' '):''}${b.type==='재고확인'&&b.stock_real?' : 실'+b.stock_real+'/전산'+(b.stock_erp||'-'):''}`).join('\n')+'\n'});
+    s+=`\n■ ${t.k} ${r.length}건\n`+r.map(b=>`- [${hhmm(b.created_at)}] ${wTitle(b)}${b.place?' / '+b.place:''}${b.sub?' ('+b.sub+')':''}\n   보낸 사람: ${b.author||'-'} → 받는 사람: ${b.to_name||'물류팀 전체'}${b.handler?' / 처리: '+b.handler:''}\n   상태: ${b.status}${b.erp?' · 전산O':''}${b.answer?' / 답변: '+b.answer.replace(/\n/g,' '):''}${b.type==='재고확인'&&b.stock_real?' / 실'+b.stock_real+'·전산'+(b.stock_erp||'-'):''}`).join('\n')+'\n'});
   if(!rows.length)s+='\n(등록된 업무 없음)';$('#wbSum').textContent=s}
 $('#wbCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wbSum').textContent);$('#wbDayMsg').textContent='복사했습니다.'}catch{$('#wbDayMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
 $('#wbCsv').onclick=()=>{const head=['등록일','시간','유형','세부','품목','수량','납품처','날짜','내용','작성자','받는사람','긴급','상태','답변','실재고','전산재고','전산반영','처리자'];
@@ -1056,6 +1071,26 @@ function ticketToBoard(t){const [k,sub]=T2W[t.type]||['공지·기타','기타']
   $('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));
   wbShow('req');wbType=null;wbPick(k,true);$('#wbSub').value=sub;$('#wbItem').value=t.item||'';$('#wbQty').value=t.qty||'';$('#wbPlace').value=t.school||'';$('#wbDate').value=t.delivery_date||today();
   $('#wbNote').value=`[${orgName(t)}] ${[t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):'',t.body].filter(Boolean).join(' / ')}`;$('#wbTicket').value=String(t.id);$('#wbItem').focus();scrollTo(0,0)}
+/* ---------- 전체 기록 ---------- */
+let logs=[];$('#lgFrom').value=today();$('#lgTo').value=today();
+async function loadLogs(){if(!office)return;
+  const f=$('#lgFrom').value||today(),t=$('#lgTo').value||f;
+  const end=new Date(t+'T00:00');end.setDate(end.getDate()+1);
+  const {data,error}=await sb.from('hub_activity').select('*').gte('at',new Date(f+'T00:00').toISOString()).lt('at',end.toISOString()).order('at',{ascending:false}).limit(3000);
+  if(error){$('#lgCount').textContent='기록을 불러오지 못했습니다: '+error.message;return}
+  logs=data||[];const names=[...new Set(logs.flatMap(l=>[l.from_party,l.to_party]).filter(Boolean))].sort();
+  const k=$('#lgOrg').value;$('#lgOrg').innerHTML='<option value="">모든 업체·사람</option>'+names.map(n=>`<option>${esc(n)}</option>`).join('');$('#lgOrg').value=names.includes(k)?k:'';
+  drawLogs()}
+function lgRows(){const a=$('#lgArea').value,o=$('#lgOrg').value,q=$('#lgQ').value.trim().toLowerCase();
+  return logs.filter(l=>(!a||l.area===a)&&(!o||l.from_party===o||l.to_party===o)&&(!q||[l.action,l.actor,l.from_party,l.to_party,l.summary].join(' ').toLowerCase().includes(q)))}
+function drawLogs(){const r=lgRows();$('#lgCount').textContent=`${r.length}건${r.length===3000?' (최근 3000건까지)':''}`;
+  $('#lgBody').innerHTML=r.map(l=>`<tr data-t="${l.ticket_id||''}" data-b="${l.board_id||''}"><td>${tm(l.at)}</td><td>${esc(l.area)}</td><td><b>${esc(l.action)}</b></td><td>${esc(l.from_party)}${l.actor&&l.actor!==l.from_party?'<br><span class="note">'+esc(l.actor)+'</span>':''}</td><td>${esc(l.to_party)}</td><td>${esc(l.summary)}</td></tr>`).join('')||'<tr><td colspan="6" class="note">이 기간 기록이 없습니다.</td></tr>'}
+['#lgFrom','#lgTo'].forEach(i=>$(i).addEventListener('change',loadLogs));['#lgArea','#lgOrg','#lgQ'].forEach(i=>$(i).addEventListener('input',drawLogs));
+$('#lgBody').addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;if(tr.dataset.t&&tickets.some(x=>x.id===+tr.dataset.t))openDetail(+tr.dataset.t);else if(tr.dataset.b&&wb.some(x=>x.id===+tr.dataset.b)){$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+tr.dataset.b)}});
+$('#lgCsv').onclick=()=>{const head=['시간','구분','작업','보낸 쪽','작업한 사람','받는 쪽','내용'];const cell=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=lgRows().map(l=>[new Date(l.at).toLocaleString('ko-KR'),l.area,l.action,l.from_party,l.actor,l.to_party,l.summary]);
+  const blob=new Blob(['\ufeff'+[head,...rows].map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`솔바로_전체기록_${$('#lgFrom').value}_${$('#lgTo').value}.csv`;a.click()};
+
 /* ---------- monthly stats ---------- */
 {const d=new Date();$('#sMonth').value=d.getFullYear()+'-'+pad(d.getMonth()+1)}
 $('#sMonth').onchange=renderStats;
@@ -1367,13 +1402,18 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .wcard .ft{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.wcard .ft .grow,.grow{flex:1}
 button.sm{min-height:32px;font-size:13px;padding:0 12px}
 .diff{color:var(--red);font-weight:700}td.num{font-variant-numeric:tabular-nums;font-weight:600}
-.sumtxt{white-space:pre-wrap;background:var(--parch);border-radius:12px;padding:14px;font:15px/1.6 inherit;max-height:60vh;overflow:auto}
+.sumtxt{white-space:pre-wrap;background:var(--parch);border-radius:12px;padding:14px;font-family:inherit;font-size:15px;line-height:1.7;max-height:60vh;overflow:auto}
 #bdlg .photos img{max-width:100%;border-radius:12px;margin:4px 0;display:block}
 .rules li{margin:6px 0;font-size:15px}
 #hdName{border-radius:9999px;font-size:14px;padding:8px 14px}
 :root.dark .wbtypes button:not(.on),:root.dark .wcard,:root.dark .subnav button:not(.on){background:#1c1c1e}
 :root.dark .wcard .ans,:root.dark .sumtxt{background:#2c2c2e}
 @media(max-width:700px){.wbtypes{grid-template-columns:repeat(2,minmax(0,1fr))}.wbtypes button{min-height:56px;font-size:15px}.wbgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.subnav button{flex:1 1 40%}}
+</style>
+<style>
+#lgTable td{font-size:14px}#lgTable tbody tr{cursor:pointer}#lgTable tbody tr:hover{background:var(--parch)}
+#lgTable td:first-child{white-space:nowrap}
+:root.dark #lgTable tbody tr:hover{background:#2c2c2e}
 </style>
 </body>
 </html>
