@@ -480,6 +480,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <div id="dCm"></div>
     <form id="cmForm" style="margin-top:8px">
       <div class="tpl off-only" id="tplBox"></div>
+      <div class="cmto off-only hide" id="cmTo"><span class="note">받는 곳</span><div class="seg"><button type="button" data-to="req"></button><button type="button" data-to="here"></button></div></div>
       <textarea id="cmText" rows="2" placeholder="답변이나 질문을 남기세요 (예: 월요일 재발송 예정)"></textarea>
       <label class="chk off-only" style="margin-top:6px"><input type="checkbox" id="cmInternal">내부 메모 (업체에는 보이지 않음)</label>
       <div class="row" style="margin-top:8px"><input type="file" id="cmFile" accept="image/*" style="width:auto;flex:1 1 200px;border:0;padding:4px 0"><button class="pri" type="submit" id="cmSend">보내기</button></div>
@@ -852,6 +853,9 @@ function drawDetail(){
   $('#dMine').classList.toggle('hide',!office||!myName||t.assignee===myName);
   if(office){
     const ch=kids(t.id),par=t.parent_id?tickets.find(x=>x.id===t.parent_id):null;
+    if(cmToFor!==t.id){cmToFor=t.id;cmTo='req'}
+    $('#cmTo').classList.toggle('hide',!par);
+    if(par){const bs=$$('#cmTo button');bs[0].textContent='요청한 업체 · '+orgName(par);bs[1].textContent=orgName(t);bs.forEach(b=>b.classList.toggle('on',b.dataset.to===cmTo))}
     $('#linkBox').innerHTML=(par?`<div class="link"><span class="note">원래 요청</span><button type="button" data-go="${par.id}">${esc(orgName(par))} · ${esc([par.school,par.item].filter(Boolean).join(' · ')||par.type)} (${esc(par.status)})</button></div>`:'')+
       (ch.length?`<div class="link"><span class="note">전달한 곳</span>${ch.map(c=>`<button type="button" data-go="${c.id}">${esc(orgName(c))} · ${esc(c.status)}</button>`).join('')}</div>`:'')+
       (wb.some(b=>b.ticket_id===t.id)?`<div class="link"><span class="note">업무보드</span>${wb.filter(b=>b.ticket_id===t.id).map(b=>`<button type="button" data-wb="${b.id}">${esc(b.type)} · ${esc(wTitle(b))} (${esc(b.status)})</button>`).join('')}</div>`:'');
@@ -868,7 +872,8 @@ function drawDetail(){
     }
   }
 }
-let howFor=null;
+let howFor=null,cmToFor=null,cmTo='req';
+$('#cmTo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cmTo=b.dataset.to;$$('#cmTo button').forEach(x=>x.classList.toggle('on',x===b))});
 function setHow(h){$$('#howSeg button').forEach(b=>b.classList.toggle('on',b.dataset.h===h));$('#howSystem').classList.toggle('hide',h!=='system');$('#howForward').classList.toggle('hide',h!=='forward')}
 $('#howSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setHow(b.dataset.h)});
 function sysGuess(t){const it=t.item||'';
@@ -914,7 +919,13 @@ $('#dWho').onchange=e=>patch({assignee:e.target.value.trim()});
 $('#dUrg').onchange=e=>patch({urgent:e.target.checked});
 $('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#cmText').value.trim(),f=$('#cmFile').files[0];if(!x&&!f)return;
   const t=tickets.find(z=>z.id===openId);$('#cmSend').disabled=true;$('#dMsg').textContent='보내는 중…';
-  try{const p=f?await upload(t.org_id,t.id,f):null;
+  try{
+    const par=office&&t.parent_id&&cmTo==='req'&&!$('#cmInternal').checked?tickets.find(z=>z.id===t.parent_id):null;
+    if(par){const an=me.orgName+(myName?' '+myName:''),p=f?await upload(par.org_id,par.id,f):null;
+      const {error}=await sb.from('hub_comments').insert({ticket_id:par.id,body:x,photo_path:p,author_name:an,from_office:true,internal:false});if(error)throw error;
+      await sb.from('hub_comments').insert({ticket_id:t.id,body:`[요청 업체에 답변] ${orgName(par)}: ${x||'(사진 첨부)'}`,author_name:an,from_office:true,internal:true});
+      $('#cmText').value='';$('#cmFile').value='';$('#dMsg').textContent='요청한 업체('+orgName(par)+')에만 보냈습니다.';loadComments();loadTickets(true);return}
+    const p=f?await upload(t.org_id,t.id,f):null;
     const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''),from_office:office,internal:office&&$('#cmInternal').checked});if(error)throw error;
     $('#cmText').value='';$('#cmFile').value='';$('#cmInternal').checked=false;$('#dMsg').textContent='';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#cmSend').disabled=false}});
@@ -2034,6 +2045,7 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 :root.dark .tag.t.tyc{background:color-mix(in srgb,var(--h) 22%,transparent);color:color-mix(in srgb,var(--h) 60%,#fff)}
 .ty-0{--h:#1f9d55!important}.ty-1{--h:#e5484d!important}.ty-2{--h:#5b5fef!important}.ty-3{--h:#0ea5b7!important}.ty-4{--h:#7c5cff!important}
 .ty-5{--h:#e07b14!important}.ty-6{--h:#d6337a!important}.ty-7{--h:#b5830b!important}.ty-8{--h:#0f8f7e!important}.ty-9{--h:#3b82f6!important}
+.cmto{display:flex;align-items:center;gap:10px;margin:0 0 8px;flex-wrap:wrap}
 /* 업무보드: 담당자별 처리 현황 */
 .wst-h{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px;font-size:14px}
 .wst{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
