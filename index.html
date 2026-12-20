@@ -389,6 +389,12 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <textarea id="staffTxt" rows="6"></textarea>
     <div class="row"><button class="pri" id="staffSave">명단 저장</button><span class="note" id="staffMsg"></span></div>
   </div>
+  <div class="panel">
+    <h2>유형별 담당자</h2>
+    <p>업체에서 새 요청이 들어오면 유형에 맞는 담당자에게 자동으로 배정되고, 담당자의 '내 담당'에 나타납니다. 비워 둔 유형은 자동 배정하지 않습니다.</p>
+    <div class="grid" id="ownGrid"></div>
+    <div class="row"><button class="pri" id="ownSave">담당 저장</button><span class="note" id="ownMsg"></span></div>
+  </div>
   <div class="panel acct-only">
     <h2>업체 계정 한꺼번에 만들기</h2>
     <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/물류/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
@@ -444,6 +450,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
   <div class="dh"><div><div class="top" id="dTags"></div><h2 id="dTitle"></h2></div><button class="ghost" id="dClose">닫기</button></div>
   <div class="db">
     <dl class="kv" id="dKv"></dl>
+    <div id="dOk" class="hide" style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--green);color:var(--green);font-weight:700"></div>
     <div class="stBtns" id="dSt"></div>
     <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><input id="dWho" list="whoList" placeholder="예: 김정순 부장"></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
     <div class="off-only" id="linkBox"></div>
@@ -707,7 +714,7 @@ function card(t){
   const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
   const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
   return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)?'<i class="dot" title="새 소식"></i>':''}
-  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
+  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
@@ -822,6 +829,8 @@ function drawDetail(){
   $('#dTitle').textContent=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
   const kv=[['납품일',t.delivery_date?md(t.delivery_date)+' ('+t.delivery_date+')':''],['학교·납품처',t.school],['품목',t.item],['수량',t.qty],['전산',t.sys],['변경',t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):''],['내용',t.body],['작성',(t.created_name||'')+' · '+tm(t.created_at)],['담당자',office?'':t.assignee],['완료',t.done_at?tm(t.done_at):'']].filter(x=>x[1]);
   $('#dKv').innerHTML=kv.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const okd=t.status==='완료';$('#dOk').classList.toggle('hide',!okd);
+  $('#dOk').innerHTML=okd?`✓ 완료 승인 <span class="note" style="font-weight:400;margin-left:6px">${esc([t.assignee?'담당 '+t.assignee:'',t.done_at?tm(t.done_at):''].filter(Boolean).join(' · '))}</span>`:'';
   $('#dSt').innerHTML=STS.map(s=>`<button data-s="${s}" class="${t.status===s?'on':''}">${s}</button>`).join('');
   if(document.activeElement!==$('#dWho'))$('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
   $('#dDel').classList.toggle('hide',!office);
@@ -912,8 +921,10 @@ $('#rCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rText'
 
 /* ---------- staff & templates ---------- */
 async function loadStaffTpl(){
-  const [a,b]=await Promise.all([sb.from('hub_staff').select('name').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
+  const [a,b]=await Promise.all([sb.from('hub_staff').select('name,types').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
   staff=(a.data||[]).map(x=>x.name);templates=b.data||[];
+  const own={};(a.data||[]).forEach(x=>(x.types||[]).forEach(t=>own[t]??=x.name));
+  $('#ownGrid').innerHTML=TYPES.map(t=>`<label class="f"><span>${esc(t)}</span><select data-own="${esc(t)}"><option value="">자동 배정 안 함</option>${staff.map(n=>`<option${own[t]===n?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('');
   $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#myName').value=staff.includes(myName)?myName:'';
   $('#hdName').innerHTML='<option value="">내 이름</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#hdName').value=staff.includes(myName)?myName:'';
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
@@ -929,6 +940,14 @@ $('#staffSave').onclick=async()=>{const names=[...new Set($('#staffTxt').value.s
   const del=staff.filter(n=>!names.includes(n));if(del.length)await sb.from('hub_staff').delete().in('name',del);
   const {error}=await sb.from('hub_staff').upsert(names.map((n,i)=>({name:n,sort:i+1})));
   $('#staffMsg').textContent=error?'저장하지 못했습니다: '+error.message:'저장했습니다.';loadStaffTpl()};
+
+$('#ownSave').onclick=async()=>{
+  const by={};staff.forEach(n=>by[n]=[]);$$('#ownGrid select').forEach(s=>{if(s.value&&by[s.value])by[s.value].push(s.dataset.own)});
+  $('#ownSave').disabled=true;$('#ownMsg').textContent='저장 중…';
+  const rs=await Promise.all(staff.map(n=>sb.from('hub_staff').update({types:by[n]}).eq('name',n).select('name')));
+  const bad=rs.find(r=>r.error||!r.data?.length);$('#ownSave').disabled=false;
+  $('#ownMsg').textContent=bad?'저장하지 못했습니다'+(bad.error?': '+bad.error.message:'. 수정 권한이 없습니다.'):'저장했습니다. 새로 들어오는 요청부터 적용됩니다.';
+  loadStaffTpl()};
 
 /* ---------- notices ---------- */
 const forMe=n=>office||n.target==='all'||n.target===me.kind||n.target_org===me.org;

@@ -200,3 +200,26 @@ create policy hub_photos_read on storage.objects for select to authenticated
 drop policy if exists hub_photos_ins on storage.objects;
 create policy hub_photos_ins on storage.objects for insert to authenticated
   with check (bucket_id = 'hub-photos' and (public.hub_is_office() or (storage.foldername(name))[1] = public.hub_my_org()::text));
+
+-- 유형별 담당자: 담당자마다 맡는 요청 유형 목록
+alter table public.hub_staff add column if not exists types text[] not null default '{}';
+
+-- 새 요청이 담당자 없이 들어오면 유형에 맞는 담당자를 자동 배정
+create or replace function public.hub_ticket_assign() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(new.assignee, '') = '' then
+    begin
+      select s.name into new.assignee from hub_staff s
+       where new.type = any(s.types) order by s.sort limit 1;
+    exception when others then
+      null;  -- 배정 실패가 요청 등록을 막지 않도록
+    end;
+    new.assignee := coalesce(new.assignee, '');
+  end if;
+  return new;
+end $$;
+revoke all on function public.hub_ticket_assign() from public, anon, authenticated;
+drop trigger if exists hub_ticket_assign on public.hub_tickets;
+create trigger hub_ticket_assign before insert on public.hub_tickets
+for each row execute function public.hub_ticket_assign();
