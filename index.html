@@ -79,13 +79,13 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <header>
   <div class="wrap">
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
-    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
+    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
   </div>
   <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요.</div></div>
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">요청 보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new" class="part-only">새 요청</button>
-    <button data-tab="office" class="off-only">사무실<span id="offBadge" class="badge hide"></span></button>
+    <button data-tab="office" class="off-only">업무보드<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
@@ -181,29 +181,106 @@ nav button.on{background:var(--bg);color:var(--ink)}
 .br i{display:block;height:14px;border-radius:4px;background:var(--brown)}
 </style>
 <section id="tab-office" class="hide">
-  <div class="bento offgrid">
-    <div class="tile t-chat">
-      <h2>사무실 대화 <small>솔바로 직원만 볼 수 있습니다</small></h2>
-      <div class="chat" id="chatList"></div>
-      <form id="chatForm" class="composer">
-        <div class="row" style="margin:0 0 8px"><select id="chatMe" aria-label="내 이름" style="flex:0 1 180px"></select><select id="chatTicket" aria-label="요청 연결" style="flex:1 1 220px"><option value="">요청 연결 안 함</option></select></div>
-        <div class="mention" id="mentionBar"></div>
-        <textarea id="chatText" rows="2" placeholder="메시지 입력 (@이름 으로 호출)"></textarea>
-        <div class="row" style="margin-top:8px"><input type="file" id="chatFile" accept="image/*" style="width:auto;flex:1 1 180px;border:0;padding:4px 0"><button class="pri" type="submit" id="chatSend">보내기</button></div>
-        <span class="note" id="chatMsg"></span>
-      </form>
+  <div class="subnav" id="wbNav">
+    <button type="button" data-v="req" class="on">요청함 <span class="cnt" id="wbOpenCnt"></span></button>
+    <button type="button" data-v="stock">재고 확인</button>
+    <button type="button" data-v="day">일일 요약</button>
+    <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
+  </div>
+
+  <div id="wv-req">
+    <div class="wbtypes" id="wbTypes"></div>
+    <form id="wbForm" class="panel wbform hide" autocomplete="off">
+      <div class="wbgrid">
+        <label class="f" id="wbSubWrap"><span>세부</span><select id="wbSub"></select></label>
+        <label class="f w2"><span>품목</span><input id="wbItem" list="wbItems" placeholder="예) 특란, 머랭 4알, 미니잡채어묵 1kg"></label>
+        <label class="f"><span>수량</span><input id="wbQty" placeholder="예) 7박스, 3판, 22봉"></label>
+        <label class="f w2"><span>납품처 · 학교 · 업체</span><input id="wbPlace" list="wbPlaces" placeholder="예) 영천여고, 동원식품 보석마을"></label>
+        <label class="f"><span>날짜 (입고·출고일)</span><input id="wbDate" type="date"></label>
+        <label class="f"><span>답변 받을 사람</span><select id="wbTo"></select></label>
+        <label class="f all"><span>관련 업체 요청 (선택)</span><select id="wbTicket"><option value="">연결 안 함</option></select></label>
+        <label class="f all"><span>내용</span><textarea id="wbNote" rows="3"></textarea></label>
+      </div>
+      <div class="row"><label class="chk"><input type="checkbox" id="wbUrgent">긴급</label><label class="chk">사진 <input type="file" id="wbPhoto" accept="image/*" multiple style="width:auto;border:0;padding:2px 0"></label><div class="thumbs" id="wbThumbs"></div></div>
+      <div class="row"><button type="submit" class="pri" id="wbSave">등록</button><button type="button" class="ghost" id="wbCancel">닫기</button><span class="note" id="wbMsg"></span></div>
+    </form>
+    <datalist id="wbItems"></datalist><datalist id="wbPlaces"></datalist>
+    <div class="bar" style="margin-top:18px">
+      <div class="seg" id="wbSt"><button type="button" data-s="open" class="on">미처리</button><button type="button" data-s="all">전체</button><button type="button" data-s="done">완료</button><button type="button" data-s="noerp">전산 미반영</button></div>
+      <select id="wbType"><option value="">모든 유형</option></select>
+      <select id="wbWho"><option value="">모든 사람</option><option value="mine">내가 쓴 것</option><option value="tome">나에게 온 것</option></select>
+      <input id="wbQ" type="search" placeholder="품목·학교·내용 검색">
     </div>
-    <div class="tile t-log">
-      <h2>입고·출고 메모 <small id="logCount"></small></h2>
-      <div class="row" style="margin:0 0 10px"><button type="button" class="ghost" id="logPrev" aria-label="전날">‹</button><input type="date" id="logDate" style="flex:1 1 140px"><button type="button" class="ghost" id="logNext" aria-label="다음날">›</button></div>
-      <form id="logForm">
-        <div class="howSeg" id="logCats"><button type="button" data-c="입고" class="on">입고</button><button type="button" data-c="출고">출고</button><button type="button" data-c="취소">취소</button><button type="button" data-c="반품">반품</button><button type="button" data-c="기타">기타</button></div>
-        <div class="row" style="margin-top:8px"><input id="logText" placeholder="예: 머랭 4알 7박스 입고" style="flex:1 1 200px"><button class="pri" type="submit">기록</button></div>
-      </form>
-      <div id="logList" style="margin-top:12px"></div>
+    <div id="wbList"></div>
+  </div>
+
+  <div id="wv-stock" class="hide">
+    <div class="panel">
+      <h2>품목별 마지막 재고 확인</h2>
+      <p>'재고확인' 요청에 물류팀이 실재고·전산재고를 적으면 품목별로 가장 최근 값이 모입니다. 두 숫자가 다르면 빨간색으로 표시됩니다.</p>
+      <div class="row" style="margin-top:0"><input id="wbSq" type="search" placeholder="품목 검색" style="flex:1 1 200px"><button type="button" class="ghost" id="wbAsk">재고 물어보기</button></div>
+      <div id="wbStockBox" style="margin-top:12px"></div>
+    </div>
+    <form class="panel" id="wbBulk">
+      <h2>재고 한꺼번에 적기</h2>
+      <p>단톡방에 올리던 재고 목록을 그대로 붙여넣습니다. 한 줄에 "품목 숫자" (예: 국 연근 64). 전산 숫자가 다르면 "품목 실재고/전산재고" (예: 대창 40/41).</p>
+      <textarea id="wbBulkTxt" rows="6" placeholder="갈릭 4&#10;와사비 1&#10;베 연근 62&#10;대창 40/41"></textarea>
+      <div class="row"><button type="submit" class="pri">재고 기록</button><span class="note" id="wbBulkMsg"></span></div>
+    </form>
+  </div>
+
+  <div id="wv-day" class="hide">
+    <div class="panel">
+      <h2>일일 요약</h2>
+      <div class="row" style="margin-top:0"><input type="date" id="wbDay" style="width:auto"><button type="button" class="pri" id="wbCopy">카톡용 요약 복사</button><button type="button" class="ghost" id="wbCsv">엑셀(CSV) 내려받기</button><span class="note" id="wbDayMsg"></span></div>
+      <div class="kpis" id="wbKpis"></div>
+      <pre id="wbSum" class="sumtxt"></pre>
+    </div>
+  </div>
+
+  <div id="wv-chat" class="hide">
+    <div class="bento offgrid">
+      <div class="tile t-chat">
+        <h2>사무실 대화 <small>솔바로 직원만 볼 수 있습니다</small></h2>
+        <div class="chat" id="chatList"></div>
+        <form id="chatForm" class="composer">
+          <div class="row" style="margin:0 0 8px"><select id="chatTicket" aria-label="요청 연결" style="flex:1 1 220px"><option value="">요청 연결 안 함</option></select></div>
+          <div class="mention" id="mentionBar"></div>
+          <textarea id="chatText" rows="2" placeholder="메시지 입력 (@이름 으로 호출)"></textarea>
+          <div class="row" style="margin-top:8px"><input type="file" id="chatFile" accept="image/*" style="width:auto;flex:1 1 180px;border:0;padding:4px 0"><button class="pri" type="submit" id="chatSend">보내기</button></div>
+          <span class="note" id="chatMsg"></span>
+        </form>
+      </div>
     </div>
   </div>
 </section>
+
+<dialog id="bdlg">
+  <div class="dh"><div><div class="top" id="bdHd"></div><h2 id="bdTitle"></h2><div class="note" id="bdMeta"></div></div><button class="ghost" id="bdClose" type="button">닫기</button></div>
+  <div class="db">
+    <p id="bdBody" style="white-space:pre-wrap;margin:0 0 10px"></p>
+    <div class="photos" id="bdPhotos"></div>
+    <div id="bdLink"></div>
+    <div class="grid hide" id="bdStock" style="margin-top:10px">
+      <label class="f"><span>실재고</span><input id="bdReal" inputmode="decimal" placeholder="예) 139"></label>
+      <label class="f"><span>전산재고</span><input id="bdErp" inputmode="decimal" placeholder="예) 141"></label>
+    </div>
+    <label class="f" style="margin-top:10px"><span>답변 · 처리내용</span><textarea id="bdAns" rows="2" placeholder="예) 139 입니다 / 회의실로 빼둠 / 14일 교환 예정"></textarea></label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="bdErpChk">전산(ERP) 반영 완료</label>
+    <div class="row">
+      <button type="button" class="ghost" id="bdAck">확인 (처리중)</button>
+      <button type="button" class="pri" id="bdDone">저장하고 완료</button>
+      <button type="button" class="ghost" id="bdSave">저장만</button>
+      <button type="button" class="ghost" id="bdReopen">다시 열기</button>
+      <button type="button" class="ghost" id="bdDel">삭제</button>
+    </div>
+    <div class="note" id="bdMsg"></div>
+    <h3 style="margin:18px 0 6px;font-size:17px">대화</h3>
+    <div id="bdReplies"></div>
+    <form id="bdReplyForm" class="row" style="align-items:stretch"><input id="bdReplyText" placeholder="답장 쓰기 (예: 950말고 1키로 보내란 말인가요?)" style="flex:1 1 220px"><button class="pri" type="submit">답장</button></form>
+    <div class="hist note" id="bdHist"></div>
+  </div>
+</dialog>
 
 <section id="tab-notice" class="hide">
   <form class="panel" id="ntcForm">
@@ -258,6 +335,17 @@ th{font-size:13px;color:var(--mute)}
     <div class="row"><button class="pri" id="tAdd">업체 추가</button><span class="note" id="tMsg"></span></div>
   </div>
   <div class="panel">
+    <h2>사용 규칙 (단톡방 → 소통센터)</h2>
+    <ol class="rules">
+      <li><b>업체 요청</b>(대리점·제조원·물류)은 업체가 직접 올리고, 솔바로는 <b>요청 보드</b>에서 답하고 처리 방법(전산 처리 / 전달)을 고릅니다.</li>
+      <li><b>사무실 내부 일</b>(입고, 파손, 재고 질문, 출고 준비, 반품, 샘플)은 <b>업무보드</b>에 올립니다. 물류팀은 확인하면 <b>확인</b>, 처리하면 답변을 적고 <b>완료</b>를 누릅니다.</li>
+      <li>업체 요청 중 창고 확인이 필요한 건은 요청 화면에서 <b>업무보드에 올리기</b>를 눌러 연결합니다.</li>
+      <li>사무실은 ERP에 입력·수정했으면 <b>전산반영</b>을 체크합니다. 업무보드 '전산 미반영' 필터 = 전산 누락 위험 목록.</li>
+      <li>재고 질문은 '재고확인'으로 올리고, 물류팀은 <b>실재고</b>와 <b>전산재고</b>를 함께 적습니다. 여러 품목은 <b>재고 한꺼번에 적기</b>를 씁니다.</li>
+      <li>파손·미입고는 사진을 꼭 붙입니다. 잡담·확인 질문은 업무보드의 <b>대화</b>에서 합니다.</li>
+    </ol>
+  </div>
+  <div class="panel">
     <h2>자주 쓰는 답변</h2>
     <p>요청 화면에서 버튼 하나로 넣을 답변입니다.</p>
     <div id="tplList"></div>
@@ -306,6 +394,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <div class="stBtns" id="dSt"></div>
     <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><input id="dWho" list="whoList" placeholder="예: 김정순 부장"></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
     <div class="off-only" id="linkBox"></div>
+    <div class="off-only row" style="margin:0 0 10px"><button type="button" class="ghost" id="toBoard">업무보드에 올리기 (물류팀·사무실)</button></div>
     <div class="off-only howBox" id="fwdBox">
       <div class="howH">처리 방법 <span class="note" id="howHint"></span></div>
       <div class="howDone hide" id="howDone"></div>
@@ -443,7 +532,7 @@ async function enterApp(){
   $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
-  await loadOrgs();if(office)await loadStaffTpl();await loadTickets();loadNotices();if(office)loadChat();
+  await loadOrgs();if(office)await loadStaffTpl();await loadTickets();loadNotices();if(office){loadChat();loadWb()}
 }
 function subscribe(){
   if(chan)return;
@@ -452,7 +541,9 @@ function subscribe(){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_comments'},p=>{if(openId&&p.new.ticket_id===openId)loadComments()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notices'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
-    .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office){loadChat();loadLog()}})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
     .subscribe();
   if(TEST)setInterval(()=>loadTickets(true),60000);
 }
@@ -553,7 +644,8 @@ function renderBento(){
   $('#todayList').innerHTML=soon.slice(0,30).map(t=>{const d=t.delivery_date;const l=!d?'긴급':d<t0?'지남':d===t0?'오늘':'내일';return miniRow(t,l,l!=='내일')}).join('')||'<div class="empty-s">오늘·내일 처리할 납품 건이 없습니다.</div>';
   if(office){
     const mine=myName?tickets.filter(t=>open(t)&&t.assignee===myName):[];
-    $('#mineCount').textContent=myName?mine.length+'건':'';
+    const wbMine=myName?wb.filter(b=>b.status!=='완료'&&b.to_name===myName).length:0;
+    $('#mineCount').textContent=myName?mine.length+'건'+(wbMine?' · 업무보드 '+wbMine+'건':''):'';
     $('#mineList').innerHTML=!myName?'<div class="empty-s">위에서 내 이름을 고르면 나에게 배정된 건만 모아 보여줍니다.</div>':mine.slice(0,12).map(t=>miniRow(t,late(t)?'지연':(t.delivery_date?md(t.delivery_date):t.type),late(t))).join('')||'<div class="empty-s">나에게 배정된 미완료 건이 없습니다.</div>';
     $('#sideTitle').textContent='업체별 미완료';
     const c={};tickets.filter(open).forEach(t=>c[t.org_id]=(c[t.org_id]||0)+1);
@@ -566,8 +658,9 @@ function renderBento(){
   }
 }
 $('#todayList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
+$('#hdName').onchange=e=>{$('#myName').value=e.target.value;$('#myName').dispatchEvent(new Event('change'))};
 $('#mineList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
-$('#myName').onchange=e=>{myName=e.target.value;$('#chatMe').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();if(openId)drawDetail()};
+$('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();renderWb();if(openId)drawDetail()};
 $('#mineAll').onclick=()=>{if(!myName)return;F.who=myName;$('#fWho').value=myName;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
@@ -625,7 +718,8 @@ function drawDetail(){
   if(office){
     const ch=kids(t.id),par=t.parent_id?tickets.find(x=>x.id===t.parent_id):null;
     $('#linkBox').innerHTML=(par?`<div class="link"><span class="note">원래 요청</span><button type="button" data-go="${par.id}">${esc(orgName(par))} · ${esc([par.school,par.item].filter(Boolean).join(' · ')||par.type)} (${esc(par.status)})</button></div>`:'')+
-      (ch.length?`<div class="link"><span class="note">전달한 곳</span>${ch.map(c=>`<button type="button" data-go="${c.id}">${esc(orgName(c))} · ${esc(c.status)}</button>`).join('')}</div>`:'');
+      (ch.length?`<div class="link"><span class="note">전달한 곳</span>${ch.map(c=>`<button type="button" data-go="${c.id}">${esc(orgName(c))} · ${esc(c.status)}</button>`).join('')}</div>`:'')+
+      (wb.some(b=>b.ticket_id===t.id)?`<div class="link"><span class="note">업무보드</span>${wb.filter(b=>b.ticket_id===t.id).map(b=>`<button type="button" data-wb="${b.id}">${esc(b.type)} · ${esc(wTitle(b))} (${esc(b.status)})</button>`).join('')}</div>`:'');
     const partnerSide=!!t.parent_id||t.from_office||orgMap[t.org_id]?.kind==='factory'||orgMap[t.org_id]?.kind==='logistics';
     $('#fwdBox').classList.toggle('hide',partnerSide);
     if(!partnerSide){
@@ -657,7 +751,9 @@ $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)ret
     const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note+(sysn?' ['+sysn+']':''),handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true}).eq('id',t.id);if(error)throw error;
     $('#dMsg').textContent='전산 반영 완료로 처리했습니다.';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='저장하지 못했습니다: '+(err.message||err)}finally{$('#sysDone').disabled=false}};
-$('#linkBox').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
+$('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
+  const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
+$('#toBoard').onclick=()=>{const t=tickets.find(x=>x.id===openId);if(t)ticketToBoard(t)};
 $('#dMine').onclick=()=>{if(myName)patch({assignee:myName})};
 $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$('#fwdOrg').value;if(!t||!to){$('#dMsg').textContent='전달할 업체를 골라주세요.';return}
   const msg=$('#fwdMsg').value.trim();$('#fwdGo').disabled=true;$('#dMsg').textContent='전달 중…';
@@ -708,9 +804,10 @@ async function loadStaffTpl(){
   const [a,b]=await Promise.all([sb.from('hub_staff').select('name').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
   staff=(a.data||[]).map(x=>x.name);templates=b.data||[];
   $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#myName').value=staff.includes(myName)?myName:'';
+  $('#hdName').innerHTML='<option value="">내 이름</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#hdName').value=staff.includes(myName)?myName:'';
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
   $('#staffTxt').value=staff.join('\n');
-  $('#chatMe').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#chatMe').value=staff.includes(myName)?myName:'';
+  wbStaff();
   $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
   $('#tplList').innerHTML=templates.map(t=>`<div class="tplrow"><span>${esc(t.body)}</span><button class="ghost" data-tdel="${t.id}">삭제</button></div>`).join('')||'<p class="note">등록된 답변이 없습니다.</p>';
 }
@@ -765,9 +862,7 @@ $('#ntcSent').addEventListener('click',async e=>{const b=e.target.closest('[data
 
 /* ---------- office room ---------- */
 let chat=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem('hub_office_seen')||0}catch{}
-const officeVisible=()=>!$('#tab-office').classList.contains('hide');
-$('#logDate').value=today();
-$('#chatMe').onchange=e=>{myName=e.target.value;$('#myName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();drawChat()};
+const officeVisible=()=>!$('#tab-office').classList.contains('hide')&&!$('#wv-chat').classList.contains('hide');
 async function loadChat(){
   const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','chat').order('created_at',{ascending:false}).limit(300);
   chat=(data||[]).reverse();drawChat();
@@ -777,7 +872,7 @@ async function photoUrls(list){const paths=list.map(c=>c.photo_path).filter(Bool
 async function drawChat(){
   const newer=chat.filter(c=>new Date(c.created_at)>offSeen);
   const mentioned=myName?newer.filter(c=>c.mentions?.includes(myName)).length:0;
-  const n=officeVisible()?0:newer.length;$('#offBadge').textContent=mentioned?'@'+mentioned:n;$('#offBadge').classList.toggle('hide',!(n||mentioned)||officeVisible());
+  const n=officeVisible()?0:newer.length;$('#chatCnt').textContent=n?n:'';chatMention=mentioned;wbBadge();
   if(!officeVisible())return;
   offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{}
   const u=await photoUrls(chat);let lastDay='';
@@ -790,9 +885,10 @@ async function drawChat(){
       ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
   const el=$('#chatList');el.scrollTop=el.scrollHeight;
 }
-function openOffice(){offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};
+function openOffice(){wbShow(wbView);renderWb()}
+function openChat(){offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};
   $('#chatTicket').innerHTML='<option value="">요청 연결 안 함</option>'+tickets.filter(open).slice(0,80).map(t=>`<option value="${t.id}">${esc(orgName(t))} · ${esc([t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type)}</option>`).join('');
-  drawChat();loadLog()}
+  drawChat()}
 $('#chatList').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
 $('#mentionBar').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const x=$('#chatText');x.value=(x.value&&!x.value.endsWith(' ')?x.value+' ':x.value)+'@'+b.dataset.m+' ';x.focus()});
 $('#chatText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#chatForm').requestSubmit()}});
@@ -807,23 +903,159 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();
     const {error}=await sb.from('hub_office_msgs').insert({kind:'chat',body:x,photo_path:path,ticket_id:+$('#chatTicket').value||null,mentions,author_name:myName});if(error)throw error;
     $('#chatText').value='';$('#chatFile').value='';$('#chatTicket').value='';offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};loadChat()}
   catch(err){$('#chatMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#chatSend').disabled=false}});
-/* 입고·출고 메모 */
-async function loadLog(){const d=$('#logDate').value||today();
-  const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','log').eq('log_date',d).order('created_at');logs=data||[];drawLog()}
-function drawLog(){const order=['입고','출고','취소','반품','기타'];
-  $('#logCount').textContent=logs.length?logs.length+'건':'';
-  $('#logList').innerHTML=logs.length?order.filter(c=>logs.some(l=>l.log_cat===c)).map(c=>`<div class="lgrp"><b>${c}</b>${logs.filter(l=>l.log_cat===c).map(l=>`<div class="lrow"><span>${esc(l.body)}</span><span class="note">${esc(l.author_name)} ${pad(new Date(l.created_at).getHours())}:${pad(new Date(l.created_at).getMinutes())} <button type="button" class="ldel" data-ldel="${l.id}" aria-label="삭제">×</button></span></div>`).join('')}</div>`).join(''):'<p class="empty-s">이 날 기록이 없습니다.</p>'}
-$('#logCats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;logCat=b.dataset.c;$$('#logCats button').forEach(x=>x.classList.toggle('on',x===b))});
-const shiftDay=n=>{const d=new Date(($('#logDate').value||today())+'T00:00');d.setDate(d.getDate()+n);$('#logDate').value=ymd(d);loadLog()};
-$('#logPrev').onclick=()=>shiftDay(-1);$('#logNext').onclick=()=>shiftDay(1);$('#logDate').onchange=loadLog;
-$('#logForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#logText').value.trim();if(!v)return;
-  if(!myName){$('#logText').placeholder='먼저 왼쪽에서 내 이름을 골라주세요';return}
-  const {error}=await sb.from('hub_office_msgs').insert({kind:'log',body:v,log_cat:logCat,log_date:$('#logDate').value||today(),author_name:myName});
-  if(!error){$('#logText').value='';loadLog()}});
-$('#logList').addEventListener('click',async e=>{const b=e.target.closest('[data-ldel]');if(!b)return;
-  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='삭제?';return}
-  await sb.from('hub_office_msgs').delete().eq('id',+b.dataset.ldel);loadLog()});
-
+/* ---------- 업무보드 (사무실 내부) ---------- */
+const WT=[
+ {k:'입고',c:'#1f7a4d',d:'들어온 물건',subs:['정상입고','일부입고'],ph:'예) 머랭 4알 4박스, 8알 5박스 입고'},
+ {k:'미입고·파손',c:'#c0392b',d:'안 온 것·깨진 것',subs:['미입고','파손','품질불량','라벨오류'],ph:'예) 특란 14판 파손 — 상차 중 파렛트 넘어감'},
+ {k:'재고확인',c:'#1d5fa8',d:'몇 개 남았나요?',subs:[],ph:'예) 특란 재고 알려주세요'},
+ {k:'주문변경',c:'#a8551b',d:'취소·수량·날짜',subs:['취소','수량변경','날짜변경','품목변경','전산이동'],ph:'예) 태흥 해성고 코르네 680 → 640 변경'},
+ {k:'출고요청',c:'#6b3fa0',d:'준비·출고해주세요',subs:['출고준비','긴급출고','소분'],ph:'예) 블루베리무피클 15판 지금 준비'},
+ {k:'반품·교환',c:'#9a6b00',d:'학교 반품·교환',subs:['반품','교환','회수'],ph:'예) 삼색수제비 1봉 파손 → 14일 교환'},
+ {k:'샘플',c:'#0f7f84',d:'샘플 입출고',subs:['샘플입고','샘플발송'],ph:'예) 약과 추가샘플 300개 오늘 내일 중 입고'},
+ {k:'공지·기타',c:'#55606a',d:'공지·연락처 등',subs:['공지','연락처','기타'],ph:'예) 창고 안 흡연 금지'}];
+const WC=Object.fromEntries(WT.map(t=>[t.k,t.c]));
+const ERP_TYPES=['주문변경','입고','미입고·파손','반품·교환'];
+let wb=[],wbType=null,wbSt='open',wbView='req',bOpen=null,wbPhotos=[],replyCnt={},chatMention=0;
+const dow=s=>'일월화수목금토'[new Date(s+'T00:00').getDay()];
+const hhmm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+function wbStaff(){
+  const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (물류팀 전체)</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#wbTo').value=to;
+  $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
+}
+function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));
+  if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
+$('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
+async function loadWb(){const {data}=await sb.from('hub_board').select('*').order('created_at',{ascending:false}).limit(800);wb=data||[];await loadWbCounts()}
+async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
+  if(ids.length){const {data}=await sb.from('hub_board_replies').select('board_id').in('board_id',ids.slice(0,800));(data||[]).forEach(r=>replyCnt[r.board_id]=(replyCnt[r.board_id]||0)+1)}
+  renderWb()}
+function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&b.to_name===myName).length:0;
+  $('#wbOpenCnt').textContent=open||'';const tx=chatMention?'@'+chatMention:tome?'나에게 '+tome:open?String(open):'';
+  $('#offBadge').textContent=tx;$('#offBadge').classList.toggle('hide',!tx)}
+/* form */
+$('#wbTypes').innerHTML=WT.map(t=>`<button type="button" style="--tc:${t.c}" data-k="${t.k}">${t.k}<span>${t.d}</span></button>`).join('');
+$('#wbType').insertAdjacentHTML('beforeend',WT.map(t=>`<option>${t.k}</option>`).join(''));
+$('#wbDate').value=today();
+function wbPick(k,keep){wbType=(wbType===k&&!keep)?null:k;$$('#wbTypes button').forEach(b=>b.classList.toggle('on',b.dataset.k===wbType));$('#wbForm').classList.toggle('hide',!wbType);if(!wbType)return;
+  const t=WT.find(x=>x.k===k);$('#wbSubWrap').classList.toggle('hide',!t.subs.length);$('#wbSub').innerHTML=t.subs.map(x=>`<option>${x}</option>`).join('');$('#wbNote').placeholder=t.ph;$('#wbMsg').textContent='';
+  $('#wbTicket').innerHTML='<option value="">연결 안 함</option>'+tickets.filter(x=>open(x)&&!x.parent_id).slice(0,100).map(x=>`<option value="${x.id}">${esc(orgName(x))} · ${esc([x.school,x.item,x.qty].filter(Boolean).join(' · ')||x.type)}</option>`).join('');
+  if(!keep)$('#wbItem').focus()}
+$('#wbTypes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbPick(b.dataset.k)});
+$('#wbCancel').onclick=()=>{wbType=null;wbPick(null)};
+$('#wbAsk').onclick=()=>{wbShow('req');wbType=null;wbPick('재고확인')};
+async function shrink(file){try{const bmp=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.82))}catch(e){return file}}
+async function upPhoto(f,folder){const b=await shrink(f);const path=`${folder}/${today()}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.jpg`;const {error}=await sb.storage.from('hub-photos').upload(path,b,{contentType:'image/jpeg'});if(error)throw error;return path}
+$('#wbPhoto').addEventListener('change',e=>{wbPhotos=[...e.target.files].slice(0,4);$('#wbThumbs').innerHTML='';wbPhotos.forEach(f=>{const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='첨부 사진';$('#wbThumbs').append(i)})});
+$('#wbForm').addEventListener('submit',async e=>{e.preventDefault();
+  if(!myName){$('#wbMsg').textContent='먼저 요청 보드의 "내 담당"에서 내 이름을 고르세요.';return}
+  const item=$('#wbItem').value.trim(),note=$('#wbNote').value.trim();if(!item&&!note){$('#wbMsg').textContent='품목이나 내용 중 하나는 적어주세요.';return}
+  $('#wbSave').disabled=true;$('#wbMsg').textContent='저장 중…';
+  try{const photos=[];for(const f of wbPhotos)photos.push(await upPhoto(f,'board'));
+    const t=WT.find(x=>x.k===wbType);
+    const row={type:wbType,sub:t.subs.length?$('#wbSub').value:'',item,qty:$('#wbQty').value.trim(),place:$('#wbPlace').value.trim(),work_date:$('#wbDate').value||today(),note,to_name:$('#wbTo').value,urgent:$('#wbUrgent').checked,author:myName,photos,ticket_id:+$('#wbTicket').value||null,log:[{at:Date.now(),by:myName,what:'등록'}]};
+    const {error}=await sb.from('hub_board').insert(row);if(error)throw error;
+    ['#wbItem','#wbQty','#wbPlace','#wbNote'].forEach(i=>$(i).value='');$('#wbUrgent').checked=false;$('#wbPhoto').value='';$('#wbThumbs').innerHTML='';wbPhotos=[];$('#wbTicket').value='';
+    $('#wbMsg').textContent='등록했습니다.';loadWb()}
+  catch(err){$('#wbMsg').textContent='저장 실패: '+(err.message||err)}finally{$('#wbSave').disabled=false}});
+/* list */
+$('#wbSt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wbSt=b.dataset.s;$$('#wbSt button').forEach(x=>x.classList.toggle('on',x===b));renderWb()});
+['#wbType','#wbWho','#wbQ'].forEach(i=>$(i).addEventListener('input',renderWb));
+const wTitle=b=>[b.item,b.qty].filter(Boolean).join(' · ')||(b.note||'').split('\n')[0].slice(0,40);
+function wMatch(b){
+  if(wbSt==='open'&&b.status==='완료')return false;if(wbSt==='done'&&b.status!=='완료')return false;
+  if(wbSt==='noerp'&&!(b.status==='완료'&&!b.erp&&ERP_TYPES.includes(b.type)))return false;
+  const tf=$('#wbType').value;if(tf&&b.type!==tf)return false;
+  const w=$('#wbWho').value;if(w==='mine'&&b.author!==myName)return false;if(w==='tome'&&b.to_name!==myName)return false;
+  const q=$('#wbQ').value.trim().toLowerCase();if(q&&![b.item,b.qty,b.place,b.note,b.answer,b.author,b.sub].join(' ').toLowerCase().includes(q))return false;return true}
+function wCard(b){const si=['요청','처리중','완료'].indexOf(b.status);const tk=b.ticket_id?tickets.find(x=>x.id===b.ticket_id):null;
+  const ans=b.type==='재고확인'&&(b.stock_real||b.stock_erp)?`실재고 <b>${esc(b.stock_real||'-')}</b> · 전산 <b>${esc(b.stock_erp||'-')}</b>${b.stock_real&&b.stock_erp&&b.stock_real!==b.stock_erp?' <span class="diff">불일치</span>':''}${b.answer?'<br>'+esc(b.answer):''}`:esc(b.answer||'');
+  return `<article class="wcard${b.status==='완료'?' done':''}" style="--tc:${WC[b.type]||'#555'}" data-id="${b.id}" tabindex="0">
+  <div class="hd"><span class="wtag">${esc(b.type)}${b.sub?' · '+esc(b.sub):''}</span>${b.urgent?'<span class="pill urg">긴급</span>':''}<span class="pill s${si}">${esc(b.status)}</span>${b.erp?'<span class="pill erp">전산반영</span>':''}${b.photos?.length?'<span class="note">사진 '+b.photos.length+'</span>':''}${replyCnt[b.id]?'<span class="note">대화 '+replyCnt[b.id]+'</span>':''}</div>
+  <div class="t">${esc(wTitle(b))}</div>
+  ${b.place||b.work_date?`<div class="n">${b.place?esc(b.place)+' · ':''}${b.work_date?md(b.work_date)+'('+dow(b.work_date)+')':''}</div>`:''}
+  ${b.note&&b.item?`<div class="n">${esc(b.note)}</div>`:''}
+  ${tk?`<div class="n lk">업체 요청: ${esc(orgName(tk))} · ${esc([tk.school,tk.item].filter(Boolean).join(' · ')||tk.type)}</div>`:''}
+  ${ans?`<div class="ans">↳ ${ans}${b.handler?' — '+esc(b.handler):''}</div>`:''}
+  <div class="ft"><span>${esc(b.author)} · ${hhmm(b.created_at)}${b.to_name?' → '+esc(b.to_name):''}</span><span class="grow"></span>${b.status!=='완료'?'<button type="button" class="ghost sm" data-q="done">완료</button>':''}</div></article>`}
+function renderWb(){wbBadge();
+  const items=[...new Set(wb.map(b=>b.item).filter(Boolean))].slice(0,300),places=[...new Set([...wb.map(b=>b.place),...tickets.map(t=>t.school)].filter(Boolean))].slice(0,300);
+  $('#wbItems').innerHTML=items.map(x=>`<option value="${esc(x)}">`).join('');$('#wbPlaces').innerHTML=places.map(x=>`<option value="${esc(x)}">`).join('');
+  if($('#tab-office').classList.contains('hide'))return;
+  const rows=wb.filter(wMatch);
+  if(!rows.length)$('#wbList').innerHTML=`<div class="empty">${wb.length?'조건에 맞는 업무가 없습니다.':'아직 등록된 업무가 없습니다. 위 버튼(입고, 재고확인 …)으로 올려보세요.'}</div>`;
+  else{const by={};rows.forEach(b=>{const d=ymd(new Date(b.created_at));(by[d]??=[]).push(b)});
+    $('#wbList').innerHTML=Object.keys(by).sort().reverse().map(d=>`<div class="group">${md(d)} (${dow(d)})${d===today()?' 오늘':''}<small>${by[d].length}건</small></div><div class="wcards">${by[d].map(wCard).join('')}</div>`).join('')}
+  if(wbView==='stock')renderStock();if(wbView==='day')renderDay();if(bOpen)fillB(false)}
+$('#wbList').addEventListener('click',async e=>{const c=e.target.closest('.wcard');if(!c)return;
+  if(e.target.closest('[data-q]')){e.stopPropagation();await wPatch(+c.dataset.id,{status:'완료'},'완료');return}openB(+c.dataset.id)});
+async function wPatch(id,patch,what){const b=wb.find(x=>x.id===id);if(!b)return;if(!myName){alert1('먼저 내 이름을 고르세요.');return}
+  const log=[...(b.log||[]),{at:Date.now(),by:myName,what}].slice(-30);
+  const {error}=await sb.from('hub_board').update({...patch,handler:patch.status&&patch.status!=='요청'?myName:b.handler,updated_at:new Date().toISOString(),log}).eq('id',id);
+  if(error)alert1('저장 실패: '+error.message);loadWb()}
+function alert1(m){$('#bdMsg').textContent=m;$('#wbMsg').textContent=m}
+/* dialog */
+function openB(id){bOpen=id;fillB(true);loadReplies();if(!$('#bdlg').open)$('#bdlg').showModal()}
+async function fillB(fresh){const b=wb.find(x=>x.id===bOpen);if(!b){$('#bdlg').close();return}const si=['요청','처리중','완료'].indexOf(b.status);
+  $('#bdHd').innerHTML=`<span class="wtag" style="--tc:${WC[b.type]}">${esc(b.type)}${b.sub?' · '+esc(b.sub):''}</span> ${b.urgent?'<span class="pill urg">긴급</span>':''}<span class="pill s${si}">${esc(b.status)}</span>${b.erp?' <span class="pill erp">전산반영</span>':''}`;
+  $('#bdTitle').textContent=wTitle(b);
+  $('#bdMeta').textContent=[b.place,b.work_date&&md(b.work_date)+'('+dow(b.work_date)+')',b.author+' 작성 '+hhmm(b.created_at),b.to_name&&'→ '+b.to_name].filter(Boolean).join(' · ');
+  $('#bdBody').textContent=b.note||'';
+  const tk=b.ticket_id?tickets.find(x=>x.id===b.ticket_id):null;
+  $('#bdLink').innerHTML=tk?`<div class="link"><span class="note">업체 요청</span><button type="button" data-go="${tk.id}">${esc(orgName(tk))} · ${esc([tk.school,tk.item].filter(Boolean).join(' · ')||tk.type)} (${esc(tk.status)})</button></div>`:'';
+  if(b.photos?.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(b.photos,3600);$('#bdPhotos').innerHTML=(data||[]).filter(x=>x.signedUrl).map(x=>`<a href="${esc(x.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(x.signedUrl)}" alt="첨부 사진"></a>`).join('')}else $('#bdPhotos').innerHTML='';
+  $('#bdStock').classList.toggle('hide',b.type!=='재고확인');
+  if(fresh){$('#bdAns').value=b.answer||'';$('#bdReal').value=b.stock_real||'';$('#bdErp').value=b.stock_erp||'';$('#bdErpChk').checked=!!b.erp;$('#bdMsg').textContent='';$('#bdDel').textContent='삭제';$('#bdDel').dataset.c=''}
+  $('#bdAck').classList.toggle('hide',b.status!=='요청');$('#bdDone').classList.toggle('hide',b.status==='완료');$('#bdReopen').classList.toggle('hide',b.status!=='완료');
+  $('#bdHist').textContent='기록: '+(b.log||[]).map(l=>`${l.at?hhmm(l.at):''} ${l.by} ${l.what}`).join(' → ')}
+$('#bdLink').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){$('#bdlg').close();openDetail(+g.dataset.go)}});
+async function saveB(status,what){const b=wb.find(x=>x.id===bOpen);if(!b)return;if(!myName){$('#bdMsg').textContent='먼저 내 이름을 고르세요.';return}
+  const patch={answer:$('#bdAns').value.trim(),stock_real:$('#bdReal').value.trim(),stock_erp:$('#bdErp').value.trim(),erp:$('#bdErpChk').checked,updated_at:new Date().toISOString()};const parts=[];
+  if(status&&status!==b.status){patch.status=status;parts.push(what)}if(patch.erp!==!!b.erp)parts.push(patch.erp?'전산반영':'전산반영 취소');
+  if(patch.answer!==(b.answer||'')||patch.stock_real!==(b.stock_real||'')||patch.stock_erp!==(b.stock_erp||''))parts.push('답변');
+  if(!parts.length){$('#bdMsg').textContent='바뀐 내용이 없습니다.';return}if(status&&status!=='요청')patch.handler=myName;
+  patch.log=[...(b.log||[]),{at:Date.now(),by:myName,what:parts.join('·')}].slice(-30);$('#bdMsg').textContent='저장 중…';
+  const {error}=await sb.from('hub_board').update(patch).eq('id',bOpen);if(error){$('#bdMsg').textContent='저장 실패: '+error.message;return}
+  $('#bdMsg').textContent='저장했습니다.';await loadWb();if(status==='완료')setTimeout(()=>$('#bdlg').close(),400)}
+$('#bdAck').onclick=()=>saveB('처리중','확인');$('#bdDone').onclick=()=>saveB('완료','완료');$('#bdSave').onclick=()=>saveB(null,'');$('#bdReopen').onclick=()=>saveB('요청','다시 열기');
+$('#bdClose').onclick=()=>$('#bdlg').close();$('#bdlg').addEventListener('close',()=>{bOpen=null});
+$('#bdDel').onclick=async()=>{const x=$('#bdDel');if(x.dataset.c!=='1'){x.dataset.c='1';x.textContent='정말 삭제?';return}await sb.from('hub_board').delete().eq('id',bOpen);$('#bdlg').close();loadWb()};
+async function loadReplies(){const id=bOpen;const {data}=await sb.from('hub_board_replies').select('*').eq('board_id',id).order('created_at');if(id!==bOpen)return;
+  $('#bdReplies').innerHTML=(data||[]).map(r=>`<div class="cm"><b>${esc(r.by_name)}</b><time>${tm(r.created_at)}</time><p>${esc(r.body)}</p></div>`).join('')||'<p class="note">아직 대화가 없습니다.</p>'}
+$('#bdReplyForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#bdReplyText').value.trim();if(!v)return;if(!myName){$('#bdMsg').textContent='먼저 내 이름을 고르세요.';return}
+  const {error}=await sb.from('hub_board_replies').insert({board_id:bOpen,body:v,by_name:myName});if(!error){$('#bdReplyText').value='';loadReplies();loadWbCounts()}});
+/* stock */
+$('#wbSq').addEventListener('input',renderStock);
+function renderStock(){const latest={};wb.filter(b=>b.type==='재고확인'&&(b.stock_real||b.stock_erp)).forEach(b=>{const k=(b.item||'').trim();if(k&&(!latest[k]||latest[k].updated_at<b.updated_at))latest[k]=b});
+  const q=$('#wbSq').value.trim().toLowerCase();const rows=Object.values(latest).filter(b=>!q||b.item.toLowerCase().includes(q)).sort((a,b)=>b.updated_at.localeCompare(a.updated_at));
+  const waiting=wb.filter(b=>b.type==='재고확인'&&b.status!=='완료');
+  $('#wbStockBox').innerHTML=(waiting.length?`<p class="note" style="color:var(--red);font-weight:600">답변 기다리는 재고 질문 ${waiting.length}건: ${waiting.map(b=>esc(b.item||wTitle(b))).join(', ')}</p>`:'')+
+  (rows.length?`<div class="scroll"><table class="stack"><thead><tr><th>품목</th><th>실재고</th><th>전산재고</th><th>확인</th><th>확인자</th></tr></thead><tbody>${rows.map(b=>{const diff=b.stock_real&&b.stock_erp&&b.stock_real!==b.stock_erp;return `<tr><td><b>${esc(b.item)}</b>${b.answer?'<br><span class="note">'+esc(b.answer)+'</span>':''}</td><td class="num${diff?' diff':''}">${esc(b.stock_real||'-')}</td><td class="num${diff?' diff':''}">${esc(b.stock_erp||'-')}</td><td>${tm(b.updated_at)}</td><td>${esc(b.handler||b.author)}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">아직 기록된 재고 확인이 없습니다.</div>')}
+$('#wbBulk').addEventListener('submit',async e=>{e.preventDefault();if(!myName){$('#wbBulkMsg').textContent='먼저 내 이름을 고르세요.';return}
+  const rows=$('#wbBulkTxt').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.+?)\s+([\d.,]+)(?:\s*\/\s*([\d.,]+))?\s*(?:입니다|개|봉|판|박스|통)?$/);return m?{item:m[1].trim(),real:m[2],erp:m[3]||''}:null});
+  const ok=rows.filter(Boolean),bad=rows.length-ok.length;if(!ok.length){$('#wbBulkMsg').textContent='"품목 숫자" 형식의 줄이 없습니다.';return}
+  const now=new Date().toISOString();
+  const {error}=await sb.from('hub_board').insert(ok.map(r=>({type:'재고확인',item:r.item,stock_real:r.real,stock_erp:r.erp,status:'완료',author:myName,handler:myName,work_date:today(),log:[{at:Date.now(),by:myName,what:'재고 일괄 기록'}],updated_at:now})));
+  $('#wbBulkMsg').textContent=error?'저장 실패: '+error.message:`${ok.length}개 품목 기록했습니다.${bad?' (형식이 안 맞는 '+bad+'줄은 빠졌습니다)':''}`;if(!error){$('#wbBulkTxt').value='';loadWb()}});
+/* daily */
+$('#wbDay').value=today();$('#wbDay').addEventListener('input',renderDay);
+const dayRows=()=>{const d=$('#wbDay').value||today();return wb.filter(b=>ymd(new Date(b.created_at))===d).sort((a,b)=>a.created_at.localeCompare(b.created_at))};
+function renderDay(){const rows=dayRows(),d=$('#wbDay').value||today();
+  const k=[['전체',rows.length,'var(--ink)'],['아직 미처리',rows.filter(b=>b.status!=='완료').length,'var(--red)'],['완료·전산 미반영',rows.filter(b=>b.status==='완료'&&!b.erp&&ERP_TYPES.includes(b.type)).length,'var(--blue)'],['미입고·파손',rows.filter(b=>b.type==='미입고·파손').length,'var(--orange)']];
+  $('#wbKpis').innerHTML=k.map(([l,n,c])=>`<div class="kpi" style="border-top:4px solid ${c}"><span>${l}</span><b>${n}</b></div>`).join('');
+  let s=`[솔바로 업무 요약 ${md(d)}(${dow(d)})]\n`;WT.forEach(t=>{const r=rows.filter(b=>b.type===t.k);if(!r.length)return;
+    s+=`\n■ ${t.k} ${r.length}건\n`+r.map(b=>`- ${wTitle(b)}${b.place?' / '+b.place:''}${b.sub?' ('+b.sub+')':''} → ${b.status}${b.erp?'·전산O':''}${b.answer?' : '+b.answer.replace(/\n/g,' '):''}${b.type==='재고확인'&&b.stock_real?' : 실'+b.stock_real+'/전산'+(b.stock_erp||'-'):''}`).join('\n')+'\n'});
+  if(!rows.length)s+='\n(등록된 업무 없음)';$('#wbSum').textContent=s}
+$('#wbCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wbSum').textContent);$('#wbDayMsg').textContent='복사했습니다.'}catch{$('#wbDayMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
+$('#wbCsv').onclick=()=>{const head=['등록일','시간','유형','세부','품목','수량','납품처','날짜','내용','작성자','받는사람','긴급','상태','답변','실재고','전산재고','전산반영','처리자'];
+  const cell=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=dayRows().map(b=>[ymd(new Date(b.created_at)),hhmm(b.created_at),b.type,b.sub,b.item,b.qty,b.place,b.work_date,b.note,b.author,b.to_name,b.urgent?'Y':'',b.status,b.answer,b.stock_real,b.stock_erp,b.erp?'Y':'',b.handler]);
+  const blob=new Blob(['\ufeff'+[head,...rows].map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='솔바로_업무_'+($('#wbDay').value||today())+'.csv';a.click();$('#wbDayMsg').textContent='내려받았습니다.'};
+/* 업체 요청 → 업무보드 */
+const T2W={'미입고·결품':['미입고·파손','미입고'],'품질클레임':['미입고·파손','품질불량'],'수량변경':['주문변경','수량변경'],'취소':['주문변경','취소'],'일자변경':['주문변경','날짜변경'],'전산변경':['주문변경','전산이동'],'추가':['출고요청','출고준비'],'샘플요청':['샘플','샘플발송'],'입고·물류':['입고','정상입고']};
+function ticketToBoard(t){const [k,sub]=T2W[t.type]||['공지·기타','기타'];
+  $('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));
+  wbShow('req');wbType=null;wbPick(k,true);$('#wbSub').value=sub;$('#wbItem').value=t.item||'';$('#wbQty').value=t.qty||'';$('#wbPlace').value=t.school||'';$('#wbDate').value=t.delivery_date||today();
+  $('#wbNote').value=`[${orgName(t)}] ${[t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):'',t.body].filter(Boolean).join(' / ')}`;$('#wbTicket').value=String(t.id);$('#wbItem').focus();scrollTo(0,0)}
 /* ---------- monthly stats ---------- */
 {const d=new Date();$('#sMonth').value=d.getFullYear()+'-'+pad(d.getMonth()+1)}
 $('#sMonth').onchange=renderStats;
@@ -1105,6 +1337,43 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 :root.dark .day,:root.dark .msg .bub:not(.me .bub),:root.dark .mention button{background:#2c2c2e}
 :root.dark .msg.me .bub{background:var(--blue)}
 @media(max-width:1024px){.offgrid{grid-template-columns:1fr}.t-chat,.t-log{grid-column:1/-1}.chat{height:55vh}}
+</style>
+<style>
+.subnav{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 16px}
+.subnav button{background:var(--canvas);min-height:40px;font-size:15px}
+.subnav button.on{background:var(--ink);color:var(--canvas)}
+.subnav .cnt{font-size:12px;color:var(--orange);margin-left:2px}
+.subnav button.on .cnt{color:#ffb35c}
+.wbtypes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.wbtypes button{border-radius:16px;min-height:64px;background:var(--canvas);color:var(--tc);font-weight:600;font-size:17px;text-align:start;padding:10px 16px;display:flex;flex-direction:column;justify-content:center;box-shadow:inset 0 0 0 2px var(--tc)}
+.wbtypes button span{font-size:13px;font-weight:400;color:var(--mute)}
+.wbtypes button.on{background:var(--tc);color:#fff}.wbtypes button.on span{color:#fff}
+.wbform{margin-top:12px;padding:20px}
+.wbgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.wbgrid .w2{grid-column:span 2}.wbgrid .all{grid-column:1/-1}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.wcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
+.wcard{background:var(--canvas);border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;cursor:pointer;box-shadow:inset 4px 0 0 var(--tc)}
+.wcard.done{opacity:.6}
+.wcard .hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.wtag{font-weight:600;color:var(--tc);font-size:13px}
+.pill{font-size:12px;font-weight:600;padding:2px 9px;border-radius:9999px;box-shadow:inset 0 0 0 1px currentColor}
+.pill.s0{color:var(--red)}.pill.s1{color:var(--orange)}.pill.s2{color:var(--green)}
+.pill.urg{background:var(--red);color:#fff;box-shadow:none}.pill.erp{color:var(--blue)}
+.wcard .t{font-weight:600;font-size:18px;line-height:1.3}
+.wcard .n{font-size:14px;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere}
+.wcard .n.lk{color:var(--blue)}
+.wcard .ans{font-size:14px;background:var(--parch);border-radius:10px;padding:7px 10px;white-space:pre-wrap}
+.wcard .ft{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.wcard .ft .grow,.grow{flex:1}
+button.sm{min-height:32px;font-size:13px;padding:0 12px}
+.diff{color:var(--red);font-weight:700}td.num{font-variant-numeric:tabular-nums;font-weight:600}
+.sumtxt{white-space:pre-wrap;background:var(--parch);border-radius:12px;padding:14px;font:15px/1.6 inherit;max-height:60vh;overflow:auto}
+#bdlg .photos img{max-width:100%;border-radius:12px;margin:4px 0;display:block}
+.rules li{margin:6px 0;font-size:15px}
+#hdName{border-radius:9999px;font-size:14px;padding:8px 14px}
+:root.dark .wbtypes button:not(.on),:root.dark .wcard,:root.dark .subnav button:not(.on){background:#1c1c1e}
+:root.dark .wcard .ans,:root.dark .sumtxt{background:#2c2c2e}
+@media(max-width:700px){.wbtypes{grid-template-columns:repeat(2,minmax(0,1fr))}.wbtypes button{min-height:56px;font-size:15px}.wbgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.subnav button{flex:1 1 40%}}
 </style>
 </body>
 </html>
