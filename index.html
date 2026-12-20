@@ -141,7 +141,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
         <select id="fKind" class="off-only"><option value="">모든 구분</option><option value="agency">대리점만</option><option value="factory">제조원만</option><option value="logistics">물류만</option></select>
         <select id="fOrg" class="off-only"><option value="">모든 업체</option></select>
         <select id="fWho" class="off-only"><option value="">모든 담당자</option></select>
-        <select id="fHow" class="off-only"><option value="">모든 처리 방법</option><option value="sysWait">전산 처리 대기</option><option value="system">전산 반영 완료</option><option value="forward">제조원·물류 전달</option></select>
+        <select id="fHow" class="off-only"><option value="">모든 처리 방법</option><option value="sysWait">전산 미반영</option><option value="system">전산 반영</option><option value="forward">제조원·물류 전달</option></select>
       </div>
       <div id="board"></div>
     </div>
@@ -413,14 +413,10 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
       <div class="howDone hide" id="howDone"></div>
       <div class="howSeg" id="howSeg"><button type="button" data-h="system">본사 전산 처리</button><button type="button" data-h="forward">제조원·물류 전달</button></div>
       <div id="howSystem" class="hide">
-        <p class="note" style="margin:8px 0">본사 전산에서 수량·일자·전산을 직접 조정한 건입니다. 반영 내용을 확인하고 완료하면 기록이 남고, 업체에 완료 답변이 갑니다.</p>
-        <div class="grid">
-          <label class="f"><span>전산 반영 내용</span><input id="sysNote" placeholder="예: 크림빵 1550 → 1320"></label>
-          <label class="f"><span>반영한 전산</span><input id="sysName" list="sysList" placeholder="예: 성신 전산"></label>
-        </div>
-        <datalist id="sysList"><option value="성신 전산"><option value="태흥 전산"></datalist>
+        <p class="note" style="margin:8px 0">본사 전산에서 직접 조정하는 건입니다. 전산에 반영했으면 아래 버튼을 누르세요. 기록이 남고 업체에 완료 답변이 갑니다.</p>
+        <label class="f"><span>반영 내용</span><input id="sysNote" placeholder="예: 크림빵 1550 → 1320"></label>
         <label class="chk" style="margin-top:8px"><input type="checkbox" id="sysNotify" checked>업체에 완료 답변 보내기</label>
-        <div class="row" style="margin-top:8px"><button class="pri" id="sysDone" type="button">전산 반영 완료</button></div>
+        <div class="row" style="margin-top:8px"><button class="pri" id="sysDone" type="button">전산 반영</button><span class="note">누르기 전까지는 '전산 미반영'으로 표시됩니다.</span></div>
       </div>
       <div id="howForward" class="hide">
         <p class="note" style="margin:8px 0">같은 내용이 선택한 업체로 넘어갑니다. 대리점 이름은 보이지 않고, 업체 답변은 이 요청에 '내부 메모'로 들어옵니다.</p>
@@ -610,7 +606,7 @@ function card(t){
   const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
   const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
   return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)?'<i class="dot" title="새 소식"></i>':''}
-  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 처리 대기</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
+  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
@@ -740,10 +736,10 @@ function drawDetail(){
     if(!partnerSide){
       const done=t.handling==='system';
       $('#howDone').classList.toggle('hide',!done);
-      $('#howDone').innerHTML=done?`<b>전산 반영 완료</b> · ${esc(t.sys_note||'')}<br><span class="note">${esc(t.handled_by||'')} · ${t.handled_at?tm(t.handled_at):''}</span>`:'';
+      $('#howDone').innerHTML=done?`<b>전산 반영</b> · ${esc(t.sys_note||'')}<br><span class="note">${esc(t.handled_by||'')} · ${t.handled_at?tm(t.handled_at):''}</span>`:'';
       $('#howHint').textContent=done?'':SYS_TYPES.includes(t.type)?'— 이 유형은 보통 본사 전산에서 처리합니다':'— 이 유형은 보통 제조원·물류에 전달합니다';
       if(howFor!==t.id){howFor=t.id;setHow(done?'':t.handling==='forward'?'forward':SYS_TYPES.includes(t.type)?'system':'forward');
-        $('#sysNote').value=sysGuess(t);$('#sysName').value=t.sys||''}
+        $('#sysNote').value=sysGuess(t)}
       $('#howSeg').classList.toggle('hide',done);
     }
   }
@@ -760,11 +756,11 @@ function sysGuess(t){const it=t.item||'';
   return `${it} ${t.qty}`.trim()}
 $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)return;const note=$('#sysNote').value.trim();
   if(!note){$('#dMsg').textContent='전산 반영 내용을 적어주세요.';return}
-  const sysn=$('#sysName').value.trim(),who=myName||'솔바로';$('#sysDone').disabled=true;$('#dMsg').textContent='저장 중…';
+  const who=myName||'솔바로';$('#sysDone').disabled=true;$('#dMsg').textContent='저장 중…';
   try{
-    if($('#sysNotify').checked){const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:`본사 전산${sysn?'('+sysn+')':''}에 반영했습니다: ${note}. 처리 완료되었습니다.`,author_name:me.orgName+(myName?' '+myName:''),from_office:true});if(error)throw error}
-    const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note+(sysn?' ['+sysn+']':''),handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);if(error)throw error;
-    $('#dMsg').textContent='전산 반영 완료로 처리했습니다.';loadComments();loadTickets(true)}
+    if($('#sysNotify').checked){const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:`전산에 반영했습니다: ${note}. 처리 완료되었습니다.`,author_name:me.orgName+(myName?' '+myName:''),from_office:true});if(error)throw error}
+    const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note,handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);if(error)throw error;
+    $('#dMsg').textContent='전산 반영으로 처리했습니다.';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='저장하지 못했습니다: '+(err.message||err)}finally{$('#sysDone').disabled=false}};
 $('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
   const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
@@ -1108,7 +1104,7 @@ function renderStats(){if(!office)return;
   bars('#stType',cnt(rows,t=>t.type));
   bars('#stItem',cnt(rows.filter(t=>['품질클레임','미입고·결품'].includes(t.type)),t=>t.item).slice(0,10));
   const who={};rows.forEach(t=>{const a=t.assignee||'미지정';who[a]??=[0,0];who[a][1]++;if(t.status==='완료')who[a][0]++});
-  bars('#stHow',cnt(rows,t=>t.handling==='system'?'본사 전산 처리':t.handling==='forward'?'제조원·물류 전달':t.status==='완료'?'답변으로 완료':'처리 전'));
+  bars('#stHow',cnt(rows,t=>t.handling==='system'?'전산 반영':t.handling==='forward'?'제조원·물류 전달':t.status==='완료'?'답변으로 완료':'처리 전'));
   bars('#stWho',Object.entries(who).sort((a,b)=>b[1][1]-a[1][1]).map(([n,[d,a]])=>[n,a,d]),(v,d)=>d+'/'+v);
 }
 
