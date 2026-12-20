@@ -163,7 +163,6 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <label class="f"><span>학교·납품처</span><input id="nSchool" placeholder="예: 일운초"></label>
       <label class="f"><span>품목</span><input id="nItem" placeholder="예: 코르네파이"></label>
       <label class="f"><span>수량</span><input id="nQty" placeholder="예: 20개, 2봉"></label>
-      <label class="f"><span>전산(공급사)</span><input id="nSys" placeholder="예: 성신 전산"></label>
       <label class="f chg"><span>변경 전</span><input id="nFrom" placeholder="예: 33봉 / 12/22 / 성신 전산"></label>
       <label class="f chg"><span>변경 후</span><input id="nTo" placeholder="예: 24봉 / 12/23 / 태흥 전산"></label>
     </div>
@@ -806,8 +805,7 @@ $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
   $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
   try{
-    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),sys:$('#nSys').value.trim(),
-      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
+    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
     for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
     $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 요청 보드에서 확인할 수 있어요.';loadTickets(true)}
