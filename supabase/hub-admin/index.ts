@@ -14,7 +14,7 @@ const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
 const ID_RE = /^[a-z0-9][a-z0-9_.-]{2,29}$/;
-const KIND: Record<string, string> = { "사무실": "office", "대리점": "agency", "제조원": "factory", office: "office", agency: "agency", factory: "factory" };
+const KIND: Record<string, string> = { "사무실": "office", "대리점": "agency", "제조원": "factory", "물류": "logistics", "물류회사": "logistics", office: "office", agency: "agency", factory: "factory", logistics: "logistics" };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
       for (const r of rows) {
         try {
           const kind = KIND[String(r.kind || "").trim()];
-          if (!kind) throw new Error(`'${r.orgName}' 구분은 대리점·제조원·사무실 중 하나여야 합니다`);
+          if (!kind) throw new Error(`'${r.orgName}' 구분은 대리점·제조원·물류·사무실 중 하나여야 합니다`);
           const orgId = await ensureOrg(String(r.orgName || "").trim(), kind);
           await makeUser(r.loginId, r.password, orgId, r.name);
           results.push({ loginId: r.loginId, ok: true });

@@ -127,7 +127,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div class="seg" id="stSeg"><button data-s="열린" class="on">미완료</button><button data-s="접수">접수</button><button data-s="처리중">처리중</button><button data-s="보류">보류</button><button data-s="완료">완료</button><button data-s="전체">전체</button></div>
     <input id="q" type="search" placeholder="업체·학교·품목 검색">
     <select id="fType"><option value="">모든 유형</option></select>
-    <select id="fKind" class="off-only"><option value="">대리점+제조원</option><option value="agency">대리점만</option><option value="factory">제조원만</option></select>
+    <select id="fKind" class="off-only"><option value="">모든 구분</option><option value="agency">대리점만</option><option value="factory">제조원만</option><option value="logistics">물류만</option></select>
     <select id="fOrg" class="off-only"><option value="">모든 업체</option></select>
     <select id="fWho" class="off-only"><option value="">모든 담당자</option></select>
   </div>
@@ -185,13 +185,13 @@ th{font-size:13px;color:var(--mute)}
 <section id="tab-admin" class="hide">
   <div class="panel hide" id="testOrgPanel">
     <h2>업체 추가 (테스트 모드)</h2>
-    <p>한 줄에 <b>업체명, 구분(대리점/제조원)</b>을 적습니다. 테스트가 끝나고 로그인 방식으로 바꾸면 아래 계정 만들기를 씁니다.</p>
-    <textarea id="tOrgs" rows="5" placeholder="나주엘푸드, 대리점&#10;행복농산, 제조원"></textarea>
+    <p>한 줄에 <b>업체명, 구분(대리점/제조원/물류)</b>을 적습니다. 테스트가 끝나고 로그인 방식으로 바꾸면 아래 계정 만들기를 씁니다.</p>
+    <textarea id="tOrgs" rows="5" placeholder="나주엘푸드, 대리점&#10;행복농산, 제조원&#10;OO물류, 물류"></textarea>
     <div class="row"><button class="pri" id="tAdd">업체 추가</button><span class="note" id="tMsg"></span></div>
   </div>
   <div class="panel acct-only">
     <h2>업체 계정 한꺼번에 만들기</h2>
-    <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
+    <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/물류/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
     <textarea id="aRows" rows="7" placeholder="나주엘푸드, 대리점, naju, 초기비밀번호, 김OO&#10;행복농산, 제조원, haengbok, 초기비밀번호, 사모님"></textarea>
     <div class="row"><button class="pri" id="aCreate">계정 만들기</button><span class="note">아이디는 영문 소문자·숫자 3~30자, 비밀번호는 6자 이상</span></div>
     <div class="res" id="aRes"></div>
@@ -246,7 +246,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TYPES=['추가','취소','수량변경','일자변경','전산변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
 const CHG=['수량변경','일자변경','전산변경'];const STS=['접수','처리중','보류','완료'];
-const KINDK={office:'사무실',agency:'대리점',factory:'제조원'};
+const KINDK={office:'사무실',agency:'대리점',factory:'제조원',logistics:'물류'};
 const pad=n=>String(n).padStart(2,'0');const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ymd(new Date());const tmr=()=>{const d=new Date();d.setDate(d.getDate()+1);return ymd(d)};
 const md=s=>s?(+s.slice(5,7))+'/'+(+s.slice(8,10)):'';
@@ -264,7 +264,7 @@ async function startTest(){
   const {data}=await sb.from('hub_orgs').select('id,name,kind').order('kind',{ascending:false}).order('name');
   orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
   const sel=$('#actAs');
-  sel.innerHTML=['office','agency','factory'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');
+  sel.innerHTML=['office','agency','factory','logistics'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');
   let saved='';try{saved=localStorage.getItem('hub_actAs')||''}catch{}
   const off=orgs.find(o=>o.kind==='office');
   sel.value=orgMap[saved]?saved:(off?.id||orgs[0]?.id||'');
@@ -281,14 +281,14 @@ async function actAs(id,first){
   await enterApp();if(first)subscribe();
 }
 $('#tAdd').onclick=async()=>{
-  const KK={'대리점':'agency','제조원':'factory','사무실':'office'};
+  const KK={'대리점':'agency','제조원':'factory','물류':'logistics','물류회사':'logistics','사무실':'office'};
   const rows=$('#tOrgs').value.split('\n').map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(p=>p[0]).map(p=>({name:p[0],kind:KK[p[1]]||'agency'}));
   if(!rows.length)return;$('#tMsg').textContent='추가 중…';
   const {error}=await sb.from('hub_orgs').upsert(rows,{onConflict:'name',ignoreDuplicates:true});
   if(error){$('#tMsg').textContent='추가하지 못했습니다: '+error.message;return}
   $('#tOrgs').value='';$('#tMsg').textContent=rows.length+'곳 추가했습니다.';
   const cur=$('#actAs').value;const {data}=await sb.from('hub_orgs').select('id,name,kind').order('name');orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
-  const sel=$('#actAs');sel.innerHTML=['office','agency','factory'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=cur;
+  const sel=$('#actAs');sel.innerHTML=['office','agency','factory','logistics'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=cur;
   await loadOrgs();
 };
 
@@ -326,7 +326,7 @@ async function enterApp(){
   $('#login').classList.add('hide');$('#app').classList.remove('hide');
   $$('.off-only').forEach(e=>e.classList.toggle('hide',!office));
   $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');$('#meLabel').classList.toggle('hide',TEST);
-  $('#subTitle').textContent=office?'전체 대리점·제조원 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
+  $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();await loadTickets();
@@ -506,8 +506,8 @@ async function loadAdmin(){await loadOrgs();
   const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin()}
 function drawAdmin(){const q=$('#aQ').value.toLowerCase();
   const rows=members.map(m=>({...m,o:orgMap[m.org_id]||{name:'?',kind:''}})).filter(m=>!q||(m.o.name+m.login_id+m.name).toLowerCase().includes(q)).sort((a,b)=>a.o.kind.localeCompare(b.o.kind)||a.o.name.localeCompare(b.o.name));
-  const ag=orgs.filter(o=>o.kind==='agency').length,fa=orgs.filter(o=>o.kind==='factory').length;
-  $('#aCount').textContent=`대리점 ${ag}곳 · 제조원 ${fa}곳 · 계정 ${members.length}개`;
+  const ag=orgs.filter(o=>o.kind==='agency').length,fa=orgs.filter(o=>o.kind==='factory').length,lo=orgs.filter(o=>o.kind==='logistics').length;
+  $('#aCount').textContent=`대리점 ${ag}곳 · 제조원 ${fa}곳 · 물류 ${lo}곳 · 계정 ${members.length}개`;
   $('#aList').innerHTML=rows.map(m=>`<tr><td>${esc(m.o.name)}</td><td>${KINDK[m.o.kind]||''}</td><td>${esc(m.login_id)}</td><td>${esc(m.name)}</td><td><button class="ghost" data-pw="${esc(m.login_id)}">비밀번호 재설정</button> ${m.login_id!==me.login?`<button class="ghost" data-del="${esc(m.login_id)}">삭제</button>`:''}<div class="note" data-msg="${esc(m.login_id)}"></div></td></tr>`).join('')}
 $('#aQ').oninput=drawAdmin;
 $('#aList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.pw||b.dataset.del;const msg=$(`[data-msg="${CSS.escape(id)}"]`);
