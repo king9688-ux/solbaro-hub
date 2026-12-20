@@ -714,10 +714,11 @@ function card(t){
   const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
   const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
   return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)?'<i class="dot" title="새 소식"></i>':''}
-  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
+  <div class="top"><span class="${tyc(t.type)}">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
+const tyc=t=>'tag t tyc ty-'+TYPES.indexOf(t);
 const kids=id=>tickets.filter(x=>x.parent_id===id);
 function filtered(){
   const q=F.q.toLowerCase(),t0=today(),t1=tmr();
@@ -826,7 +827,7 @@ async function openDetail(id){openId=id;drawDetail();$('#dCm').innerHTML='<p cla
   if(t&&unread(t)){if(TEST)await sb.from('hub_tickets').update(office?{unread_office:false}:{unread_partner:false}).eq('id',id);else await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
 function drawDetail(){
   const t=tickets.find(x=>x.id===openId);if(!t)return;
-  $('#dTags').innerHTML=`<span class="tag t">${esc(t.type)}</span> <span class="tag">${esc(orgName(t))}</span> ${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}`;
+  $('#dTags').innerHTML=`<span class="${tyc(t.type)}">${esc(t.type)}</span> <span class="tag">${esc(orgName(t))}</span> ${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}`;
   $('#dTitle').textContent=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
   const kv=[['납품일',t.delivery_date?md(t.delivery_date)+' ('+t.delivery_date+')':''],['학교·납품처',t.school],['품목',t.item],['수량',t.qty],['전산',t.sys],['변경',t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):''],['내용',t.body],['작성',(t.created_name||'')+' · '+tm(t.created_at)],['담당자',office?'':t.assignee],['완료',t.done_at?tm(t.done_at):'']].filter(x=>x[1]);
   $('#dKv').innerHTML=kv.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
@@ -1986,6 +1987,26 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 .tag.t,:root.dark .tag.t{background:transparent;box-shadow:inset 0 0 0 1px var(--hair);color:var(--ink80)}
 .day{box-shadow:inset 0 0 0 1px var(--hair);background:transparent}
 :root.dark .qgrid button:hover{background:#2a2e3a}
+</style>
+<style>
+/* 보드 색: 상태별 카드·탭, 유형별 배지 */
+:root{--st-new:var(--blue);--st-ing:var(--orange);--st-hold:#8b93a1;--st-done:var(--green);--st-open:var(--red)}
+.tk[data-st]{--c:var(--st-hold);border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 5%,var(--canvas));opacity:1}
+:root.dark .tk[data-st]{background:color-mix(in srgb,var(--c) 9%,var(--canvas))}
+.tk[data-st]:hover,:root.dark .tk[data-st]:hover{background:color-mix(in srgb,var(--c) 11%,var(--canvas));border-color:color-mix(in srgb,var(--c) 45%,var(--hair));border-left-color:var(--c)}
+.tk[data-st="접수"]{--c:var(--st-new)}.tk[data-st="처리중"]{--c:var(--st-ing)}.tk[data-st="보류"]{--c:var(--st-hold)}.tk[data-st="완료"]{--c:var(--st-done)}
+.tk[data-st] .foot b{color:var(--c)}
+.tk[data-st="완료"] h3{color:var(--ink80)}
+#stSeg button,#wbSt button{--c:var(--st-hold);display:inline-flex;align-items:center;gap:6px}
+#stSeg button b,#wbSt button b{min-width:20px;padding:0 6px;border-radius:99px;font-size:11px;line-height:18px;font-weight:700;text-align:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+#stSeg button.on,#wbSt button.on,:root.dark #stSeg button.on,:root.dark #wbSt button.on{color:var(--c);box-shadow:var(--shadow),inset 0 -2px 0 var(--c)}
+#stSeg button.on b,#wbSt button.on b{background:var(--c);color:#fff}
+#stSeg [data-s="열린"],#wbSt [data-s="open"]{--c:var(--st-open)}#stSeg [data-s="접수"]{--c:var(--st-new)}#stSeg [data-s="처리중"]{--c:var(--st-ing)}
+#stSeg [data-s="완료"],#wbSt [data-s="done"]{--c:var(--st-done)}#stSeg [data-s="전체"],#wbSt [data-s="all"]{--c:var(--blue)}
+:root .tag.t.tyc{--h:#8b93a1;background:color-mix(in srgb,var(--h) 14%,transparent);color:color-mix(in srgb,var(--h) 82%,#000);box-shadow:none}
+:root.dark .tag.t.tyc{background:color-mix(in srgb,var(--h) 22%,transparent);color:color-mix(in srgb,var(--h) 60%,#fff)}
+.ty-0{--h:#1f9d55!important}.ty-1{--h:#e5484d!important}.ty-2{--h:#5b5fef!important}.ty-3{--h:#0ea5b7!important}.ty-4{--h:#7c5cff!important}
+.ty-5{--h:#e07b14!important}.ty-6{--h:#d6337a!important}.ty-7{--h:#b5830b!important}.ty-8{--h:#0f8f7e!important}.ty-9{--h:#3b82f6!important}
 </style>
 </body>
 </html>
