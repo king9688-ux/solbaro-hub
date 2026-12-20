@@ -234,7 +234,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <h2>일일 요약</h2>
       <div class="row" style="margin-top:0"><input type="date" id="wbDay" style="width:auto"><button type="button" class="pri" id="wbCopy">카톡용 요약 복사</button><button type="button" class="ghost" id="wbCsv">엑셀(CSV) 내려받기</button><span class="note" id="wbDayMsg"></span></div>
       <div class="kpis" id="wbKpis"></div>
-      <pre id="wbSum" class="sumtxt"></pre>
+      <div id="wbSum" class="sumtxt"></div>
     </div>
   </div>
 
@@ -259,6 +259,20 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div class="dh"><div><div class="top" id="bdHd"></div><h2 id="bdTitle"></h2><div class="note" id="bdMeta"></div></div><button class="ghost" id="bdClose" type="button">닫기</button></div>
   <div class="db">
     <p id="bdBody" style="white-space:pre-wrap;margin:0 0 10px"></p>
+    <div class="row" style="margin:0 0 8px"><button type="button" class="ghost sm" id="bdEditBtn">내용 수정</button></div>
+    <div id="bdEdit" class="hide" style="background:var(--parch);border-radius:14px;padding:12px;margin-bottom:10px">
+      <div class="grid">
+        <label class="f"><span>세부</span><input id="bdESub"></label>
+        <label class="f"><span>품목</span><input id="bdEItem"></label>
+        <label class="f"><span>수량</span><input id="bdEQty"></label>
+        <label class="f"><span>납품처·장소</span><input id="bdEPlace"></label>
+        <label class="f"><span>날짜</span><input type="date" id="bdEDate"></label>
+        <label class="f"><span>받는 사람</span><select id="bdETo"></select></label>
+      </div>
+      <label class="f" style="margin-top:8px"><span>내용</span><textarea id="bdENote" rows="2"></textarea></label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="bdEUrg">긴급</label>
+      <div class="row"><button type="button" class="pri" id="bdESave">수정 저장</button><button type="button" class="ghost" id="bdECancel">취소</button><span class="note" id="bdEMsg"></span></div>
+    </div>
     <div class="photos" id="bdPhotos"></div>
     <div id="bdLink"></div>
     <div class="grid hide" id="bdStock" style="margin-top:10px">
@@ -1038,7 +1052,7 @@ async function fillB(fresh){const b=wb.find(x=>x.id===bOpen);if(!b){$('#bdlg').c
   $('#bdLink').innerHTML=tk?`<div class="link"><span class="note">업체 요청</span><button type="button" data-go="${tk.id}">${esc(orgName(tk))} · ${esc([tk.school,tk.item].filter(Boolean).join(' · ')||tk.type)} (${esc(tk.status)})</button></div>`:'';
   if(b.photos?.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(b.photos,3600);$('#bdPhotos').innerHTML=(data||[]).filter(x=>x.signedUrl).map(x=>`<a href="${esc(x.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(x.signedUrl)}" alt="첨부 사진"></a>`).join('')}else $('#bdPhotos').innerHTML='';
   $('#bdStock').classList.toggle('hide',b.type!=='재고확인');
-  if(fresh){$('#bdAns').value=b.answer||'';$('#bdReal').value=b.stock_real||'';$('#bdErp').value=b.stock_erp||'';$('#bdErpChk').checked=!!b.erp;$('#bdMsg').textContent='';$('#bdDel').textContent='삭제';$('#bdDel').dataset.c=''}
+  if(fresh){$('#bdEdit').classList.add('hide');$('#bdEMsg').textContent='';$('#bdAns').value=b.answer||'';$('#bdReal').value=b.stock_real||'';$('#bdErp').value=b.stock_erp||'';$('#bdErpChk').checked=!!b.erp;$('#bdMsg').textContent='';$('#bdDel').textContent='삭제';$('#bdDel').dataset.c=''}
   $('#bdAck').classList.toggle('hide',b.status!=='요청');$('#bdDone').classList.toggle('hide',b.status==='완료');$('#bdReopen').classList.toggle('hide',b.status!=='완료');
   $('#bdHist').textContent='기록: '+(b.log||[]).map(l=>`${l.at?hhmm(l.at):''} ${l.by} ${l.what}`).join(' → ')}
 $('#bdLink').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){$('#bdlg').close();openDetail(+g.dataset.go)}});
@@ -1051,6 +1065,22 @@ async function saveB(status,what){const b=wb.find(x=>x.id===bOpen);if(!b)return;
   const {error}=await sb.from('hub_board').update(patch).eq('id',bOpen);if(error){$('#bdMsg').textContent='저장 실패: '+error.message;return}
   $('#bdMsg').textContent='저장했습니다.';await loadWb();if(status==='완료')setTimeout(()=>$('#bdlg').close(),400)}
 $('#bdAck').onclick=()=>saveB('처리중','확인');$('#bdDone').onclick=()=>saveB('완료','완료');$('#bdSave').onclick=()=>saveB(null,'');$('#bdReopen').onclick=()=>saveB('요청','다시 열기');
+
+function openEditB(){const b=wb.find(x=>x.id===bOpen);if(!b)return;
+  $('#bdESub').value=b.sub||'';$('#bdEItem').value=b.item||'';$('#bdEQty').value=b.qty||'';$('#bdEPlace').value=b.place||'';$('#bdEDate').value=b.work_date||'';$('#bdENote').value=b.note||'';$('#bdEUrg').checked=!!b.urgent;
+  $('#bdETo').innerHTML='<option value="">누구든 (물류팀 전체)</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('')+(b.to_name&&!staff.includes(b.to_name)?`<option>${esc(b.to_name)}</option>`:'');$('#bdETo').value=b.to_name||'';
+  $('#bdEMsg').textContent='';$('#bdEdit').classList.remove('hide');$('#bdEItem').focus()}
+$('#bdEditBtn').onclick=()=>{$('#bdEdit').classList.contains('hide')?openEditB():$('#bdEdit').classList.add('hide')};
+$('#bdECancel').onclick=()=>$('#bdEdit').classList.add('hide');
+$('#bdESave').onclick=async()=>{const b=wb.find(x=>x.id===bOpen);if(!b)return;if(!myName){$('#bdEMsg').textContent='먼저 내 이름을 고르세요.';return}
+  const patch={sub:$('#bdESub').value.trim(),item:$('#bdEItem').value.trim(),qty:$('#bdEQty').value.trim(),place:$('#bdEPlace').value.trim(),work_date:$('#bdEDate').value||b.work_date,note:$('#bdENote').value.trim(),to_name:$('#bdETo').value,urgent:$('#bdEUrg').checked};
+  const names={sub:'세부',item:'품목',qty:'수량',place:'납품처',work_date:'날짜',note:'내용',to_name:'받는 사람',urgent:'긴급'};
+  const ch=Object.keys(patch).filter(k=>(patch[k]??'')!==(b[k]??(k==='urgent'?false:'')));
+  if(!ch.length){$('#bdEMsg').textContent='바뀐 내용이 없습니다.';return}
+  patch.updated_at=new Date().toISOString();patch.log=[...(b.log||[]),{at:Date.now(),by:myName,what:'수정('+ch.map(k=>names[k]).join('·')+')'}].slice(-30);
+  $('#bdEMsg').textContent='저장 중…';const {error}=await sb.from('hub_board').update(patch).eq('id',bOpen);
+  if(error){$('#bdEMsg').textContent='저장 실패: '+error.message;return}
+  await loadWb();$('#bdEdit').classList.add('hide');fillB(false);$('#bdMsg').textContent='수정했습니다.'};
 $('#bdClose').onclick=()=>$('#bdlg').close();$('#bdlg').addEventListener('close',()=>{bOpen=null});
 $('#bdDel').onclick=async()=>{const x=$('#bdDel');if(x.dataset.c!=='1'){x.dataset.c='1';x.textContent='정말 삭제?';return}await sb.from('hub_board').delete().eq('id',bOpen);$('#bdlg').close();loadWb()};
 async function loadReplies(){const id=bOpen;const {data}=await sb.from('hub_board_replies').select('*').eq('board_id',id).order('created_at');if(id!==bOpen)return;
@@ -1078,8 +1108,20 @@ function renderDay(){const rows=dayRows(),d=$('#wbDay').value||today();
   $('#wbKpis').innerHTML=k.map(([l,n,c])=>`<div class="kpi" style="border-top:4px solid ${c}"><span>${l}</span><b>${n}</b></div>`).join('');
   let s=`[솔바로 업무 요약 ${md(d)}(${dow(d)})]\n`;WT.forEach(t=>{const r=rows.filter(b=>b.type===t.k);if(!r.length)return;
     s+=`\n■ ${t.k} ${r.length}건\n`+r.map(b=>`- [${hhmm(b.created_at)}] ${wTitle(b)}${b.place?' / '+b.place:''}${b.sub?' ('+b.sub+')':''}\n   보낸 사람: ${b.author||'-'} → 받는 사람: ${b.to_name||'물류팀 전체'}${b.handler?' / 처리: '+b.handler:''}\n   상태: ${b.status}${b.erp?' · 전산O':''}${b.answer?' / 답변: '+b.answer.replace(/\n/g,' '):''}${b.type==='재고확인'&&b.stock_real?' / 실'+b.stock_real+'·전산'+(b.stock_erp||'-'):''}`).join('\n')+'\n'});
-  if(!rows.length)s+='\n(등록된 업무 없음)';$('#wbSum').textContent=s}
-$('#wbCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wbSum').textContent);$('#wbDayMsg').textContent='복사했습니다.'}catch{$('#wbDayMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
+  if(!rows.length)s+='\n(등록된 업무 없음)';sumText=s;
+  const line=b=>`- [${hhmm(b.created_at)}] ${wTitle(b)}${b.place?' / '+b.place:''}${b.sub?' ('+b.sub+')':''}\n   보낸 사람: ${b.author||'-'} → 받는 사람: ${b.to_name||'물류팀 전체'}${b.handler?' / 처리: '+b.handler:''}\n   상태: ${b.status}${b.erp?' · 전산O':''}${b.answer?' / 답변: '+b.answer.replace(/\n/g,' '):''}${b.type==='재고확인'&&b.stock_real?' / 실'+b.stock_real+'·전산'+(b.stock_erp||'-'):''}`;
+  let h=`<div class="sumhd">${esc(`[솔바로 업무 요약 ${md(d)}(${dow(d)})]`)}</div>`;
+  WT.forEach(t=>{const r=rows.filter(b=>b.type===t.k);if(!r.length)return;
+    h+=`<div class="sumsec">■ ${esc(t.k)} ${r.length}건</div>`+r.map(b=>`<div class="sumit"><div class="sumtx">${esc(line(b))}</div><div class="sumbt"><button type="button" class="ghost sm" data-sedit="${b.id}">수정</button><button type="button" class="ghost sm" data-sdel="${b.id}">삭제</button></div></div>`).join('')});
+  if(!rows.length)h+='<div class="sumtx" style="margin-top:8px">(등록된 업무 없음)</div>';
+  $('#wbSum').innerHTML=h}
+let sumText='';
+$('#wbSum').addEventListener('click',async e=>{const ed=e.target.closest('[data-sedit]'),dl=e.target.closest('[data-sdel]');
+  if(ed){openB(+ed.dataset.sedit);setTimeout(openEditB,50);return}
+  if(dl){if(dl.dataset.c!=='1'){dl.dataset.c='1';dl.textContent='정말 삭제?';dl.style.color='var(--red)';setTimeout(()=>{if(dl.isConnected){dl.dataset.c='';dl.textContent='삭제';dl.style.color=''}},4000);return}
+    dl.disabled=true;const {error}=await sb.from('hub_board').delete().eq('id',+dl.dataset.sdel);if(error){$('#wbDayMsg').textContent='삭제 실패: '+error.message;dl.disabled=false;return}
+    $('#wbDayMsg').textContent='삭제했습니다.';loadWb()}});
+$('#wbCopy').onclick=async()=>{try{await navigator.clipboard.writeText(sumText);$('#wbDayMsg').textContent='복사했습니다.'}catch{$('#wbDayMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
 $('#wbCsv').onclick=()=>{const head=['등록일','시간','유형','세부','품목','수량','납품처','날짜','내용','작성자','받는사람','긴급','상태','답변','실재고','전산재고','전산반영','처리자'];
   const cell=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const rows=dayRows().map(b=>[ymd(new Date(b.created_at)),hhmm(b.created_at),b.type,b.sub,b.item,b.qty,b.place,b.work_date,b.note,b.author,b.to_name,b.urgent?'Y':'',b.status,b.answer,b.stock_real,b.stock_erp,b.erp?'Y':'',b.handler]);
@@ -1421,7 +1463,9 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .wcard .ft{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.wcard .ft .grow,.grow{flex:1}
 button.sm{min-height:32px;font-size:13px;padding:0 12px}
 .diff{color:var(--red);font-weight:700}td.num{font-variant-numeric:tabular-nums;font-weight:600}
-.sumtxt{white-space:pre-wrap;background:var(--parch);border-radius:12px;padding:14px;font-family:inherit;font-size:15px;line-height:1.7;max-height:60vh;overflow:auto}
+.sumit{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--hair)}.sumit:last-child{border-bottom:0}.sumtx{white-space:pre-wrap;flex:1 1 auto;min-width:0}.sumbt{display:flex;gap:6px;flex:none}.sumsec{font-weight:600;margin-top:12px}.sumhd{font-weight:600}
+@media(max-width:600px){.sumit{flex-direction:column}.sumbt{align-self:flex-end}}
+.sumtxt{white-space:normal;background:var(--parch);border-radius:12px;padding:14px;font-family:inherit;font-size:15px;line-height:1.7;max-height:60vh;overflow:auto}
 #bdlg .photos img{max-width:100%;border-radius:12px;margin:4px 0;display:block}
 .rules li{margin:6px 0;font-size:15px}
 #hdName{border-radius:9999px;font-size:14px;padding:8px 14px}
