@@ -351,6 +351,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <style>
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:start}
+tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));font-weight:700;font-size:14px;padding:8px 12px!important}
 .scroll{overflow-x:auto}.res{margin-top:10px;font-size:14px}.res .bad{color:var(--mag)}
 </style>
 <section id="tab-admin" class="hide">
@@ -362,7 +363,7 @@ th,td{text-align:start}
   </div>
   <div class="panel off-only" id="orgPanel">
     <h2>업체 목록 <span class="note" id="olCnt"></span></h2>
-    <div class="row"><input id="olQ" placeholder="업체명·대표자·사업자번호·주소 검색" style="flex:1 1 220px"><select id="olKind" style="width:auto"><option value="">전체</option><option value="agency">대리점</option><option value="factory">제조원(매입처)</option><option value="logistics">물류</option></select></div>
+    <div class="row"><div class="seg" id="olSeg"><button type="button" data-k="" class="on">전체</button><button type="button" data-k="agency">대리점</button><button type="button" data-k="factory">제조원(매입처)</button><button type="button" data-k="logistics">물류</button></div><input id="olQ" placeholder="업체명·대표자·사업자번호·주소 검색" style="flex:1 1 220px"></div>
     <div class="scroll" style="max-height:60vh;overflow:auto;margin-top:10px"><table><thead><tr><th>구분</th><th>업체명</th><th>대표자</th><th>사업자번호</th><th>연락처</th><th>주소</th></tr></thead><tbody id="olBody"></tbody></table></div>
     <p class="note">줄을 누르면 팩스·이메일·배송지역·청구방식이 보이고, 거기서 수정·삭제할 수 있습니다. 계좌정보는 넣지 않았습니다.</p>
   </div>
@@ -508,19 +509,21 @@ const open=t=>t.status!=='완료';
 
 
 /* ---------- 업체 목록 (관리) ---------- */
-let olRows=null,olOpen='';
+let olRows=null,olOpen='',olKind='';
 async function loadOrgList(){
   const {data,error}=await sb.from('hub_orgs').select('id,name,kind,erp_name,formal_name,owner,biz_no,phone,phone2,fax,addr,email,region,bill_type').neq('kind','office').order('kind').order('name');
   if(error){$('#olBody').innerHTML=`<tr><td colspan="6">불러오지 못했습니다: ${esc(error.message)}</td></tr>`;return}
   olRows=data||[];renderOrgList();
 }
 function renderOrgList(){
-  if(!olRows)return;const q=$('#olQ').value.trim().toLowerCase(),k=$('#olKind').value;
+  if(!olRows)return;const q=$('#olQ').value.trim().toLowerCase(),k=olKind;
   const l=olRows.filter(o=>(!k||o.kind===k)&&(!q||[o.name,o.formal_name,o.owner,o.biz_no,o.addr,o.phone,o.erp_name].join(' ').toLowerCase().includes(q)));
   $('#olCnt').textContent=`대리점 ${olRows.filter(o=>o.kind==='agency').length} · 제조원 ${olRows.filter(o=>o.kind==='factory').length} · 물류 ${olRows.filter(o=>o.kind==='logistics').length}`+(q||k?` (찾은 ${l.length})`:'');
-  $('#olBody').innerHTML=l.map(o=>`<tr data-id="${o.id}" style="cursor:pointer"><td>${KINDK[o.kind]}</td><td><b>${esc(o.name)}</b>${o.formal_name&&o.formal_name!==o.name?`<br><span class="note">${esc(o.formal_name)}</span>`:''}</td><td>${esc(o.owner||'')}</td><td style="white-space:nowrap">${esc(o.biz_no||'')}</td><td>${esc(o.phone||'')}</td><td>${esc(o.addr||'')}</td></tr>`+(olOpen===o.id?`<tr><td></td><td colspan="5" class="note" style="line-height:1.7">연락처2: ${esc(o.phone2||'-')}<br>팩스: ${esc(o.fax||'-')} · 이메일: ${esc(o.email||'-')}<br>배송지역: ${esc(o.region||'-')} · 청구: ${esc(o.bill_type||'-')}<br>전산 관리상호: ${esc(o.erp_name||'-')}<div class="row" style="margin-top:8px"><button type="button" class="ghost sm" data-oe="${o.id}">수정</button><button type="button" class="ghost sm" data-od="${o.id}">삭제</button><span class="note" data-om="${o.id}"></span></div></td></tr>`:'')).join('')||'<tr><td colspan="6">해당 업체가 없습니다.</td></tr>';
+  const OLK={agency:'대리점',factory:'제조원(매입처)',logistics:'물류'};
+  $$('#olSeg button').forEach(b=>{const kk=b.dataset.k;b.classList.toggle('on',kk===k);b.textContent=(kk?OLK[kk]:'전체')+' '+olRows.filter(o=>!kk||o.kind===kk).length});
+  $('#olBody').innerHTML=l.map((o,i)=>(!k&&(!i||l[i-1].kind!==o.kind)?`<tr class="ol-grp"><td colspan="6">${OLK[o.kind]} <span class="note">${l.filter(x=>x.kind===o.kind).length}곳</span></td></tr>`:'')+`<tr data-id="${o.id}" style="cursor:pointer"><td style="white-space:nowrap">${KINDK[o.kind]}</td><td><b>${esc(o.name)}</b>${o.formal_name&&o.formal_name!==o.name?`<br><span class="note">${esc(o.formal_name)}</span>`:''}</td><td>${esc(o.owner||'')}</td><td style="white-space:nowrap">${esc(o.biz_no||'')}</td><td>${esc(o.phone||'')}</td><td>${esc(o.addr||'')}</td></tr>`+(olOpen===o.id?`<tr><td></td><td colspan="5" class="note" style="line-height:1.7">연락처2: ${esc(o.phone2||'-')}<br>팩스: ${esc(o.fax||'-')} · 이메일: ${esc(o.email||'-')}<br>배송지역: ${esc(o.region||'-')} · 청구: ${esc(o.bill_type||'-')}<br>전산 관리상호: ${esc(o.erp_name||'-')}<div class="row" style="margin-top:8px"><button type="button" class="ghost sm" data-oe="${o.id}">수정</button><button type="button" class="ghost sm" data-od="${o.id}">삭제</button><span class="note" data-om="${o.id}"></span></div></td></tr>`:'')).join('')||'<tr><td colspan="6">해당 업체가 없습니다.</td></tr>';
 }
-$('#olQ').oninput=renderOrgList;$('#olKind').onchange=renderOrgList;
+$('#olQ').oninput=renderOrgList;$('#olSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;olKind=b.dataset.k;renderOrgList()};
 $('#olBody').onclick=e=>{
   const eb=e.target.closest('[data-oe]');if(eb){openOrgEdit(eb.dataset.oe);return}
   const db=e.target.closest('[data-od]');if(db){delOrg(db);return}
@@ -544,7 +547,7 @@ $('#oeForm').onsubmit=async e=>{
   $('#oeSave').disabled=false;
   if(error){$('#oeMsg').textContent=error.code==='23505'?'같은 업체명이 이미 있습니다.':'저장하지 못했습니다: '+error.message;return}
   if(!data?.length){$('#oeMsg').textContent='저장하지 못했습니다. 수정 권한이 없습니다.';return}
-  Object.assign(o,row);$('#odlg').close();renderOrgList();await orgsChanged();
+  Object.assign(o,row);olRows.sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name,'ko'));$('#odlg').close();renderOrgList();await orgsChanged();
 };
 async function delOrg(b){
   const id=b.dataset.od,o=olRows.find(x=>x.id===id),msg=$(`[data-om="${id}"]`);if(!o)return;
