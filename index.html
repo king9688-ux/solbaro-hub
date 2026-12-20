@@ -160,11 +160,12 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div class="grid">
       <label class="f off-only"><span>보낼 업체</span><select id="nOrg"></select></label>
       <label class="f"><span>납품일</span><input id="nDate" type="date"></label>
+      <label class="f chg-day"><span>변경일 (바꿀 납품일)</span><input id="nNewDate" type="date"></label>
       <label class="f"><span>학교·납품처</span><input id="nSchool" placeholder="예: 일운초"></label>
       <label class="f"><span>품목</span><input id="nItem" placeholder="예: 코르네파이"></label>
       <label class="f"><span>수량</span><input id="nQty" placeholder="예: 20개, 2봉"></label>
-      <label class="f chg"><span>변경 전</span><input id="nFrom" placeholder="예: 33봉 / 12/22 / 성신 전산"></label>
-      <label class="f chg"><span>변경 후</span><input id="nTo" placeholder="예: 24봉 / 12/23 / 태흥 전산"></label>
+      <label class="f chg-qty"><span>변경 전 수량</span><input id="nFrom" placeholder="예: 33봉"></label>
+      <label class="f chg-qty"><span>변경 후 수량</span><input id="nTo" placeholder="예: 24봉"></label>
     </div>
     <label class="f" style="margin-top:12px"><span>내용</span><textarea id="nBody" rows="3" placeholder="요청 내용을 적어주세요"></textarea></label>
     <label class="f" style="margin-top:12px"><span>사진 (선택)</span><input id="nFile" type="file" accept="image/*" multiple></label>
@@ -493,8 +494,9 @@ const SB_URL='https://ckqtjysuzdsncipedcgb.supabase.co', SB_KEY='eyJhbGciOiJIUzI
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPES=['추가','취소','수량변경','일자변경','전산변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
-const CHG=['수량변경','일자변경','전산변경'];const STS=['접수','처리중','보류','완료'];
+const TYPES=['추가','취소','수량변경','일자변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
+const TYC=['추가','취소','수량변경','일자변경','전산변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
+const CHG=['수량변경','일자변경'];const STS=['접수','처리중','보류','완료'];
 const KINDK={office:'사무실',agency:'대리점',factory:'제조원',logistics:'물류'};
 const pad=n=>String(n).padStart(2,'0');const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ymd(new Date());const tmr=()=>{const d=new Date();d.setDate(d.getDate()+1);return ymd(d)};
@@ -718,7 +720,7 @@ function card(t){
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
-const tyc=t=>'tag t tyc ty-'+TYPES.indexOf(t);
+const tyc=t=>'tag t tyc ty-'+TYC.indexOf(t);
 const kids=id=>tickets.filter(x=>x.parent_id===id);
 function filtered(){
   const q=F.q.toLowerCase(),t0=today(),t1=tmr();
@@ -803,7 +805,7 @@ $('#fHow').onchange=e=>{F.how=e.target.value;renderBoard()};
 /* ---------- new ---------- */
 let nType='수량변경';
 $('#typeBtns').innerHTML=TYPES.map(t=>`<button type="button" data-t="${t}">${t}</button>`).join('');
-function setType(t){nType=t;$$('#typeBtns button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.chg').forEach(x=>x.classList.toggle('hide',!CHG.includes(t)))}
+function setType(t){nType=t;$$('#typeBtns button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.chg-qty').forEach(x=>x.classList.toggle('hide',t!=='수량변경'));$$('.chg-day').forEach(x=>x.classList.toggle('hide',t!=='일자변경'))}
 $('#typeBtns').onclick=e=>{const b=e.target.closest('button');if(b)setType(b.dataset.t)};setType(nType);
 async function upload(orgId,tid,file){
   const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -812,9 +814,10 @@ async function upload(orgId,tid,file){
   if(error)throw error;return path}
 $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
+  if(nType==='일자변경'&&(!$('#nDate').value||!$('#nNewDate').value)){$('#newMsg').textContent='납품일과 변경일을 모두 골라주세요.';return}
   $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
   try{
-    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
+    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:nType==='수량변경'?$('#nFrom').value.trim():nType==='일자변경'?md($('#nDate').value):'',chg_to:nType==='수량변경'?$('#nTo').value.trim():nType==='일자변경'?md($('#nNewDate').value):'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
     for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
     $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 현황보드에서 확인할 수 있어요.';loadTickets(true)}
@@ -1991,11 +1994,12 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 <style>
 /* 보드 색: 상태별 카드·탭, 유형별 배지 */
 :root{--st-new:var(--blue);--st-ing:var(--orange);--st-hold:#8b93a1;--st-done:var(--green);--st-open:var(--red)}
-.tk[data-st]{--c:var(--st-hold);border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 5%,var(--canvas));opacity:1}
-:root.dark .tk[data-st]{background:color-mix(in srgb,var(--c) 9%,var(--canvas))}
-.tk[data-st]:hover,:root.dark .tk[data-st]:hover{background:color-mix(in srgb,var(--c) 11%,var(--canvas));border-color:color-mix(in srgb,var(--c) 45%,var(--hair));border-left-color:var(--c)}
+.tk[data-st]{--c:var(--st-hold);border:1px solid var(--hair);background:var(--canvas);opacity:1;transition:border-color .15s,box-shadow .15s}
+.tk[data-st]:hover,:root.dark .tk[data-st]:hover{background:var(--canvas);border-color:color-mix(in srgb,var(--ink) 22%,var(--hair));box-shadow:0 4px 14px rgba(16,24,40,.07)}
 .tk[data-st="접수"]{--c:var(--st-new)}.tk[data-st="처리중"]{--c:var(--st-ing)}.tk[data-st="보류"]{--c:var(--st-hold)}.tk[data-st="완료"]{--c:var(--st-done)}
-.tk[data-st] .foot b{color:var(--c)}
+.tk[data-st] .foot b{color:var(--c);display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.tk[data-st] .foot b::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.tk[data-st] .foot>span:first-child{display:inline-flex;align-items:center;gap:4px}
 .tk[data-st="완료"] h3{color:var(--ink80)}
 #stSeg button,#wbSt button{--c:var(--st-hold);display:inline-flex;align-items:center;gap:6px}
 #stSeg button b,#wbSt button b{min-width:20px;padding:0 6px;border-radius:99px;font-size:11px;line-height:18px;font-weight:700;text-align:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
