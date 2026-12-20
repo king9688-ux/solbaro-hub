@@ -481,7 +481,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
         <div class="row" style="margin-top:8px"><button class="pri" id="sysDone" type="button">전산 반영</button><span class="note">누르기 전까지는 '전산 미반영'으로 표시됩니다.</span></div>
       </div>
       <div id="howForward" class="hide">
-        <p class="note" style="margin:8px 0">같은 내용이 선택한 업체로 넘어갑니다. 대리점 이름은 보이지 않고, 업체 답변은 이 요청에 '내부 메모'로 들어옵니다.</p>
+        <p class="note" style="margin:8px 0">같은 내용이 선택한 업체로 넘어갑니다. 대리점 이름은 보이지 않고, 업체 답변은 이 요청에 '내부 메모'로 들어옵니다. 샘플요청은 요청 내용으로 전달 문구를 자동으로 채워 두니, 고쳐서 보내도 됩니다.</p>
         <div class="row" style="margin-top:6px"><select id="fwdOrg" style="flex:1 1 200px"></select></div>
         <textarea id="fwdMsg" rows="2" placeholder="전달할 말 (비우면 원래 요청 내용을 보냅니다)" style="margin-top:8px"></textarea>
         <div class="row" style="margin-top:8px"><button class="pri" id="fwdGo" type="button">전달하기</button></div>
@@ -881,7 +881,7 @@ function drawDetail(){
       $('#howDone').innerHTML=done?`<b>전산 반영</b> · ${esc(t.sys_note||'')}<br><span class="note">${esc(t.handled_by||'')} · ${t.handled_at?tm(t.handled_at):''}</span>`:'';
       $('#howHint').textContent=done?'':SYS_TYPES.includes(t.type)?'— 이 유형은 보통 본사 전산에서 처리합니다':'— 이 유형은 보통 제조원·물류에 전달합니다';
       if(howFor!==t.id){howFor=t.id;setHow(done?'':t.handling==='forward'?'forward':SYS_TYPES.includes(t.type)?'system':'forward');
-        $('#sysNote').value=sysGuess(t)}
+        $('#sysNote').value=sysGuess(t);const sm=t.type==='샘플요청'&&!kids(t.id).length?sampleMsg(t):'';$('#fwdMsg').value=sm;$('#fwdMsg').rows=sm?12:2}
       $('#howSeg').classList.toggle('hide',done);
     }
   }
@@ -890,6 +890,20 @@ let howFor=null,cmToFor=null,cmTo='req';
 $('#cmTo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cmTo=b.dataset.to;$$('#cmTo button').forEach(x=>x.classList.toggle('on',x===b))});
 function setHow(h){$$('#howSeg button').forEach(b=>b.classList.toggle('on',b.dataset.h===h));$('#howSystem').classList.toggle('hide',h!=='system');$('#howForward').classList.toggle('hide',h!=='forward')}
 $('#howSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setHow(b.dataset.h)});
+/* 샘플요청을 제조원에 전달할 때 쓸 문구를 요청 내용에서 만들어 채움 */
+function sampleMsg(t){const it=t.item||'요청 품목',b=(t.body||'').trim(),x=b+' '+(t.school||'');
+  const why=/품평|입찰|심사|선정/.test(x)?'학교 급식 품평회(업체 선정)에 제출할 샘플입니다. 이번 샘플 평가에 따라 채택 여부가 정해집니다.'
+    :/시식|맛보|테스트|검식/.test(x)?'영양(교)사 선생님과 학생들의 시식용 샘플입니다. 직접 맛을 보셔야 발주로 이어질 수 있는 자리입니다.'
+    :/신규|새로|처음|개척/.test(x)?'새 거래처를 여는 자리에서 제품을 처음 선보이기 위한 샘플입니다.'
+    :/행사|박람|전시|설명회/.test(x)?'급식 관계자가 모이는 행사에서 제품을 소개하기 위한 샘플입니다.'
+    :/홍보|소개|영업|판촉|제안/.test(x)?'학교 홍보 현장에서 제품을 직접 보여드리고 맛보시게 하기 위한 샘플입니다.'
+    :'학교 급식에 제품을 제안하기 위한 샘플입니다.';
+  const days=t.delivery_date?Math.round((new Date(t.delivery_date)-new Date(today()))/864e5):null;
+  const rows=['■ 품목·수량: '+[it,t.qty].filter(Boolean).join(' '),'■ 용도: '+why];
+  if(t.school)rows.push('■ 사용처: '+t.school);
+  if(t.delivery_date)rows.push(`■ 필요 일자: ${md(t.delivery_date)}(${dow(t.delivery_date)})까지 도착`+(days!==null&&days>=0&&days<=3?' — 일정이 촉박하여 죄송합니다':''));
+  if(b)rows.push('■ 현장 요청 내용: "'+b+'"');
+  return `안녕하세요, 솔바로입니다. 늘 좋은 제품을 공급해 주셔서 감사드립니다.\n\n${it} 샘플 지원을 간곡히 부탁드립니다.\n\n${rows.join('\n')}\n\n이번 샘플이 실제 발주로 이어지도록 저희도 현장에서 제품을 최선을 다해 알리겠습니다. 전량이 어려우시면 가능한 수량만이라도 꼭 지원해 주시면 큰 힘이 되겠습니다. 가능한 수량과 출고 가능일을 알려주시면 그에 맞춰 준비하겠습니다. 감사합니다.`}
 function sysGuess(t){const it=t.item||'';
   if(t.type===MRG)return `${it} ${t.chg_from||'?'} → ${t.chg_to||'?'}`.trim();
   if(t.type==='수량변경')return `${it} ${t.chg_from||'?'} → ${t.chg_to||t.qty||'?'}`.trim();
