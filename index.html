@@ -453,6 +453,18 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
   <div class="dh"><div><div class="top" id="dTags"></div><h2 id="dTitle"></h2></div><button class="ghost" id="dClose">닫기</button></div>
   <div class="db">
     <dl class="kv" id="dKv"></dl>
+    <form id="dEditBox" class="hide" style="margin-top:4px">
+      <div class="grid">
+        <label class="f"><span>납품일</span><input id="eDate" type="date"></label>
+        <label class="f"><span>학교·납품처</span><input id="eSchool"></label>
+        <label class="f"><span>품목</span><input id="eItem"></label>
+        <label class="f"><span>수량</span><input id="eQty"></label>
+        <label class="f"><span>변경 전</span><input id="eFrom"></label>
+        <label class="f"><span>변경 후</span><input id="eTo"></label>
+      </div>
+      <label class="f" style="margin-top:12px"><span>내용</span><textarea id="eBody" rows="3"></textarea></label>
+      <div class="row" style="margin-top:10px"><button type="submit" class="pri" id="eSave">수정 저장</button><button type="button" class="ghost" id="eCancel">취소</button><span class="note" id="eMsg"></span></div>
+    </form>
     <div id="dOk" class="hide" style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--green);color:var(--green);font-weight:700"></div>
     <div class="stBtns" id="dSt"></div>
     <div id="dApv" class="hide row" style="margin:0 0 12px"><button type="button" class="pri" id="dApprove">샘플 승인</button><span class="note">승인하면 요청한 업체에 바로 통보됩니다.</span></div>
@@ -485,7 +497,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
       <label class="chk off-only" style="margin-top:6px"><input type="checkbox" id="cmInternal">내부 메모 (업체에는 보이지 않음)</label>
       <div class="row" style="margin-top:8px"><input type="file" id="cmFile" accept="image/*" style="width:auto;flex:1 1 200px;border:0;padding:4px 0"><button class="pri" type="submit" id="cmSend">보내기</button></div>
     </form>
-    <div class="row"><button class="ghost hide" id="dDel">이 요청 삭제</button><span class="note" id="dMsg"></span></div>
+    <div class="row"><button type="button" class="ghost hide" id="dEdit">수정</button><button type="button" class="ghost hide" id="dDel">이 요청 삭제</button><span class="note" id="dMsg"></span></div>
   </div>
 </dialog>
 </div>
@@ -849,7 +861,9 @@ function drawDetail(){
   if($('#dWho').dataset.o!==whoOpts){$('#dWho').dataset.o=whoOpts;$('#dWho').innerHTML=whoOpts}
   $('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
   $('#dApv').classList.toggle('hide',!(t.type==='샘플요청'&&t.parent_id&&t.status!=='완료'));
-  $('#dDel').classList.toggle('hide',!office);
+  const mine=office||(!t.from_office&&t.org_id===me.org);
+  $('#dDel').classList.toggle('hide',!mine);$('#dEdit').classList.toggle('hide',!mine);
+  if(editFor!==t.id){editFor=null;$('#dEditBox').classList.add('hide');$('#dKv').classList.remove('hide')}
   $('#dMine').classList.toggle('hide',!office||!myName||t.assignee===myName);
   if(office){
     const ch=kids(t.id),par=t.parent_id?tickets.find(x=>x.id===t.parent_id):null;
@@ -929,10 +943,24 @@ $('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#
     const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''),from_office:office,internal:office&&$('#cmInternal').checked});if(error)throw error;
     $('#cmText').value='';$('#cmFile').value='';$('#cmInternal').checked=false;$('#dMsg').textContent='';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#cmSend').disabled=false}});
+let editFor=null;
+const EF=[['납품일','delivery_date','#eDate'],['학교·납품처','school','#eSchool'],['품목','item','#eItem'],['수량','qty','#eQty'],['변경 전','chg_from','#eFrom'],['변경 후','chg_to','#eTo'],['내용','body','#eBody']];
+function editShow(on){$('#dEditBox').classList.toggle('hide',!on);$('#dKv').classList.toggle('hide',on);if(!on)editFor=null}
+$('#dEdit').onclick=()=>{const t=tickets.find(x=>x.id===openId);if(!t)return;editFor=t.id;EF.forEach(([,k,s])=>$(s).value=t[k]||'');$('#eMsg').textContent='';editShow(true);$('#eSchool').focus()};
+$('#eCancel').onclick=()=>editShow(false);
+$('#dEditBox').addEventListener('submit',async e=>{e.preventDefault();const t=tickets.find(x=>x.id===openId);if(!t)return;
+  const f={},ch=[];EF.forEach(([l,k,s])=>{const v=k==='delivery_date'?($(s).value||null):$(s).value.trim();if((v||'')!==(t[k]||'')){f[k]=v;ch.push(k==='body'?'내용':`${l} ${k==='delivery_date'?(t[k]?md(t[k]):'없음'):(t[k]||'없음')} → ${k==='delivery_date'?(v?md(v):'없음'):(v||'없음')}`)}});
+  if(!ch.length){editShow(false);return}
+  $('#eSave').disabled=true;$('#eMsg').textContent='저장 중…';
+  const {error}=await sb.from('hub_tickets').update({...f,last_actor_office:office,last_actor_name:actorName()}).eq('id',t.id);
+  $('#eSave').disabled=false;
+  if(error){$('#eMsg').textContent='저장하지 못했습니다: '+error.message;return}
+  await sb.from('hub_comments').insert({ticket_id:t.id,body:'요청 내용을 수정했습니다: '+ch.join(', '),author_name:me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''),from_office:office,internal:false});
+  editShow(false);$('#dMsg').textContent='수정했습니다.';loadComments();loadTickets(true)});
 $('#dDel').onclick=async()=>{const b=$('#dDel');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
-  b.dataset.c='';b.textContent='이 요청 삭제';const {error}=await sb.from('hub_tickets').delete().eq('id',openId);if(error){$('#dMsg').textContent=error.message;return}$('#dlg').close();loadTickets(true)};
+  b.dataset.c='';b.textContent='이 요청 삭제';const {data,error}=await sb.from('hub_tickets').delete().eq('id',openId).select('id');if(error||!data?.length){$('#dMsg').textContent=error?error.message:'삭제하지 못했습니다. 삭제 권한이 없습니다.';return}$('#dlg').close();loadTickets(true)};
 $('#dClose').onclick=()=>$('#dlg').close();
-$('#dlg').addEventListener('close',()=>{openId=null;howFor=null;$('#dDel').dataset.c='';$('#dDel').textContent='이 요청 삭제'});
+$('#dlg').addEventListener('close',()=>{openId=null;howFor=null;editShow(false);$('#dDel').dataset.c='';$('#dDel').textContent='이 요청 삭제'});
 
 /* ---------- report ---------- */
 $('#rDate').value=today();$('#rDate').onchange=renderReport;
