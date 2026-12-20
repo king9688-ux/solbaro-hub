@@ -731,16 +731,16 @@ function card(t){
   const title=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
   const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
   const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
-  return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)?'<i class="dot" title="새 소식"></i>':''}
+  return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)||(office&&kids(t.id).some(unread))?'<i class="dot" title="새 소식"></i>':''}
   <div class="top"><span class="${tyc(t.type)}">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
-  <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
+  <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>${flow(t)}
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
 const tyc=t=>'tag t tyc ty-'+(t===MRG?2:TYC.indexOf(t));
 const kids=id=>tickets.filter(x=>x.parent_id===id);
 function filtered(){
   const q=F.q.toLowerCase(),t0=today(),t1=tmr();
-  return tickets.filter(t=>{
+  const rows=tickets.filter(t=>{
     if(F.quick==='긴급'){if(!(t.urgent&&open(t)))return false}
     else if(F.quick==='임박'){if(!(open(t)&&(t.delivery_date===t0||t.delivery_date===t1)))return false}
     else if(F.quick==='새소식'){if(!unread(t))return false}
@@ -756,7 +756,13 @@ function filtered(){
     if(F.who&&F.who!=='-'&&t.assignee!==F.who)return false;
     if(q&&![orgName(t),t.school,t.item,t.body,t.sys,t.created_name,t.type].join(' ').toLowerCase().includes(q))return false;
     return true});
+  if(!office)return rows;
+  const ids=new Set(rows.map(r=>r.id));return rows.filter(t=>!(t.parent_id&&ids.has(t.parent_id)));  /* 전달한 건은 원래 요청 카드에 합쳐 보임 */
 }
+const stc=s=>({접수:'new',처리중:'ing',보류:'hold',완료:'done'})[s]||'hold';
+function flow(t){const ch=office?kids(t.id):[];if(!ch.length)return'';
+  const st=(n,s)=>`<span class="fs" style="--c:var(--st-${stc(s)})">${esc(n)} <b>${esc(s)}</b></span>`;
+  return `<div class="flow"><span class="fs">${esc(orgName(t))} 요청</span><i>→</i>${st('솔바로',t.status)}${ch.map(c=>'<i>→</i>'+st(orgName(c),c.status)).join('')}</div>`}
 function renderBoard(){
   const t0=today(),t1=tmr();
   {const st=F.st,qk=F.quick;F.quick='';$$('#stSeg button').forEach(b=>{F.st=b.dataset.s;b.innerHTML=(F.st==='열린'?'미완료':F.st)+' <b>'+filtered().length+'</b>'});F.st=st;F.quick=qk}
@@ -2087,6 +2093,10 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 :root.dark .tag.t.tyc{background:color-mix(in srgb,var(--h) 22%,transparent);color:color-mix(in srgb,var(--h) 60%,#fff)}
 .ty-0{--h:#1f9d55!important}.ty-1{--h:#e5484d!important}.ty-2{--h:#5b5fef!important}.ty-3{--h:#0ea5b7!important}.ty-4{--h:#7c5cff!important}
 .ty-5{--h:#e07b14!important}.ty-6{--h:#d6337a!important}.ty-7{--h:#b5830b!important}.ty-8{--h:#0f8f7e!important}.ty-9{--h:#3b82f6!important}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:8px 0 2px;font-size:12px;color:var(--ink80)}
+.flow i{font-style:normal;opacity:.45}
+.flow .fs{padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--ink) 5%,transparent);white-space:nowrap}
+.flow .fs b{font-weight:600;color:var(--c)}
 .cmto{display:flex;align-items:center;gap:10px;margin:0 0 8px;flex-wrap:wrap}
 /* 업무보드: 담당자별 처리 현황 */
 .wst-h{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px;font-size:14px}
