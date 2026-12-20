@@ -205,6 +205,8 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <div class="row"><button type="submit" class="pri" id="wbSave">등록</button><button type="button" class="ghost" id="wbCancel">닫기</button><span class="note" id="wbMsg"></span></div>
     </form>
     <datalist id="wbItems"></datalist><datalist id="wbPlaces"></datalist>
+    <div class="wst-h hide" id="wbStatH"><b>담당자별 처리 현황</b><span class="note">이름을 누르면 그 사람 업무만 봅니다</span></div>
+    <div class="wst" id="wbStat"></div>
     <div class="bar" style="margin-top:18px">
       <div class="seg" id="wbSt"><button type="button" data-s="open" data-l="미처리" class="on">미처리</button><button type="button" data-s="all" data-l="전체">전체</button><button type="button" data-s="done" data-l="완료">완료</button></div>
       <select id="wbType"><option value="">모든 유형</option></select>
@@ -1106,7 +1108,16 @@ $('#wbForm').addEventListener('submit',async e=>{e.preventDefault();
 $('#wbSt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wbSt=b.dataset.s;$$('#wbSt button').forEach(x=>x.classList.toggle('on',x===b));renderWb()});
 ['#wbType','#wbWho','#wbQ'].forEach(i=>$(i).addEventListener('input',renderWb));
 const wTitle=b=>[b.item,b.qty].filter(Boolean).join(' · ')||(b.note||'').split('\n')[0].slice(0,40);
-function wMatch(b,st=wbSt){
+let wbP=null;
+$('#wbStat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wbP=wbP===b.dataset.p?null:b.dataset.p;renderWb()});
+function wbStatDraw(){const m=new Map();
+  wb.filter(b=>wMatch(b,'all',null)).forEach(b=>{const k=b.to_name||'';const o=m.get(k)||{n:k,a:0,b:0,c:0};b.status==='완료'?o.c++:b.status==='처리중'?o.b++:o.a++;m.set(k,o)});
+  const rs=[...m.values()].sort((x,y)=>(!x.n)-(!y.n)||(y.a+y.b)-(x.a+x.b)||(staff.indexOf(x.n)-staff.indexOf(y.n)));
+  if(wbP!==null&&!m.has(wbP))wbP=null;
+  $('#wbStatH').classList.toggle('hide',!rs.length);
+  $('#wbStat').innerHTML=rs.map(o=>{const t=o.a+o.b+o.c;return `<button type="button" data-p="${esc(o.n)}" class="${wbP===o.n?'on':''}"><span class="nm">${esc(o.n||'담당 없음')}</span><span class="big${o.a+o.b?'':' z'}">${o.a+o.b}<small>건 남음</small></span><span class="bar2"><i style="width:${t?Math.round(o.c/t*100):0}%"></i></span><span class="ln"><em class="a">요청 ${o.a}</em><em class="b">처리중 ${o.b}</em><em class="c">완료 ${o.c}</em></span></button>`}).join('')}
+function wMatch(b,st=wbSt,p=wbP){
+  if(p!==null&&(b.to_name||'')!==p)return false;
   if(st==='open'&&b.status==='완료')return false;if(st==='done'&&b.status!=='완료')return false;
   const tf=$('#wbType').value;if(tf&&b.type!==tf)return false;
   const w=$('#wbWho').value;if(w==='mine'&&b.author!==myName)return false;if(w==='tome'&&b.to_name!==myName)return false;
@@ -1125,6 +1136,7 @@ function renderWb(){wbBadge();$$('#wbSt button').forEach(x=>{x.innerHTML=x.datas
   const items=[...new Set(wb.map(b=>b.item).filter(Boolean))].slice(0,300),places=[...new Set([...wb.map(b=>b.place),...tickets.map(t=>t.school)].filter(Boolean))].slice(0,300);
   $('#wbItems').innerHTML=items.map(x=>`<option value="${esc(x)}">`).join('');$('#wbPlaces').innerHTML=places.map(x=>`<option value="${esc(x)}">`).join('');
   if($('#tab-office').classList.contains('hide'))return;
+  wbStatDraw();$$('#wbSt button').forEach(x=>{x.innerHTML=x.dataset.l+' <b>'+wb.filter(b=>wMatch(b,x.dataset.s)).length+'</b>'});
   const rows=wb.filter(b=>wMatch(b));
   if(!rows.length)$('#wbList').innerHTML=`<div class="empty">${wb.length?'조건에 맞는 업무가 없습니다.':'아직 등록된 업무가 없습니다. 위 버튼(입고, 재고확인 …)으로 올려보세요.'}</div>`;
   else{const by={};rows.forEach(b=>{const d=ymd(new Date(b.created_at));(by[d]??=[]).push(b)});
@@ -2019,6 +2031,22 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 :root.dark .tag.t.tyc{background:color-mix(in srgb,var(--h) 22%,transparent);color:color-mix(in srgb,var(--h) 60%,#fff)}
 .ty-0{--h:#1f9d55!important}.ty-1{--h:#e5484d!important}.ty-2{--h:#5b5fef!important}.ty-3{--h:#0ea5b7!important}.ty-4{--h:#7c5cff!important}
 .ty-5{--h:#e07b14!important}.ty-6{--h:#d6337a!important}.ty-7{--h:#b5830b!important}.ty-8{--h:#0f8f7e!important}.ty-9{--h:#3b82f6!important}
+/* 업무보드: 담당자별 처리 현황 */
+.wst-h{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px;font-size:14px}
+.wst{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.wst button,:root.dark .wst button{display:flex;flex-direction:column;align-items:stretch;gap:6px;height:auto;min-height:0;padding:12px 14px;text-align:left;font-weight:400;background:var(--canvas);border:1px solid var(--hair);border-radius:12px;box-shadow:none;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.wst button:hover,:root.dark .wst button:hover{background:var(--canvas);border-color:color-mix(in srgb,var(--ink) 22%,var(--hair));box-shadow:0 4px 14px rgba(16,24,40,.07)}
+.wst button.on,:root.dark .wst button.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.wst .nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wst .big{font-size:24px;font-weight:700;line-height:1.1;color:var(--st-open);font-variant-numeric:tabular-nums}
+.wst .big.z{color:var(--st-done)}
+.wst .big small{margin-left:4px;font-size:12px;font-weight:500;color:var(--ink80)}
+.wst .bar2{height:4px;border-radius:99px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+.wst .bar2 i{display:block;height:100%;border-radius:99px;background:var(--st-done)}
+.wst .ln{display:flex;gap:8px;font-size:12px;white-space:nowrap}
+.wst .ln em{font-style:normal;color:var(--ink80)}
+.wst .ln em::before{content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--c);vertical-align:1px}
+.wst .ln .a{--c:var(--st-new)}.wst .ln .b{--c:var(--st-ing)}.wst .ln .c{--c:var(--st-done)}
 </style>
 </body>
 </html>
