@@ -205,7 +205,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     </form>
     <datalist id="wbItems"></datalist><datalist id="wbPlaces"></datalist>
     <div class="bar" style="margin-top:18px">
-      <div class="seg" id="wbSt"><button type="button" data-s="open" class="on">미처리</button><button type="button" data-s="all">전체</button><button type="button" data-s="done">완료</button><button type="button" data-s="noerp">전산 미반영</button></div>
+      <div class="seg" id="wbSt"><button type="button" data-s="open" data-l="미처리" class="on">미처리</button><button type="button" data-s="all" data-l="전체">전체</button><button type="button" data-s="done" data-l="완료">완료</button></div>
       <select id="wbType"><option value="">모든 유형</option></select>
       <select id="wbWho"><option value="">모든 사람</option><option value="mine">내가 쓴 것</option><option value="tome">나에게 온 것</option></select>
       <input id="wbQ" type="search" placeholder="품목·학교·내용 검색">
@@ -372,7 +372,7 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
       <li><b>업체 요청</b>(대리점·제조원·물류)은 업체가 직접 올리고, 솔바로는 <b>요청 보드</b>에서 답하고 처리 방법(전산 처리 / 전달)을 고릅니다.</li>
       <li><b>사무실 내부 일</b>(입고, 파손, 재고 질문, 출고 준비, 반품, 샘플)은 <b>업무보드</b>에 올립니다. 물류팀은 확인하면 <b>확인</b>, 처리하면 답변을 적고 <b>완료</b>를 누릅니다.</li>
       <li>업체 요청 중 창고 확인이 필요한 건은 요청 화면에서 <b>업무보드에 올리기</b>를 눌러 연결합니다.</li>
-      <li>사무실은 ERP에 입력·수정했으면 <b>전산반영</b>을 체크합니다. 업무보드 '전산 미반영' 필터 = 전산 누락 위험 목록.</li>
+      <li>사무실은 ERP에 입력·수정했으면 <b>전산반영</b>을 체크합니다.</li>
       <li>재고 질문은 '재고확인'으로 올리고, 물류팀은 <b>실재고</b>와 <b>전산재고</b>를 함께 적습니다. 여러 품목은 <b>재고 한꺼번에 적기</b>를 씁니다.</li>
       <li>파손·미입고는 사진을 꼭 붙입니다. 잡담·확인 질문은 업무보드의 <b>대화</b>에서 합니다.</li>
     </ol>
@@ -1072,9 +1072,8 @@ $('#wbForm').addEventListener('submit',async e=>{e.preventDefault();
 $('#wbSt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wbSt=b.dataset.s;$$('#wbSt button').forEach(x=>x.classList.toggle('on',x===b));renderWb()});
 ['#wbType','#wbWho','#wbQ'].forEach(i=>$(i).addEventListener('input',renderWb));
 const wTitle=b=>[b.item,b.qty].filter(Boolean).join(' · ')||(b.note||'').split('\n')[0].slice(0,40);
-function wMatch(b){
-  if(wbSt==='open'&&b.status==='완료')return false;if(wbSt==='done'&&b.status!=='완료')return false;
-  if(wbSt==='noerp'&&!(b.status==='완료'&&!b.erp&&ERP_TYPES.includes(b.type)))return false;
+function wMatch(b,st=wbSt){
+  if(st==='open'&&b.status==='완료')return false;if(st==='done'&&b.status!=='완료')return false;
   const tf=$('#wbType').value;if(tf&&b.type!==tf)return false;
   const w=$('#wbWho').value;if(w==='mine'&&b.author!==myName)return false;if(w==='tome'&&b.to_name!==myName)return false;
   const q=$('#wbQ').value.trim().toLowerCase();if(q&&![b.item,b.qty,b.place,b.note,b.answer,b.author,b.sub].join(' ').toLowerCase().includes(q))return false;return true}
@@ -1088,11 +1087,11 @@ function wCard(b){const si=['요청','처리중','완료'].indexOf(b.status);con
   ${tk?`<div class="n lk">업체 요청: ${esc(orgName(tk))} · ${esc([tk.school,tk.item].filter(Boolean).join(' · ')||tk.type)}</div>`:''}
   ${ans?`<div class="ans">↳ ${ans}${b.handler?' — '+esc(b.handler):''}</div>`:''}
   <div class="ft"><span>${esc(b.author)} · ${hhmm(b.created_at)}${b.to_name?' → '+esc(b.to_name):''}</span><span class="grow"></span>${b.status!=='완료'?'<button type="button" class="ghost sm" data-q="done">완료</button>':''}</div></article>`}
-function renderWb(){wbBadge();
+function renderWb(){wbBadge();$$('#wbSt button').forEach(x=>{x.innerHTML=x.dataset.l+' <b>'+wb.filter(b=>wMatch(b,x.dataset.s)).length+'</b>'});
   const items=[...new Set(wb.map(b=>b.item).filter(Boolean))].slice(0,300),places=[...new Set([...wb.map(b=>b.place),...tickets.map(t=>t.school)].filter(Boolean))].slice(0,300);
   $('#wbItems').innerHTML=items.map(x=>`<option value="${esc(x)}">`).join('');$('#wbPlaces').innerHTML=places.map(x=>`<option value="${esc(x)}">`).join('');
   if($('#tab-office').classList.contains('hide'))return;
-  const rows=wb.filter(wMatch);
+  const rows=wb.filter(b=>wMatch(b));
   if(!rows.length)$('#wbList').innerHTML=`<div class="empty">${wb.length?'조건에 맞는 업무가 없습니다.':'아직 등록된 업무가 없습니다. 위 버튼(입고, 재고확인 …)으로 올려보세요.'}</div>`;
   else{const by={};rows.forEach(b=>{const d=ymd(new Date(b.created_at));(by[d]??=[]).push(b)});
     $('#wbList').innerHTML=Object.keys(by).sort().reverse().map(d=>`<div class="group">${md(d)} (${dow(d)})${d===today()?' 오늘':''}<small>${by[d].length}건</small></div><div class="wcards">${by[d].map(wCard).join('')}</div>`).join('')}
