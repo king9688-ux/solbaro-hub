@@ -238,6 +238,8 @@ begin
     case new.type
       when '미입고·결품' then k := '미입고·파손'; s := '미입고';
       when '품질클레임'   then k := '미입고·파손'; s := '품질불량';
+      when '수량·일자변경' then k := '주문변경';
+        s := case when coalesce(new.chg_to, '') ~ '^\d{1,2}/\d{1,2}$' then '날짜변경' else '수량변경' end;
       when '수량변경'     then k := '주문변경';   s := '수량변경';
       when '취소'         then k := '주문변경';   s := '취소';
       when '일자변경'     then k := '주문변경';   s := '날짜변경';

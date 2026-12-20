@@ -160,7 +160,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div class="grid">
       <label class="f off-only"><span>보낼 업체</span><select id="nOrg"></select></label>
       <label class="f"><span>납품일</span><input id="nDate" type="date"></label>
-      <label class="f chg-day"><span>변경일 (바꿀 납품일)</span><input id="nNewDate" type="date"></label>
+      <label class="f chg-day"><span>변경일 (일자를 바꿀 때)</span><input id="nNewDate" type="date"></label>
       <label class="f"><span>학교·납품처</span><input id="nSchool" placeholder="예: 일운초"></label>
       <label class="f"><span>품목</span><input id="nItem" placeholder="예: 코르네파이"></label>
       <label class="f"><span>수량</span><input id="nQty" placeholder="예: 20개, 2봉"></label>
@@ -494,9 +494,10 @@ const SB_URL='https://ckqtjysuzdsncipedcgb.supabase.co', SB_KEY='eyJhbGciOiJIUzI
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPES=['추가','취소','수량변경','일자변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
+const MRG='수량·일자변경';
+const TYPES=['추가','취소',MRG,'미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
 const TYC=['추가','취소','수량변경','일자변경','전산변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
-const CHG=['수량변경','일자변경'];const STS=['접수','처리중','보류','완료'];
+const CHG=[MRG,'수량변경','일자변경'];const STS=['접수','처리중','보류','완료'];
 const KINDK={office:'사무실',agency:'대리점',factory:'제조원',logistics:'물류'};
 const pad=n=>String(n).padStart(2,'0');const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ymd(new Date());const tmr=()=>{const d=new Date();d.setDate(d.getDate()+1);return ymd(d)};
@@ -508,7 +509,7 @@ let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],ch
 let notices=[],reads=[],templates=[],staff=[];
 const DELAY_H=2;
 const actorName=()=>me?me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''):'';
-const SYS_TYPES=['추가','취소','수량변경','일자변경','전산변경'];
+const SYS_TYPES=['추가','취소',MRG,'수량변경','일자변경','전산변경'];
 const sysWait=t=>open(t)&&!t.parent_id&&!t.from_office&&SYS_TYPES.includes(t.type)&&!t.handling;
 const late=t=>t.status==='접수'&&!t.from_office&&(Date.now()-new Date(t.created_at))>DELAY_H*3600e3;
 let myName='';try{myName=localStorage.getItem('hub_myname')||''}catch{}
@@ -720,7 +721,7 @@ function card(t){
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
   <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
-const tyc=t=>'tag t tyc ty-'+TYC.indexOf(t);
+const tyc=t=>'tag t tyc ty-'+(t===MRG?2:TYC.indexOf(t));
 const kids=id=>tickets.filter(x=>x.parent_id===id);
 function filtered(){
   const q=F.q.toLowerCase(),t0=today(),t1=tmr();
@@ -787,7 +788,7 @@ $('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{lo
 $('#mineAll').onclick=()=>{if(!myName)return;F.who=myName;$('#fWho').value=myName;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
-const QUICK=['추가','취소','수량변경','미입고·결품','품질클레임','샘플요청'];
+const QUICK=['추가','취소',MRG,'미입고·결품','품질클레임','샘플요청'];
 $('#quick').innerHTML=QUICK.map(t=>`<button data-q="${t}">${t}</button>`).join('');
 $('#quick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setType(b.dataset.q);
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='new'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-new'));scrollTo(0,0)});
@@ -803,9 +804,9 @@ $('#fWho').onchange=e=>{F.who=e.target.value;renderBoard()};
 $('#fHow').onchange=e=>{F.how=e.target.value;renderBoard()};
 
 /* ---------- new ---------- */
-let nType='수량변경';
+let nType=MRG;
 $('#typeBtns').innerHTML=TYPES.map(t=>`<button type="button" data-t="${t}">${t}</button>`).join('');
-function setType(t){nType=t;$$('#typeBtns button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.chg-qty').forEach(x=>x.classList.toggle('hide',t!=='수량변경'));$$('.chg-day').forEach(x=>x.classList.toggle('hide',t!=='일자변경'))}
+function setType(t){nType=t;$$('#typeBtns button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.chg-qty,.chg-day').forEach(x=>x.classList.toggle('hide',t!==MRG))}
 $('#typeBtns').onclick=e=>{const b=e.target.closest('button');if(b)setType(b.dataset.t)};setType(nType);
 async function upload(orgId,tid,file){
   const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -814,10 +815,14 @@ async function upload(orgId,tid,file){
   if(error)throw error;return path}
 $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
-  if(nType==='일자변경'&&(!$('#nDate').value||!$('#nNewDate').value)){$('#newMsg').textContent='납품일과 변경일을 모두 골라주세요.';return}
+  let cf='',ct='';
+  if(nType===MRG){const qf=$('#nFrom').value.trim(),qt=$('#nTo').value.trim(),d0=$('#nDate').value,d1=$('#nNewDate').value;
+    if(!qt&&!d1){$('#newMsg').textContent='변경 후 수량이나 변경일 중 하나는 적어주세요.';return}
+    if(d1&&!d0){$('#newMsg').textContent='일자를 바꾸려면 원래 납품일도 골라주세요.';return}
+    cf=[qt?(qf||'?'):'',d1?md(d0):''].filter(Boolean).join(' · ');ct=[qt,d1?md(d1):''].filter(Boolean).join(' · ')}
   $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
   try{
-    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:nType==='수량변경'?$('#nFrom').value.trim():nType==='일자변경'?md($('#nDate').value):'',chg_to:nType==='수량변경'?$('#nTo').value.trim():nType==='일자변경'?md($('#nNewDate').value):'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
+    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:cf,chg_to:ct,body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
     for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
     $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 현황보드에서 확인할 수 있어요.';loadTickets(true)}
@@ -864,6 +869,7 @@ let howFor=null;
 function setHow(h){$$('#howSeg button').forEach(b=>b.classList.toggle('on',b.dataset.h===h));$('#howSystem').classList.toggle('hide',h!=='system');$('#howForward').classList.toggle('hide',h!=='forward')}
 $('#howSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setHow(b.dataset.h)});
 function sysGuess(t){const it=t.item||'';
+  if(t.type===MRG)return `${it} ${t.chg_from||'?'} → ${t.chg_to||'?'}`.trim();
   if(t.type==='수량변경')return `${it} ${t.chg_from||'?'} → ${t.chg_to||t.qty||'?'}`.trim();
   if(t.type==='추가')return `${it} ${t.qty} 추가`.trim();
   if(t.type==='취소')return `${it} ${t.qty} 취소`.trim();
@@ -1215,7 +1221,7 @@ $('#wbCsv').onclick=()=>{const head=['등록일','시간','유형','세부','품
   const rows=dayRows().map(b=>[ymd(new Date(b.created_at)),hhmm(b.created_at),b.type,b.sub,b.item,b.qty,b.place,b.work_date,b.note,b.author,b.to_name,b.urgent?'Y':'',b.status,b.answer,b.stock_real,b.stock_erp,b.erp?'Y':'',b.handler]);
   const blob=new Blob(['\ufeff'+[head,...rows].map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='솔바로_업무_'+($('#wbDay').value||today())+'.csv';a.click();$('#wbDayMsg').textContent='내려받았습니다.'};
 /* 업체 요청 → 업무보드 */
-const T2W={'미입고·결품':['미입고·파손','미입고'],'품질클레임':['미입고·파손','품질불량'],'수량변경':['주문변경','수량변경'],'취소':['주문변경','취소'],'일자변경':['주문변경','날짜변경'],'전산변경':['주문변경','전산이동'],'추가':['출고요청','출고준비'],'샘플요청':['샘플','샘플발송'],'입고·물류':['입고','정상입고']};
+const T2W={'미입고·결품':['미입고·파손','미입고'],'품질클레임':['미입고·파손','품질불량'],'수량·일자변경':['주문변경','수량변경'],'수량변경':['주문변경','수량변경'],'취소':['주문변경','취소'],'일자변경':['주문변경','날짜변경'],'전산변경':['주문변경','전산이동'],'추가':['출고요청','출고준비'],'샘플요청':['샘플','샘플발송'],'입고·물류':['입고','정상입고']};
 function ticketToBoard(t){const [k,sub]=T2W[t.type]||['공지·기타','기타'];
   $('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));
   wbShow('req');wbType=null;wbPick(k,true);$('#wbSub').value=sub;$('#wbItem').value=t.item||'';$('#wbQty').value=t.qty||'';$('#wbPlace').value=t.school||'';$('#wbDate').value=t.delivery_date||today();
