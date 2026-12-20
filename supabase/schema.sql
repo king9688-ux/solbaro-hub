@@ -223,3 +223,44 @@ revoke all on function public.hub_ticket_assign() from public, anon, authenticat
 drop trigger if exists hub_ticket_assign on public.hub_tickets;
 create trigger hub_ticket_assign before insert on public.hub_tickets
 for each row execute function public.hub_ticket_assign();
+
+-- 대리점 요청이 들어오면 유형별 담당자 앞으로 업무보드에 자동 등록
+create or replace function public.hub_ticket_to_board() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  o record;
+  k text; s text; chg text;
+begin
+  begin
+    if new.parent_id is not null or coalesce(new.from_office, false) then return new; end if;
+    select name, kind into o from hub_orgs where id = new.org_id;
+    if o.kind is distinct from 'agency' then return new; end if;
+    case new.type
+      when '미입고·결품' then k := '미입고·파손'; s := '미입고';
+      when '품질클레임'   then k := '미입고·파손'; s := '품질불량';
+      when '수량변경'     then k := '주문변경';   s := '수량변경';
+      when '취소'         then k := '주문변경';   s := '취소';
+      when '일자변경'     then k := '주문변경';   s := '날짜변경';
+      when '전산변경'     then k := '주문변경';   s := '전산이동';
+      when '추가'         then k := '출고요청';   s := '출고준비';
+      when '샘플요청'     then k := '샘플';       s := '샘플발송';
+      when '입고·물류'    then k := '입고';       s := '정상입고';
+      else k := '공지·기타'; s := '기타';
+    end case;
+    chg := case when coalesce(new.chg_from, '') <> '' or coalesce(new.chg_to, '') <> ''
+                then coalesce(nullif(new.chg_from, ''), '?') || ' → ' || coalesce(nullif(new.chg_to, ''), '?') end;
+    insert into hub_board (type, sub, item, qty, place, work_date, note, to_name, urgent, author, ticket_id, log)
+    values (k, s, coalesce(new.item, ''), coalesce(new.qty, ''), coalesce(new.school, ''),
+            coalesce(new.delivery_date, (now() at time zone 'Asia/Seoul')::date),
+            '[' || coalesce(o.name, '') || '] ' || concat_ws(' / ', chg, nullif(new.body, '')),
+            coalesce(new.assignee, ''), coalesce(new.urgent, false), '자동 등록', new.id,
+            jsonb_build_array(jsonb_build_object('at', (extract(epoch from now()) * 1000)::bigint, 'by', '자동 등록', 'what', '업체 요청 자동 등록')));
+  exception when others then
+    null;  -- 업무보드 등록 실패가 요청 등록을 막지 않도록
+  end;
+  return new;
+end $$;
+revoke all on function public.hub_ticket_to_board() from public, anon, authenticated;
+drop trigger if exists hub_ticket_to_board on public.hub_tickets;
+create trigger hub_ticket_to_board after insert on public.hub_tickets
+for each row execute function public.hub_ticket_to_board();

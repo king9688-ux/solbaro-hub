@@ -83,7 +83,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   </div>
   <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요.</div></div>
   <div class="wrap"><nav id="tabs">
-    <button data-tab="board" class="on">요청 보드<span id="newBadge" class="badge hide"></span></button>
+    <button data-tab="board" class="on">현황보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new" class="part-only">새 요청</button>
     <button data-tab="office" class="off-only">업무보드<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
@@ -369,7 +369,7 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
   <div class="panel">
     <h2>사용 규칙 (단톡방 → 소통센터)</h2>
     <ol class="rules">
-      <li><b>업체 요청</b>(대리점·제조원·물류)은 업체가 직접 올리고, 솔바로는 <b>요청 보드</b>에서 답하고 처리 방법(전산 처리 / 전달)을 고릅니다.</li>
+      <li><b>업체 요청</b>(대리점·제조원·물류)은 업체가 직접 올리고, 솔바로는 <b>현황보드</b>에서 답하고 처리 방법(전산 처리 / 전달)을 고릅니다.</li>
       <li><b>사무실 내부 일</b>(입고, 파손, 재고 질문, 출고 준비, 반품, 샘플)은 <b>업무보드</b>에 올립니다. 물류팀은 확인하면 <b>확인</b>, 처리하면 답변을 적고 <b>완료</b>를 누릅니다.</li>
       <li>업체 요청 중 창고 확인이 필요한 건은 요청 화면에서 <b>업무보드에 올리기</b>를 눌러 연결합니다.</li>
       <li>사무실은 ERP에 입력·수정했으면 <b>전산반영</b>을 체크합니다.</li>
@@ -817,7 +817,7 @@ $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
     const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:actorName(),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
     for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
-    $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 요청 보드에서 확인할 수 있어요.';loadTickets(true)}
+    $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 현황보드에서 확인할 수 있어요.';loadTickets(true)}
   catch(err){$('#newMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
   finally{$('#nSubmit').disabled=false}});
 
@@ -1081,7 +1081,7 @@ async function shrink(file){try{const bmp=await createImageBitmap(file);const k=
 async function upPhoto(f,folder){const b=await shrink(f);const path=`${folder}/${today()}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.jpg`;const {error}=await sb.storage.from('hub-photos').upload(path,b,{contentType:'image/jpeg'});if(error)throw error;return path}
 $('#wbPhoto').addEventListener('change',e=>{wbPhotos=[...e.target.files].slice(0,4);$('#wbThumbs').innerHTML='';wbPhotos.forEach(f=>{const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='첨부 사진';$('#wbThumbs').append(i)})});
 $('#wbForm').addEventListener('submit',async e=>{e.preventDefault();
-  if(!myName){$('#wbMsg').textContent='먼저 요청 보드의 "내 담당"에서 내 이름을 고르세요.';return}
+  if(!myName){$('#wbMsg').textContent='먼저 현황보드의 "내 담당"에서 내 이름을 고르세요.';return}
   const item=$('#wbItem').value.trim(),note=$('#wbNote').value.trim();if(!item&&!note){$('#wbMsg').textContent='품목이나 내용 중 하나는 적어주세요.';return}
   $('#wbSave').disabled=true;$('#wbMsg').textContent='저장 중…';
   try{const photos=[];for(const f of wbPhotos)photos.push(await upPhoto(f,'board'));
