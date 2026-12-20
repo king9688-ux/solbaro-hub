@@ -592,7 +592,7 @@ $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$(
   catch(err){$('#dMsg').textContent='전달하지 못했습니다: '+(err.message||err)}finally{$('#fwdGo').disabled=false}};
 $('#tplBox').addEventListener('click',e=>{const b=e.target.closest('[data-tpl]');if(!b)return;const x=$('#cmText');x.value=(x.value?x.value+' ':'')+templates[+b.dataset.tpl].body;x.focus()});
 async function loadComments(){const id=openId;
-  const {data,error}=await sb.from('hub_comments').select('*').eq('ticket_id',id).order('created_at');
+  let {data,error}=await sb.from('hub_comments').select('*').eq('ticket_id',id).order('created_at');
   if(id!==openId)return;if(error){$('#dCm').innerHTML='<p class="note">대화를 불러오지 못했습니다.</p>';return}
   if(!office)data=data.filter(c=>!c.internal);
   comments=data;const paths=data.map(c=>c.photo_path).filter(Boolean);let urls={};
