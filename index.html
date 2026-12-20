@@ -455,6 +455,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <dl class="kv" id="dKv"></dl>
     <div id="dOk" class="hide" style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--green);color:var(--green);font-weight:700"></div>
     <div class="stBtns" id="dSt"></div>
+    <div id="dApv" class="hide row" style="margin:0 0 12px"><button type="button" class="pri" id="dApprove">샘플 승인</button><span class="note">승인하면 요청한 업체에 바로 통보됩니다.</span></div>
     <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><select id="dWho" style="width:100%"></select></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
     <div class="off-only" id="linkBox"></div>
     <div class="off-only howBox" id="fwdBox">
@@ -846,6 +847,7 @@ function drawDetail(){
   const whoOpts='<option value="">담당자 없음</option>'+[...new Set([...staff,t.assignee].filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join('');
   if($('#dWho').dataset.o!==whoOpts){$('#dWho').dataset.o=whoOpts;$('#dWho').innerHTML=whoOpts}
   $('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
+  $('#dApv').classList.toggle('hide',!(t.type==='샘플요청'&&t.parent_id&&t.status!=='완료'));
   $('#dDel').classList.toggle('hide',!office);
   $('#dMine').classList.toggle('hide',!office||!myName||t.assignee===myName);
   if(office){
@@ -888,6 +890,7 @@ $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)ret
 $('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
   const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
 $('#dMine').onclick=()=>{if(myName)patch({assignee:myName})};
+$('#dApprove').onclick=async()=>{$('#dApprove').disabled=true;await patch({status:'완료'});$('#dApprove').disabled=false;if(!$('#dMsg').textContent)$('#dMsg').textContent='승인했습니다. 요청한 업체에 통보했습니다.'};
 $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$('#fwdOrg').value;if(!t||!to){$('#dMsg').textContent='전달할 업체를 골라주세요.';return}
   const msg=$('#fwdMsg').value.trim();$('#fwdGo').disabled=true;$('#dMsg').textContent='전달 중…';
   try{

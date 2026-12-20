@@ -266,3 +266,32 @@ revoke all on function public.hub_ticket_to_board() from public, anon, authentic
 drop trigger if exists hub_ticket_to_board on public.hub_tickets;
 create trigger hub_ticket_to_board after update of status on public.hub_tickets
 for each row execute function public.hub_ticket_to_board();
+
+-- 제조원이 전달받은 샘플요청을 승인(완료)하면 원래 요청한 업체에 바로 통보하고 원래 요청도 완료 처리
+create or replace function public.hub_sample_approved() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  p record;
+  cid bigint;
+begin
+  begin
+    if new.type is distinct from '샘플요청' or new.parent_id is null
+       or new.status is distinct from '완료' or old.status = '완료' then return new; end if;
+    select id, status into p from hub_tickets where id = new.parent_id;
+    if p.id is null or p.status = '완료' then return new; end if;
+    insert into hub_comments (ticket_id, body, author_name, from_office, internal)
+    values (p.id, '제조원에서 샘플 요청을 승인했습니다. 준비되는 대로 보내드리겠습니다.', '솔바로 (자동 통보)', true, false)
+    returning id into cid;
+    update hub_comments set from_office = true where id = cid;
+    update hub_tickets set status = '완료', unread_partner = true,
+           last_actor_office = true, last_actor_name = '제조원 승인 자동 통보'
+     where id = p.id;
+  exception when others then
+    null;  -- 통보 실패가 제조원의 승인을 막지 않도록
+  end;
+  return new;
+end $$;
+revoke all on function public.hub_sample_approved() from public, anon, authenticated;
+drop trigger if exists hub_sample_approved on public.hub_tickets;
+create trigger hub_sample_approved after update of status on public.hub_tickets
+for each row execute function public.hub_sample_approved();
