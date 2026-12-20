@@ -452,7 +452,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <dl class="kv" id="dKv"></dl>
     <div id="dOk" class="hide" style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--green);color:var(--green);font-weight:700"></div>
     <div class="stBtns" id="dSt"></div>
-    <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><input id="dWho" list="whoList" placeholder="예: 김정순 부장"></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
+    <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><select id="dWho" style="width:100%"></select></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
     <div class="off-only" id="linkBox"></div>
     <div class="off-only row" style="margin:0 0 10px"><button type="button" class="ghost" id="toBoard">업무보드에 올리기 (물류팀·사무실)</button></div>
     <div class="off-only howBox" id="fwdBox">
@@ -740,6 +740,7 @@ function filtered(){
 }
 function renderBoard(){
   const t0=today(),t1=tmr();
+  {const st=F.st,qk=F.quick;F.quick='';$$('#stSeg button').forEach(b=>{F.st=b.dataset.s;b.innerHTML=(F.st==='열린'?'미완료':F.st)+' <b>'+filtered().length+'</b>'});F.st=st;F.quick=qk}
   $('#s1').textContent=tickets.filter(t=>t.status==='접수').length;
   $('#s2').textContent=office?tickets.filter(late).length:tickets.filter(t=>t.status==='처리중').length;
   $('#s3').textContent=tickets.filter(t=>t.urgent&&open(t)).length;
@@ -832,7 +833,9 @@ function drawDetail(){
   const okd=t.status==='완료';$('#dOk').classList.toggle('hide',!okd);
   $('#dOk').innerHTML=okd?`✓ 완료 승인 <span class="note" style="font-weight:400;margin-left:6px">${esc([t.assignee?'담당 '+t.assignee:'',t.done_at?tm(t.done_at):''].filter(Boolean).join(' · '))}</span>`:'';
   $('#dSt').innerHTML=STS.map(s=>`<button data-s="${s}" class="${t.status===s?'on':''}">${s}</button>`).join('');
-  if(document.activeElement!==$('#dWho'))$('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
+  const whoOpts='<option value="">담당자 없음</option>'+[...new Set([...staff,t.assignee].filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join('');
+  if($('#dWho').dataset.o!==whoOpts){$('#dWho').dataset.o=whoOpts;$('#dWho').innerHTML=whoOpts}
+  $('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
   $('#dDel').classList.toggle('hide',!office);
   $('#dMine').classList.toggle('hide',!office||!myName||t.assignee===myName);
   if(office){
