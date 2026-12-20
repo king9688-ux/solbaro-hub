@@ -85,6 +85,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">요청 보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new" class="part-only">새 요청</button>
+    <button data-tab="office" class="off-only">사무실<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
@@ -179,6 +180,31 @@ nav button.on{background:var(--bg);color:var(--ink)}
 .br{display:grid;grid-template-columns:8em 1fr 3em;gap:8px;align-items:center;font-size:14px}
 .br i{display:block;height:14px;border-radius:4px;background:var(--brown)}
 </style>
+<section id="tab-office" class="hide">
+  <div class="bento offgrid">
+    <div class="tile t-chat">
+      <h2>사무실 대화 <small>솔바로 직원만 볼 수 있습니다</small></h2>
+      <div class="chat" id="chatList"></div>
+      <form id="chatForm" class="composer">
+        <div class="row" style="margin:0 0 8px"><select id="chatMe" aria-label="내 이름" style="flex:0 1 180px"></select><select id="chatTicket" aria-label="요청 연결" style="flex:1 1 220px"><option value="">요청 연결 안 함</option></select></div>
+        <div class="mention" id="mentionBar"></div>
+        <textarea id="chatText" rows="2" placeholder="메시지 입력 (@이름 으로 호출)"></textarea>
+        <div class="row" style="margin-top:8px"><input type="file" id="chatFile" accept="image/*" style="width:auto;flex:1 1 180px;border:0;padding:4px 0"><button class="pri" type="submit" id="chatSend">보내기</button></div>
+        <span class="note" id="chatMsg"></span>
+      </form>
+    </div>
+    <div class="tile t-log">
+      <h2>입고·출고 메모 <small id="logCount"></small></h2>
+      <div class="row" style="margin:0 0 10px"><button type="button" class="ghost" id="logPrev" aria-label="전날">‹</button><input type="date" id="logDate" style="flex:1 1 140px"><button type="button" class="ghost" id="logNext" aria-label="다음날">›</button></div>
+      <form id="logForm">
+        <div class="howSeg" id="logCats"><button type="button" data-c="입고" class="on">입고</button><button type="button" data-c="출고">출고</button><button type="button" data-c="취소">취소</button><button type="button" data-c="반품">반품</button><button type="button" data-c="기타">기타</button></div>
+        <div class="row" style="margin-top:8px"><input id="logText" placeholder="예: 머랭 4알 7박스 입고" style="flex:1 1 200px"><button class="pri" type="submit">기록</button></div>
+      </form>
+      <div id="logList" style="margin-top:12px"></div>
+    </div>
+  </div>
+</section>
+
 <section id="tab-notice" class="hide">
   <form class="panel" id="ntcForm">
     <h2>공지 보내기</h2>
@@ -417,7 +443,7 @@ async function enterApp(){
   $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
-  await loadOrgs();if(office)await loadStaffTpl();await loadTickets();loadNotices();
+  await loadOrgs();if(office)await loadStaffTpl();await loadTickets();loadNotices();if(office)loadChat();
 }
 function subscribe(){
   if(chan)return;
@@ -426,6 +452,7 @@ function subscribe(){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_comments'},p=>{if(openId&&p.new.ticket_id===openId)loadComments()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notices'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office){loadChat();loadLog()}})
     .subscribe();
   if(TEST)setInterval(()=>loadTickets(true),60000);
 }
@@ -466,7 +493,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='notice')renderNotices()});
+  if(b.dataset.tab==='report'){renderReport();renderStats()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
@@ -540,7 +567,7 @@ function renderBento(){
 }
 $('#todayList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
 $('#mineList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
-$('#myName').onchange=e=>{myName=e.target.value;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();if(openId)drawDetail()};
+$('#myName').onchange=e=>{myName=e.target.value;$('#chatMe').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();if(openId)drawDetail()};
 $('#mineAll').onclick=()=>{if(!myName)return;F.who=myName;$('#fWho').value=myName;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
@@ -683,6 +710,8 @@ async function loadStaffTpl(){
   $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#myName').value=staff.includes(myName)?myName:'';
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
   $('#staffTxt').value=staff.join('\n');
+  $('#chatMe').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#chatMe').value=staff.includes(myName)?myName:'';
+  $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
   $('#tplList').innerHTML=templates.map(t=>`<div class="tplrow"><span>${esc(t.body)}</span><button class="ghost" data-tdel="${t.id}">삭제</button></div>`).join('')||'<p class="note">등록된 답변이 없습니다.</p>';
 }
 $('#tplAdd').onclick=async()=>{const v=$('#tplNew').value.trim();if(!v)return;await sb.from('hub_templates').insert({body:v,sort:templates.length+1});$('#tplNew').value='';loadStaffTpl()};
@@ -733,6 +762,67 @@ $('#ntcForm').addEventListener('submit',async e=>{e.preventDefault();
 $('#ntcSent').addEventListener('click',async e=>{const b=e.target.closest('[data-ndel]');if(!b)return;
   if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
   await sb.from('hub_notices').delete().eq('id',+b.dataset.ndel);loadNotices()});
+
+/* ---------- office room ---------- */
+let chat=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem('hub_office_seen')||0}catch{}
+const officeVisible=()=>!$('#tab-office').classList.contains('hide');
+$('#logDate').value=today();
+$('#chatMe').onchange=e=>{myName=e.target.value;$('#myName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();drawChat()};
+async function loadChat(){
+  const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','chat').order('created_at',{ascending:false}).limit(300);
+  chat=(data||[]).reverse();drawChat();
+}
+async function photoUrls(list){const paths=list.map(c=>c.photo_path).filter(Boolean);const u={};
+  if(paths.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(data||[]).forEach(x=>{if(x.signedUrl)u[x.path]=x.signedUrl})}return u}
+async function drawChat(){
+  const newer=chat.filter(c=>new Date(c.created_at)>offSeen);
+  const mentioned=myName?newer.filter(c=>c.mentions?.includes(myName)).length:0;
+  const n=officeVisible()?0:newer.length;$('#offBadge').textContent=mentioned?'@'+mentioned:n;$('#offBadge').classList.toggle('hide',!(n||mentioned)||officeVisible());
+  if(!officeVisible())return;
+  offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{}
+  const u=await photoUrls(chat);let lastDay='';
+  $('#chatList').innerHTML=chat.length?chat.map(c=>{const d=ymd(new Date(c.created_at));const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
+    const mine=myName&&c.author_name.endsWith(myName);const t=c.ticket_id?tickets.find(x=>x.id===c.ticket_id):null;
+    const hl=myName&&c.mentions?.includes(myName);
+    return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time></div>
+      ${c.body?`<div class="bub">${esc(c.body).replace(/@([^\s@]+(?: [^\s@]+)?)/g,m=>`<b>${m}</b>`)}</div>`:''}
+      ${c.photo_path&&u[c.photo_path]?`<a href="${esc(u[c.photo_path])}" target="_blank" rel="noopener"><img src="${esc(u[c.photo_path])}" alt="첨부 사진"></a>`:''}
+      ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
+  const el=$('#chatList');el.scrollTop=el.scrollHeight;
+}
+function openOffice(){offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};
+  $('#chatTicket').innerHTML='<option value="">요청 연결 안 함</option>'+tickets.filter(open).slice(0,80).map(t=>`<option value="${t.id}">${esc(orgName(t))} · ${esc([t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type)}</option>`).join('');
+  drawChat();loadLog()}
+$('#chatList').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
+$('#mentionBar').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const x=$('#chatText');x.value=(x.value&&!x.value.endsWith(' ')?x.value+' ':x.value)+'@'+b.dataset.m+' ';x.focus()});
+$('#chatText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#chatForm').requestSubmit()}});
+$('#chatForm').addEventListener('submit',async e=>{e.preventDefault();
+  const x=$('#chatText').value.trim(),f=$('#chatFile').files[0];if(!x&&!f)return;
+  if(!myName){$('#chatMsg').textContent='먼저 내 이름을 골라주세요.';return}
+  $('#chatSend').disabled=true;$('#chatMsg').textContent='';
+  try{let path=null;
+    if(f){const ext=(f.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');path=`office/${today()}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.${ext}`;
+      const {error}=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type});if(error)throw error}
+    const mentions=staff.filter(n=>x.includes('@'+n));
+    const {error}=await sb.from('hub_office_msgs').insert({kind:'chat',body:x,photo_path:path,ticket_id:+$('#chatTicket').value||null,mentions,author_name:myName});if(error)throw error;
+    $('#chatText').value='';$('#chatFile').value='';$('#chatTicket').value='';offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};loadChat()}
+  catch(err){$('#chatMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#chatSend').disabled=false}});
+/* 입고·출고 메모 */
+async function loadLog(){const d=$('#logDate').value||today();
+  const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','log').eq('log_date',d).order('created_at');logs=data||[];drawLog()}
+function drawLog(){const order=['입고','출고','취소','반품','기타'];
+  $('#logCount').textContent=logs.length?logs.length+'건':'';
+  $('#logList').innerHTML=logs.length?order.filter(c=>logs.some(l=>l.log_cat===c)).map(c=>`<div class="lgrp"><b>${c}</b>${logs.filter(l=>l.log_cat===c).map(l=>`<div class="lrow"><span>${esc(l.body)}</span><span class="note">${esc(l.author_name)} ${pad(new Date(l.created_at).getHours())}:${pad(new Date(l.created_at).getMinutes())} <button type="button" class="ldel" data-ldel="${l.id}" aria-label="삭제">×</button></span></div>`).join('')}</div>`).join(''):'<p class="empty-s">이 날 기록이 없습니다.</p>'}
+$('#logCats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;logCat=b.dataset.c;$$('#logCats button').forEach(x=>x.classList.toggle('on',x===b))});
+const shiftDay=n=>{const d=new Date(($('#logDate').value||today())+'T00:00');d.setDate(d.getDate()+n);$('#logDate').value=ymd(d);loadLog()};
+$('#logPrev').onclick=()=>shiftDay(-1);$('#logNext').onclick=()=>shiftDay(1);$('#logDate').onchange=loadLog;
+$('#logForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#logText').value.trim();if(!v)return;
+  if(!myName){$('#logText').placeholder='먼저 왼쪽에서 내 이름을 골라주세요';return}
+  const {error}=await sb.from('hub_office_msgs').insert({kind:'log',body:v,log_cat:logCat,log_date:$('#logDate').value||today(),author_name:myName});
+  if(!error){$('#logText').value='';loadLog()}});
+$('#logList').addEventListener('click',async e=>{const b=e.target.closest('[data-ldel]');if(!b)return;
+  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='삭제?';return}
+  await sb.from('hub_office_msgs').delete().eq('id',+b.dataset.ldel);loadLog()});
 
 /* ---------- monthly stats ---------- */
 {const d=new Date();$('#sMonth').value=d.getFullYear()+'-'+pad(d.getMonth()+1)}
@@ -989,6 +1079,32 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .tag.sys{background:var(--green);color:#fff}
 .tag.syswait{background:transparent;color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 :root.dark .howBox{background:#2c2c2e}:root.dark .howSeg button:not(.on),:root.dark .howDone{background:#3a3a3c}
+</style>
+<style>
+.offgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.t-chat{grid-column:span 3}.t-log{grid-column:span 2}
+.chat{height:min(58vh,560px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px 10px}
+.day{align-self:center;font-size:12px;color:var(--mute);background:var(--parch);border-radius:9999px;padding:3px 12px;margin:6px 0}
+.msg{max-width:82%;align-self:flex-start}
+.msg.me{align-self:flex-end;text-align:end}
+.msg .who{font-size:12px;color:var(--mute);margin:0 4px 3px}.msg .who time{margin-left:4px}
+.msg .bub{display:inline-block;text-align:start;background:var(--parch);border-radius:18px;padding:9px 14px;font-size:15px;white-space:pre-wrap;word-break:break-word}
+.msg.me .bub{background:var(--blue);color:#fff}
+.msg.hl .bub{box-shadow:0 0 0 2px var(--orange)}
+.msg img{display:block;max-width:240px;max-height:240px;border-radius:14px;margin-top:4px}
+.msg.me img{margin-left:auto}
+.tref{display:block;margin-top:4px;min-height:32px;font-size:13px;background:transparent;color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);text-align:start}
+.msg.me .tref{margin-left:auto}
+.composer{border-top:1px solid var(--hair);padding-top:12px}
+.mention{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.mention button{flex:none;min-height:30px;font-size:12px;padding:0 10px;background:var(--parch);color:var(--ink80)}
+.lgrp{margin-bottom:12px}.lgrp>b{display:block;font-size:14px;color:var(--blue);margin-bottom:4px}
+.lrow{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--hair);padding:7px 0;font-size:15px}
+.ldel{min-height:28px;padding:0 8px;font-size:13px;background:transparent;color:var(--mute)}
+#logPrev,#logNext{min-width:44px;padding:0}
+:root.dark .day,:root.dark .msg .bub:not(.me .bub),:root.dark .mention button{background:#2c2c2e}
+:root.dark .msg.me .bub{background:var(--blue)}
+@media(max-width:1024px){.offgrid{grid-template-columns:1fr}.t-chat,.t-log{grid-column:1/-1}.chat{height:55vh}}
 </style>
 </body>
 </html>
