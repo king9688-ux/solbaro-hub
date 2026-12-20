@@ -29,60 +29,7 @@ label.f{display:block;font-size:14px;font-weight:700}label.f span{display:block;
 .panel h2{font-size:24px;font-weight:800;margin-bottom:6px}.panel>p{margin:0 0 14px;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<style>
-/* ===== 벤토 그리드 디자인 ===== */
-body{background:light-dark(#eef3ee,#0b171d)}
-header{background:transparent;border:0}
-header .wrap{padding-top:14px;padding-bottom:6px}
-header h1{font-size:clamp(24px,4.5vw,34px)}
-nav{gap:6px;padding:6px;background:var(--card);border-radius:18px;width:max-content;max-width:100%;margin-bottom:6px}
-nav button{border-radius:12px;min-height:40px}
-nav button.on{background:var(--ink);color:var(--bg)}
-.panel{border-radius:24px;border:0;box-shadow:0 1px 0 var(--line)}
-.bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 18px}
-.tile{background:var(--card);border-radius:24px;padding:16px 18px;min-width:0;position:relative;overflow:hidden;text-align:start;font-weight:400;min-height:auto;display:block;width:100%;border:0}
-.tile h2{font-size:15px;font-weight:700;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.tile h2 small{font-weight:400;color:var(--mute);font-size:13px}
-.t-today{grid-column:span 2;grid-row:span 2;background:var(--sea)}
-.t-num b{display:block;font:800 clamp(40px,6vw,64px)/1 "Overpass",sans-serif;margin-top:6px}
-.t-num span{font-size:14px;color:inherit;opacity:.8}
-.t-mag{background:var(--mag);color:#fff}
-.t-ink{background:var(--ink);color:var(--bg)}
-.t-brown{background:var(--brown);color:#fff}
-.t-quick,.t-side{grid-column:span 2}
-.t-all{grid-column:1/-1}
-.mini{display:grid;gap:6px;max-height:330px;overflow:auto}
-.mini button{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px 12px;text-align:start;font-weight:400;min-height:52px;width:100%}
-.t-today .mini button{background:light-dark(rgb(255 255 255/.75),rgb(0 0 0/.25))}
-.mini .d{font:800 13px/1.1 "Overpass",sans-serif;background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 7px;text-align:center;min-width:44px}
-.mini .d.u{background:var(--mag);color:#fff}
-.mini .m{font-size:14px;line-height:1.35}.mini .m b{display:block;font-size:15px}
-.mini .s{font-size:12px;color:var(--mute);white-space:nowrap}
-.qgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qgrid button{background:var(--soft);border-radius:14px;min-height:56px;font-size:15px}
-.orgbar{display:grid;grid-template-columns:7em 1fr 2.5em;gap:8px;align-items:center;font-size:14px;padding:5px 0;background:none;min-height:auto;width:100%;font-weight:400;text-align:start;border-radius:6px}
-.orgbar i{display:block;height:12px;border-radius:6px;background:var(--brown)}
-.orgbar b{text-align:end}
-.t-all .bar{margin-bottom:12px}
-.tk{border-radius:18px;border:0;border-left:6px solid var(--line);background:var(--bg)}
-.list{gap:10px}
-.empty-s{color:var(--mute);font-size:14px;padding:12px 0}
-dialog{border-radius:24px}
-@media(max-width:900px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.t-today{grid-row:auto}}
-@media(max-width:700px){
- body{padding-bottom:84px}
- header .wrap:first-child{padding-bottom:0}
- header p{display:none}
- nav{position:fixed;left:10px;right:10px;bottom:10px;width:auto;margin:0;z-index:20;justify-content:space-around;box-shadow:0 6px 24px rgb(0 0 0/.18);padding:6px}
- nav button{flex:1;padding:0 6px;font-size:13px}
- .bento{gap:10px}
- .tile{border-radius:20px;padding:14px}
- .t-num b{font-size:40px}
- .qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
- .qgrid button{font-size:13px;min-height:48px;padding:0 4px}
- .t-all .bar>*{flex:1 1 100%}
-}
-</style>
+
 </head>
 <body>
 
@@ -173,7 +120,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div class="bento" id="bento">
     <div class="tile t-today"><h2>오늘·내일 납품 <small id="s4">–건</small></h2><div class="mini" id="todayList"></div></div>
     <button class="tile t-num t-mag stat" data-f="접수"><span>미처리 (접수)</span><b id="s1">–</b></button>
-    <button class="tile t-num stat" data-f="처리중"><span>처리중</span><b id="s2">–</b></button>
+    <button class="tile t-num t-plain stat" data-f="처리중"><span>처리중</span><b id="s2">–</b></button>
     <button class="tile t-num t-ink stat" data-f="새소식"><span>읽지 않은 새 소식</span><b id="s5">–</b></button>
     <button class="tile t-num t-brown stat" data-f="긴급"><span>긴급 미완료</span><b id="s3">–</b></button>
     <div class="tile t-quick"><h2>빠른 요청</h2><div class="qgrid" id="quick"></div></div>
@@ -613,5 +560,68 @@ $('#aCreate').onclick=async()=>{
   loadAdmin()};
 }
 </script>
+<style>
+/* ===== 벤토 그리드 디자인 ===== */
+body{background:light-dark(#eef3ee,#0b171d)}
+header{background:transparent;border:0}
+header .wrap{padding-top:14px;padding-bottom:6px}
+header h1{font-size:clamp(24px,4.5vw,34px)}
+nav{gap:6px;padding:6px;background:var(--card);border-radius:18px;width:max-content;max-width:100%;margin-bottom:6px}
+nav button{border-radius:12px;min-height:40px}
+nav button.on{background:var(--ink);color:var(--bg)}
+.panel{border-radius:24px;border:0;box-shadow:0 1px 0 var(--line)}
+.bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.tile{background:var(--card);border-radius:24px;padding:16px 18px;min-width:0;position:relative;overflow:hidden;text-align:start;font-weight:400;min-height:auto;display:block;width:100%;border:0}
+.tile h2{font-size:15px;font-weight:700;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tile h2 small{font-weight:400;color:var(--mute);font-size:13px}
+.t-today{grid-column:span 2;grid-row:span 2;background:var(--sea)}
+.t-num b{display:block;font:800 clamp(40px,6vw,64px)/1 "Overpass",sans-serif;margin-top:6px}
+.t-num span{font-size:14px;color:inherit;opacity:.8}
+.t-mag{background:var(--mag);color:#fff}
+.t-ink{background:var(--ink);color:var(--bg)}
+.t-brown{background:var(--brown);color:#fff}
+.t-quick,.t-side{grid-column:span 2}
+.t-all{grid-column:1/-1}
+.mini{display:grid;gap:6px;max-height:330px;overflow:auto}
+.mini button{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px 12px;text-align:start;font-weight:400;min-height:52px;width:100%}
+.t-today .mini button{background:light-dark(rgb(255 255 255/.75),rgb(0 0 0/.25))}
+.mini .d{font:800 13px/1.1 "Overpass",sans-serif;background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 7px;text-align:center;min-width:44px}
+.mini .d.u{background:var(--mag);color:#fff}
+.mini .m{font-size:14px;line-height:1.35}.mini .m b{display:block;font-size:15px}
+.mini .s{font-size:12px;color:var(--mute);white-space:nowrap}
+.qgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qgrid button{background:var(--soft);border-radius:14px;min-height:56px;font-size:15px}
+.orgbar{display:grid;grid-template-columns:7em 1fr 2.5em;gap:8px;align-items:center;font-size:14px;padding:5px 0;background:none;min-height:auto;width:100%;font-weight:400;text-align:start;border-radius:6px}
+.orgbar i{display:block;height:12px;border-radius:6px;background:var(--brown)}
+.orgbar b{text-align:end}
+.t-all .bar{margin-bottom:12px}
+.tk{border-radius:18px;border:0;border-left:6px solid var(--line);background:var(--bg)}
+.list{gap:10px}
+.empty-s{color:var(--mute);font-size:14px;padding:12px 0}
+dialog{border-radius:24px}
+@media(max-width:900px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.t-today{grid-row:auto}}
+@media(max-width:700px){
+ body{padding-bottom:84px}
+ header .wrap:first-child{padding-bottom:0}
+ header p{display:none}
+ nav{position:fixed;left:10px;right:10px;bottom:10px;width:auto;margin:0;z-index:20;justify-content:space-around;box-shadow:0 6px 24px rgb(0 0 0/.18);padding:6px}
+ nav button{flex:1;padding:0 6px;font-size:13px}
+ .bento{gap:10px}
+ .tile{border-radius:20px;padding:14px}
+ .t-num b{font-size:40px}
+ .qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .qgrid button{font-size:13px;min-height:48px;padding:0 4px}
+ .t-all .bar>*{flex:1 1 100%}
+}
+.bento .tile.stat{border:0;border-radius:24px;padding:16px 18px}
+.bento .t-num b{display:block;font:800 clamp(40px,6vw,64px)/1 "Overpass",sans-serif;margin-top:6px;color:inherit}
+.bento .t-num span{font-size:14px;color:inherit;opacity:.85}
+.bento .tile.t-mag{background:var(--mag);color:#fff}
+.bento .tile.t-ink{background:var(--ink);color:var(--bg)}
+.bento .tile.t-brown{background:var(--brown);color:#fff}
+.bento .tile.t-plain{background:var(--card);color:var(--ink)}
+body header{background:var(--sea);border-bottom:0;border-radius:0 0 28px 28px}
+@media(max-width:700px){.bento .t-num b{font-size:40px}}
+</style>
 </body>
 </html>
