@@ -350,8 +350,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 
 <style>
 table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{text-align:start;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--mute)}
+th,td{text-align:start}
 .scroll{overflow-x:auto}.res{margin-top:10px;font-size:14px}.res .bad{color:var(--mag)}
 </style>
 <section id="tab-admin" class="hide">
@@ -1631,9 +1630,20 @@ dialog::backdrop{background:rgba(17,24,39,.45);backdrop-filter:none}
 .howSeg button,:root.dark .howSeg button:not(.on){background:var(--canvas);box-shadow:inset 0 0 0 1px var(--hair);min-height:34px;font-size:13px}
 .howSeg button.on{background:var(--blue);color:#fff;box-shadow:none}
 .howDone,:root.dark .howDone{background:var(--soft-green);border:0;font-size:13px}
-table{font-size:13px}th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);background:var(--pearl);border-bottom:1px solid var(--hair)}
-td{border-bottom:1px solid var(--hair);padding:9px 8px}
-#lgTable tbody tr:hover,:root.dark #lgTable tbody tr:hover{background:var(--pearl)}
+/* shadcn Table */
+.scroll{position:relative;width:100%;overflow-x:auto}
+table{width:100%;caption-side:bottom;font-size:14px;border-collapse:collapse;line-height:1.4}
+thead tr{border-bottom:1px solid var(--hair)}
+tbody tr{border-bottom:1px solid var(--hair);transition:background-color .15s}
+tbody tr:last-child{border-bottom:0}
+tbody tr:hover,#lgTable tbody tr:hover,:root.dark #lgTable tbody tr:hover,:root.dark tbody tr:hover{background:color-mix(in srgb,var(--chip) 50%,transparent)}
+tbody tr[data-state=selected]{background:var(--chip)}
+th{height:40px;padding:0 8px;text-align:start;vertical-align:middle;font-size:14px;font-weight:500;color:var(--ink);text-transform:none;letter-spacing:0;background:transparent;border:0;white-space:nowrap}
+td{padding:8px;vertical-align:middle;border:0}
+td.num,th.num,.text-right{text-align:end}
+tfoot tr{border-top:1px solid var(--hair);background:color-mix(in srgb,var(--chip) 50%,transparent);font-weight:500}
+caption{margin-top:16px;font-size:14px;color:var(--mute)}
+.scroll table thead th:first-child,.scroll table td:first-child{padding-inline-start:8px}
 .rules li{font-size:13px}
 #rText{font-size:13px;border:1px solid var(--hair);background:var(--canvas)}
 .br i{height:6px}
