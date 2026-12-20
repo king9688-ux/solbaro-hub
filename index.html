@@ -347,6 +347,12 @@ th{font-size:13px;color:var(--mute)}
     <textarea id="tOrgs" rows="5" placeholder="나주엘푸드, 대리점&#10;행복농산, 제조원&#10;OO물류, 물류"></textarea>
     <div class="row"><button class="pri" id="tAdd">업체 추가</button><span class="note" id="tMsg"></span></div>
   </div>
+  <div class="panel off-only" id="orgPanel">
+    <h2>업체 목록 <span class="note" id="olCnt"></span></h2>
+    <div class="row"><input id="olQ" placeholder="업체명·대표자·사업자번호·주소 검색" style="flex:1 1 220px"><select id="olKind" style="width:auto"><option value="">전체</option><option value="agency">대리점</option><option value="factory">제조원(매입처)</option><option value="logistics">물류</option></select></div>
+    <div class="scroll" style="max-height:60vh;overflow:auto;margin-top:10px"><table><thead><tr><th>구분</th><th>업체명</th><th>대표자</th><th>사업자번호</th><th>연락처</th><th>주소</th></tr></thead><tbody id="olBody"></tbody></table></div>
+    <p class="note">줄을 누르면 팩스·이메일·배송지역·청구방식까지 보입니다. 계좌정보는 넣지 않았습니다.</p>
+  </div>
   <div class="panel">
     <h2>사용 규칙 (단톡방 → 소통센터)</h2>
     <ol class="rules">
@@ -465,6 +471,23 @@ const late=t=>t.status==='접수'&&!t.from_office&&(Date.now()-new Date(t.create
 let myName='';try{myName=localStorage.getItem('hub_myname')||''}catch{}
 const unread=t=>office?t.unread_office:t.unread_partner;
 const open=t=>t.status!=='완료';
+
+
+/* ---------- 업체 목록 (관리) ---------- */
+let olRows=null,olOpen='';
+async function loadOrgList(){
+  const {data,error}=await sb.from('hub_orgs').select('id,name,kind,erp_name,formal_name,owner,biz_no,phone,phone2,fax,addr,email,region,bill_type').neq('kind','office').order('kind').order('name');
+  if(error){$('#olBody').innerHTML=`<tr><td colspan="6">불러오지 못했습니다: ${esc(error.message)}</td></tr>`;return}
+  olRows=data||[];renderOrgList();
+}
+function renderOrgList(){
+  if(!olRows)return;const q=$('#olQ').value.trim().toLowerCase(),k=$('#olKind').value;
+  const l=olRows.filter(o=>(!k||o.kind===k)&&(!q||[o.name,o.formal_name,o.owner,o.biz_no,o.addr,o.phone,o.erp_name].join(' ').toLowerCase().includes(q)));
+  $('#olCnt').textContent=`대리점 ${olRows.filter(o=>o.kind==='agency').length} · 제조원 ${olRows.filter(o=>o.kind==='factory').length} · 물류 ${olRows.filter(o=>o.kind==='logistics').length}`+(q||k?` (찾은 ${l.length})`:'');
+  $('#olBody').innerHTML=l.map(o=>`<tr data-id="${o.id}" style="cursor:pointer"><td>${KINDK[o.kind]}</td><td><b>${esc(o.name)}</b>${o.formal_name&&o.formal_name!==o.name?`<br><span class="note">${esc(o.formal_name)}</span>`:''}</td><td>${esc(o.owner||'')}</td><td style="white-space:nowrap">${esc(o.biz_no||'')}</td><td>${esc(o.phone||'')}</td><td>${esc(o.addr||'')}</td></tr>`+(olOpen===o.id?`<tr><td></td><td colspan="5" class="note" style="line-height:1.7">연락처2: ${esc(o.phone2||'-')}<br>팩스: ${esc(o.fax||'-')} · 이메일: ${esc(o.email||'-')}<br>배송지역: ${esc(o.region||'-')} · 청구: ${esc(o.bill_type||'-')}<br>전산 관리상호: ${esc(o.erp_name||'-')}</td></tr>`:'')).join('')||'<tr><td colspan="6">해당 업체가 없습니다.</td></tr>';
+}
+$('#olQ').oninput=renderOrgList;$('#olKind').onchange=renderOrgList;
+$('#olBody').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;olOpen=olOpen===tr.dataset.id?'':tr.dataset.id;renderOrgList()};
 
 /* ---------- test mode (로그인 없이) ---------- */
 let TEST=false;
@@ -595,7 +618,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
