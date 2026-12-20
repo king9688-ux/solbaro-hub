@@ -1072,17 +1072,17 @@ function ticketToBoard(t){const [k,sub]=T2W[t.type]||['공지·기타','기타']
   wbShow('req');wbType=null;wbPick(k,true);$('#wbSub').value=sub;$('#wbItem').value=t.item||'';$('#wbQty').value=t.qty||'';$('#wbPlace').value=t.school||'';$('#wbDate').value=t.delivery_date||today();
   $('#wbNote').value=`[${orgName(t)}] ${[t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):'',t.body].filter(Boolean).join(' / ')}`;$('#wbTicket').value=String(t.id);$('#wbItem').focus();scrollTo(0,0)}
 /* ---------- 전체 기록 ---------- */
-let logs=[];$('#lgFrom').value=today();$('#lgTo').value=today();
+let actLogs=[];$('#lgFrom').value=today();$('#lgTo').value=today();
 async function loadLogs(){if(!office)return;
   const f=$('#lgFrom').value||today(),t=$('#lgTo').value||f;
   const end=new Date(t+'T00:00');end.setDate(end.getDate()+1);
   const {data,error}=await sb.from('hub_activity').select('*').gte('at',new Date(f+'T00:00').toISOString()).lt('at',end.toISOString()).order('at',{ascending:false}).limit(3000);
   if(error){$('#lgCount').textContent='기록을 불러오지 못했습니다: '+error.message;return}
-  logs=data||[];const names=[...new Set(logs.flatMap(l=>[l.from_party,l.to_party]).filter(Boolean))].sort();
+  actLogs=data||[];const names=[...new Set(actLogs.flatMap(l=>[l.from_party,l.to_party]).filter(Boolean))].sort();
   const k=$('#lgOrg').value;$('#lgOrg').innerHTML='<option value="">모든 업체·사람</option>'+names.map(n=>`<option>${esc(n)}</option>`).join('');$('#lgOrg').value=names.includes(k)?k:'';
   drawLogs()}
 function lgRows(){const a=$('#lgArea').value,o=$('#lgOrg').value,q=$('#lgQ').value.trim().toLowerCase();
-  return logs.filter(l=>(!a||l.area===a)&&(!o||l.from_party===o||l.to_party===o)&&(!q||[l.action,l.actor,l.from_party,l.to_party,l.summary].join(' ').toLowerCase().includes(q)))}
+  return actLogs.filter(l=>(!a||l.area===a)&&(!o||l.from_party===o||l.to_party===o)&&(!q||[l.action,l.actor,l.from_party,l.to_party,l.summary].join(' ').toLowerCase().includes(q)))}
 function drawLogs(){const r=lgRows();$('#lgCount').textContent=`${r.length}건${r.length===3000?' (최근 3000건까지)':''}`;
   $('#lgBody').innerHTML=r.map(l=>`<tr data-t="${l.ticket_id||''}" data-b="${l.board_id||''}"><td>${tm(l.at)}</td><td>${esc(l.area)}</td><td><b>${esc(l.action)}</b></td><td>${esc(l.from_party)}${l.actor&&l.actor!==l.from_party?'<br><span class="note">'+esc(l.actor)+'</span>':''}</td><td>${esc(l.to_party)}</td><td>${esc(l.summary)}</td></tr>`).join('')||'<tr><td colspan="6" class="note">이 기간 기록이 없습니다.</td></tr>'}
 ['#lgFrom','#lgTo'].forEach(i=>$(i).addEventListener('change',loadLogs));['#lgArea','#lgOrg','#lgQ'].forEach(i=>$(i).addEventListener('input',drawLogs));
