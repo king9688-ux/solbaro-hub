@@ -1,0 +1,202 @@
+-- 솔바로 소통센터: 회사별로 자기 내용만 보이게 하는 표와 보안 규칙
+create table if not exists public.hub_orgs (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  kind text not null check (kind in ('office','agency','factory')),
+  memo text default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.hub_members (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  org_id uuid not null references public.hub_orgs(id) on delete cascade,
+  login_id text not null unique,
+  name text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.hub_tickets (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.hub_orgs(id) on delete cascade,
+  type text not null default '기타',
+  delivery_date date,
+  school text default '',
+  item text default '',
+  qty text default '',
+  sys text default '',
+  chg_from text default '',
+  chg_to text default '',
+  body text default '',
+  urgent boolean not null default false,
+  status text not null default '접수' check (status in ('접수','처리중','보류','완료')),
+  assignee text default '',
+  created_by uuid default auth.uid(),
+  created_name text default '',
+  from_office boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  done_at timestamptz,
+  unread_office boolean not null default true,
+  unread_partner boolean not null default false,
+  comment_count int not null default 0
+);
+create index if not exists hub_tickets_org_idx on public.hub_tickets(org_id, created_at desc);
+
+create table if not exists public.hub_comments (
+  id bigint generated always as identity primary key,
+  ticket_id bigint not null references public.hub_tickets(id) on delete cascade,
+  org_id uuid references public.hub_orgs(id) on delete cascade,
+  body text default '',
+  photo_path text,
+  author uuid default auth.uid(),
+  author_name text default '',
+  from_office boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists hub_comments_ticket_idx on public.hub_comments(ticket_id, created_at);
+
+-- 내가 누구인지 알려주는 함수
+create or replace function public.hub_my_org() returns uuid
+language sql stable security definer set search_path = public as $$
+  select org_id from hub_members where user_id = auth.uid()
+$$;
+create or replace function public.hub_is_office() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists(select 1 from hub_members m join hub_orgs o on o.id = m.org_id
+                where m.user_id = auth.uid() and o.kind = 'office')
+$$;
+revoke all on function public.hub_my_org() from public, anon;
+revoke all on function public.hub_is_office() from public, anon;
+grant execute on function public.hub_my_org() to authenticated;
+grant execute on function public.hub_is_office() to authenticated;
+
+-- 요청 등록·수정 시 자동 처리
+create or replace function public.hub_ticket_before() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare off boolean := hub_is_office();
+begin
+  if tg_op = 'INSERT' then
+    new.created_by := auth.uid();
+    new.from_office := off;
+    new.unread_office := not off;
+    new.unread_partner := off;
+    new.comment_count := 0;
+    new.created_at := now();
+  else
+    new.org_id := old.org_id;            -- 다른 회사로 옮길 수 없음
+    new.created_by := old.created_by;
+    new.from_office := old.from_office;
+    if not off then                      -- 업체는 담당자 지정 불가
+      new.assignee := old.assignee;
+    end if;
+    if new.status = '완료' and old.status <> '완료' then new.done_at := now(); end if;
+    if new.status <> '완료' then new.done_at := null; end if;
+    if (new.status, new.urgent, new.body, new.qty, new.delivery_date, new.assignee)
+       is distinct from (old.status, old.urgent, old.body, old.qty, old.delivery_date, old.assignee) then
+      new.updated_at := now();
+      if off then new.unread_partner := true; else new.unread_office := true; end if;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists hub_ticket_before on public.hub_tickets;
+create trigger hub_ticket_before before insert or update on public.hub_tickets
+for each row execute function public.hub_ticket_before();
+
+create or replace function public.hub_comment_before() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  select org_id into new.org_id from hub_tickets where id = new.ticket_id;
+  new.author := auth.uid();
+  new.from_office := hub_is_office();
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists hub_comment_before on public.hub_comments;
+create trigger hub_comment_before before insert on public.hub_comments
+for each row execute function public.hub_comment_before();
+
+create or replace function public.hub_comment_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update hub_tickets set
+    comment_count = comment_count + 1,
+    updated_at = now(),
+    unread_office = unread_office or not new.from_office,
+    unread_partner = unread_partner or new.from_office,
+    status = case when new.from_office and status = '접수' then '처리중' else status end
+  where id = new.ticket_id;
+  return null;
+end $$;
+drop trigger if exists hub_comment_after on public.hub_comments;
+create trigger hub_comment_after after insert on public.hub_comments
+for each row execute function public.hub_comment_after();
+
+-- 읽음 표시 (트리거의 '새 소식' 처리와 별도)
+create or replace function public.hub_mark_read(tid bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if hub_is_office() then
+    update hub_tickets set unread_office = false where id = tid;
+  else
+    update hub_tickets set unread_partner = false where id = tid and org_id = hub_my_org();
+  end if;
+end $$;
+revoke all on function public.hub_mark_read(bigint) from public, anon;
+grant execute on function public.hub_mark_read(bigint) to authenticated;
+
+-- 보안 규칙: 솔바로(사무실)는 전체, 업체는 자기 회사만
+alter table public.hub_orgs enable row level security;
+alter table public.hub_members enable row level security;
+alter table public.hub_tickets enable row level security;
+alter table public.hub_comments enable row level security;
+
+drop policy if exists hub_orgs_read on public.hub_orgs;
+create policy hub_orgs_read on public.hub_orgs for select to authenticated
+  using (hub_is_office() or id = hub_my_org() or kind = 'office');
+drop policy if exists hub_orgs_write on public.hub_orgs;
+create policy hub_orgs_write on public.hub_orgs for all to authenticated
+  using (hub_is_office()) with check (hub_is_office());
+
+drop policy if exists hub_members_read on public.hub_members;
+create policy hub_members_read on public.hub_members for select to authenticated
+  using (user_id = auth.uid() or hub_is_office());
+
+drop policy if exists hub_tickets_read on public.hub_tickets;
+create policy hub_tickets_read on public.hub_tickets for select to authenticated
+  using (hub_is_office() or org_id = hub_my_org());
+drop policy if exists hub_tickets_ins on public.hub_tickets;
+create policy hub_tickets_ins on public.hub_tickets for insert to authenticated
+  with check (hub_is_office() or org_id = hub_my_org());
+drop policy if exists hub_tickets_upd on public.hub_tickets;
+create policy hub_tickets_upd on public.hub_tickets for update to authenticated
+  using (hub_is_office() or org_id = hub_my_org())
+  with check (hub_is_office() or org_id = hub_my_org());
+drop policy if exists hub_tickets_del on public.hub_tickets;
+create policy hub_tickets_del on public.hub_tickets for delete to authenticated
+  using (hub_is_office());
+
+drop policy if exists hub_comments_read on public.hub_comments;
+create policy hub_comments_read on public.hub_comments for select to authenticated
+  using (hub_is_office() or org_id = hub_my_org());
+drop policy if exists hub_comments_ins on public.hub_comments;
+create policy hub_comments_ins on public.hub_comments for insert to authenticated
+  with check (hub_is_office() or exists(select 1 from public.hub_tickets t where t.id = ticket_id and t.org_id = hub_my_org()));
+
+-- 실시간 알림
+do $$ begin
+  begin alter publication supabase_realtime add table public.hub_tickets; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.hub_comments; exception when others then null; end;
+end $$;
+
+-- 사진 저장소 (회사 폴더별 접근)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('hub-photos','hub-photos', false, 10485760, array['image/jpeg','image/png','image/webp','image/gif','image/heic'])
+on conflict (id) do nothing;
+
+drop policy if exists hub_photos_read on storage.objects;
+create policy hub_photos_read on storage.objects for select to authenticated
+  using (bucket_id = 'hub-photos' and (public.hub_is_office() or (storage.foldername(name))[1] = public.hub_my_org()::text));
+drop policy if exists hub_photos_ins on storage.objects;
+create policy hub_photos_ins on storage.objects for insert to authenticated
+  with check (bucket_id = 'hub-photos' and (public.hub_is_office() or (storage.foldername(name))[1] = public.hub_my_org()::text));

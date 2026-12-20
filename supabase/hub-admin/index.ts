@@ -1,0 +1,108 @@
+// 솔바로 소통센터 계정 관리 함수
+// - status: 최초 관리자 등록이 필요한지 알려줌
+// - bootstrap: 사무실 계정이 하나도 없을 때만 첫 솔바로 계정을 만듦
+// - create_users / reset_password / delete_user: 솔바로(사무실) 계정만 사용 가능
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const DOMAIN = "solbaro-hub.app";
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) =>
+  new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+const ID_RE = /^[a-z0-9][a-z0-9_.-]{2,29}$/;
+const KIND: Record<string, string> = { "사무실": "office", "대리점": "agency", "제조원": "factory", office: "office", agency: "agency", factory: "factory" };
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+  let body: any = {};
+  try { body = await req.json(); } catch { return json({ error: "잘못된 요청" }, 400); }
+  const action = body.action;
+
+  const officeCount = async () => {
+    const { data } = await admin.from("hub_members").select("user_id, hub_orgs!inner(kind)").eq("hub_orgs.kind", "office").limit(1);
+    return data?.length ?? 0;
+  };
+
+  async function ensureOrg(name: string, kind: string) {
+    const { data: found } = await admin.from("hub_orgs").select("id,kind").eq("name", name).maybeSingle();
+    if (found) return found.id as string;
+    const { data, error } = await admin.from("hub_orgs").insert({ name, kind }).select("id").single();
+    if (error) throw new Error("업체 등록 실패: " + error.message);
+    return data.id as string;
+  }
+
+  async function makeUser(loginId: string, password: string, orgId: string, name: string) {
+    loginId = String(loginId || "").trim().toLowerCase();
+    if (!ID_RE.test(loginId)) throw new Error(`아이디 '${loginId}'는 영문 소문자·숫자 3~30자로 만들어 주세요`);
+    if (String(password || "").length < 6) throw new Error(`'${loginId}' 비밀번호는 6자 이상이어야 합니다`);
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${loginId}@${DOMAIN}`, password, email_confirm: true, user_metadata: { app: "solbaro-hub" },
+    });
+    if (error) throw new Error(`'${loginId}' 계정 생성 실패: ${error.message.includes("already") ? "이미 있는 아이디" : error.message}`);
+    const { error: e2 } = await admin.from("hub_members").insert({ user_id: data.user.id, org_id: orgId, login_id: loginId, name: name || "" });
+    if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error(e2.message); }
+  }
+
+  try {
+    if (action === "status") return json({ needsBootstrap: (await officeCount()) === 0 });
+
+    if (action === "bootstrap") {
+      if ((await officeCount()) > 0) return json({ error: "이미 관리자 계정이 있습니다" }, 403);
+      const orgId = await ensureOrg(String(body.orgName || "솔바로"), "office");
+      await makeUser(body.loginId, body.password, orgId, body.name);
+      return json({ ok: true });
+    }
+
+    // 이하 솔바로 계정만
+    const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
+    const { data: u } = await admin.auth.getUser(token);
+    if (!u?.user) return json({ error: "로그인이 필요합니다" }, 401);
+    const { data: me } = await admin.from("hub_members").select("org_id, hub_orgs!inner(kind)").eq("user_id", u.user.id).maybeSingle();
+    if ((me as any)?.hub_orgs?.kind !== "office") return json({ error: "솔바로 사무실 계정만 할 수 있습니다" }, 403);
+
+    if (action === "create_users") {
+      const rows = Array.isArray(body.rows) ? body.rows.slice(0, 100) : [];
+      const results: { loginId: string; ok: boolean; error?: string }[] = [];
+      for (const r of rows) {
+        try {
+          const kind = KIND[String(r.kind || "").trim()];
+          if (!kind) throw new Error(`'${r.orgName}' 구분은 대리점·제조원·사무실 중 하나여야 합니다`);
+          const orgId = await ensureOrg(String(r.orgName || "").trim(), kind);
+          await makeUser(r.loginId, r.password, orgId, r.name);
+          results.push({ loginId: r.loginId, ok: true });
+        } catch (e) {
+          results.push({ loginId: r.loginId, ok: false, error: (e as Error).message });
+        }
+      }
+      return json({ results });
+    }
+
+    if (action === "reset_password") {
+      if (String(body.password || "").length < 6) return json({ error: "비밀번호는 6자 이상" }, 400);
+      const { data: m } = await admin.from("hub_members").select("user_id").eq("login_id", body.loginId).maybeSingle();
+      if (!m) return json({ error: "없는 아이디" }, 404);
+      const { error } = await admin.auth.admin.updateUserById(m.user_id, { password: body.password });
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
+
+    if (action === "delete_user") {
+      const { data: m } = await admin.from("hub_members").select("user_id").eq("login_id", body.loginId).maybeSingle();
+      if (!m) return json({ error: "없는 아이디" }, 404);
+      if (m.user_id === u.user.id) return json({ error: "자기 계정은 삭제할 수 없습니다" }, 400);
+      await admin.auth.admin.deleteUser(m.user_id);
+      return json({ ok: true });
+    }
+
+    return json({ error: "알 수 없는 요청" }, 400);
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+});

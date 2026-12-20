@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔바로 소통센터</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--bg:light-dark(#fbfbf2,#0d1c24);--card:light-dark(#fff,#13262f);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#5b6b73,#93a7ae);--line:light-dark(#dfe3da,#24404b);--brown:light-dark(#a8551b,#e0925a);--mag:light-dark(#d6127e,#ff4fa8);--soft:light-dark(#f1f4ec,#18303a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Overpass","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--mag);outline-offset:1px}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:700;background:var(--soft)}
+button:disabled{opacity:.5;cursor:default}
+.pri{background:var(--mag);color:#fff}.ghost{background:transparent;border:1.5px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.hide{display:none!important}
+.note{font-size:13px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+label.f{display:block;font-size:14px;font-weight:700}label.f span{display:block;margin-bottom:4px}
+.chk{display:flex;gap:6px;align-items:center;font-size:15px;white-space:nowrap}.chk input{width:20px;height:20px}
+.panel{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:18px;margin:18px 0}
+.panel h2{font-size:24px;font-weight:800;margin-bottom:6px}.panel>p{margin:0 0 14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#login{min-height:100vh;display:grid;place-items:center;background:var(--sea);padding:16px}
+#login form{background:var(--card);border-radius:18px;padding:26px;width:min(420px,100%);border-bottom:4px solid var(--brown)}
+#login h1{font-size:clamp(30px,6vw,42px);font-weight:800}
+#login p{color:var(--mute);margin:6px 0 18px}
+#login label{margin-top:12px}
+</style>
+<section id="login">
+  <form id="loginForm">
+    <h1>솔바로 소통센터</h1>
+    <p>대리점 · 제조원 · 솔바로 사무실 요청 창구</p>
+    <label class="f"><span>아이디</span><input id="lId" autocomplete="username" autocapitalize="off" required></label>
+    <label class="f"><span>비밀번호</span><input id="lPw" type="password" autocomplete="current-password" required></label>
+    <div class="row"><button class="pri" style="flex:1">로그인</button></div>
+    <p class="note" id="lMsg" style="margin:10px 0 0">아이디·비밀번호는 솔바로 사무실에서 발급합니다.</p>
+    <button type="button" id="bootBtn" class="ghost hide" style="margin-top:12px;width:100%">최초 관리자(솔바로) 계정 만들기</button>
+  </form>
+  <form id="bootForm" class="hide">
+    <h1>최초 관리자 등록</h1>
+    <p>솔바로 사무실 공용 계정을 만듭니다. 처음 한 번만 할 수 있어요.</p>
+    <label class="f"><span>아이디 (영문 소문자·숫자)</span><input id="bId" autocapitalize="off" placeholder="예: solbaro" required></label>
+    <label class="f"><span>비밀번호 (6자 이상)</span><input id="bPw" type="password" autocomplete="new-password" required></label>
+    <label class="f"><span>표시 이름</span><input id="bName" placeholder="예: 솔바로 사무실" required></label>
+    <div class="row"><button class="pri" style="flex:1">만들기</button><button type="button" class="ghost" id="bootBack">뒤로</button></div>
+    <p class="note" id="bMsg"></p>
+  </form>
+</section>
+
+<div id="app" class="hide">
+<style>
+header{background:var(--sea);border-bottom:3px solid var(--brown)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:12px}
+header h1{font-size:clamp(26px,5vw,40px);font-weight:800}
+header p{margin:2px 0 0;color:var(--mute);font-size:15px}
+.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.who b{background:var(--card);border-radius:10px;padding:10px 14px;font-size:15px}
+nav{display:flex;gap:6px;overflow-x:auto}
+nav button{background:transparent;border-radius:10px 10px 0 0;padding:0 14px;flex:none;color:var(--mute)}
+nav button.on{background:var(--bg);color:var(--ink)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:99px;background:var(--mag);color:#fff;font-size:12px;line-height:20px;text-align:center}
+</style>
+<header>
+  <div class="wrap">
+    <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
+    <div class="who"><b id="meLabel"></b><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
+  </div>
+  <div class="wrap"><nav id="tabs">
+    <button data-tab="board" class="on">요청 보드<span id="newBadge" class="badge hide"></span></button>
+    <button data-tab="new">새 요청</button>
+    <button data-tab="report" class="off-only">일일 보고</button>
+    <button data-tab="admin" class="off-only">업체·계정 관리</button>
+  </nav></div>
+</header>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.stat{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;text-align:start;min-height:auto;font-weight:400;display:block;width:100%}
+.stat b{display:block;font:800 clamp(26px,4vw,38px)/1 "Overpass",sans-serif}
+.stat span{font-size:14px;color:var(--mute)}.stat.hot b{color:var(--mag)}
+@media(max-width:700px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#status{margin:10px 0;padding:10px 14px;border-radius:10px;background:var(--soft);font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.seg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px;flex-wrap:wrap}
+.seg button{background:transparent;min-height:38px;padding:0 12px}.seg button.on{background:var(--ink);color:var(--bg)}
+.bar input,.bar select{width:auto;flex:1 1 150px}
+.group{margin:20px 0 8px;font:800 18px/1.2 "Overpass","Noto Sans KR",sans-serif;display:flex;gap:10px;align-items:baseline}
+.group small{font-weight:400;color:var(--mute);font-size:14px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px}
+.tk{background:var(--card);border:1.5px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:12px 14px;text-align:start;font-weight:400;min-height:auto;display:block;width:100%;position:relative}
+.tk[data-st="접수"]{border-left-color:var(--mag)}.tk[data-st="처리중"]{border-left-color:var(--brown)}.tk[data-st="완료"]{opacity:.72}
+.top{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.tag{border-radius:6px;padding:1px 8px;font-weight:700;background:var(--soft);font-size:13px}
+.tag.t{background:var(--ink);color:var(--bg)}.tag.u{background:var(--mag);color:#fff}.tag.d{border:1.5px solid var(--brown);color:var(--brown);background:transparent}
+.tk h3{font-size:17px;margin:8px 0 4px;font-weight:700}
+.tk p{margin:0;color:var(--mute);font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tk .foot{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px;color:var(--mute)}
+.dot{position:absolute;top:10px;right:10px;width:11px;height:11px;border-radius:50%;background:var(--mag)}
+.empty{padding:40px 16px;text-align:center;color:var(--mute);background:var(--card);border:1.5px dashed var(--line);border-radius:14px}
+</style>
+<main class="wrap">
+<div id="status" class="hide"></div>
+
+<section id="tab-board">
+  <div class="stats" id="stats">
+    <button class="stat hot" data-f="접수"><b id="s1">–</b><span>미처리(접수)</span></button>
+    <button class="stat" data-f="처리중"><b id="s2">–</b><span>처리중</span></button>
+    <button class="stat hot" data-f="긴급"><b id="s3">–</b><span>긴급 미완료</span></button>
+    <button class="stat" data-f="임박"><b id="s4">–</b><span>오늘·내일 납품 미완료</span></button>
+    <button class="stat" data-f="새소식"><b id="s5">–</b><span>읽지 않은 새 소식</span></button>
+  </div>
+  <div class="bar">
+    <div class="seg" id="stSeg"><button data-s="열린" class="on">미완료</button><button data-s="접수">접수</button><button data-s="처리중">처리중</button><button data-s="보류">보류</button><button data-s="완료">완료</button><button data-s="전체">전체</button></div>
+    <input id="q" type="search" placeholder="업체·학교·품목 검색">
+    <select id="fType"><option value="">모든 유형</option></select>
+    <select id="fKind" class="off-only"><option value="">대리점+제조원</option><option value="agency">대리점만</option><option value="factory">제조원만</option></select>
+    <select id="fOrg" class="off-only"><option value="">모든 업체</option></select>
+    <select id="fWho" class="off-only"><option value="">모든 담당자</option></select>
+  </div>
+  <div id="board"></div>
+</section>
+
+<style>
+.types{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.types button.on{background:var(--ink);color:var(--bg)}
+</style>
+<section id="tab-new" class="hide">
+  <form class="panel" id="newForm">
+    <h2>새 요청 등록</h2>
+    <p id="newHelp"></p>
+    <div class="types" id="typeBtns"></div>
+    <div class="grid">
+      <label class="f off-only"><span>보낼 업체</span><select id="nOrg"></select></label>
+      <label class="f"><span>납품일</span><input id="nDate" type="date"></label>
+      <label class="f"><span>학교·납품처</span><input id="nSchool" placeholder="예: 일운초"></label>
+      <label class="f"><span>품목</span><input id="nItem" placeholder="예: 코르네파이"></label>
+      <label class="f"><span>수량</span><input id="nQty" placeholder="예: 20개, 2봉"></label>
+      <label class="f"><span>전산(공급사)</span><input id="nSys" placeholder="예: 성신 전산"></label>
+      <label class="f chg"><span>변경 전</span><input id="nFrom" placeholder="예: 33봉 / 12/22 / 성신 전산"></label>
+      <label class="f chg"><span>변경 후</span><input id="nTo" placeholder="예: 24봉 / 12/23 / 태흥 전산"></label>
+    </div>
+    <label class="f" style="margin-top:12px"><span>내용</span><textarea id="nBody" rows="3" placeholder="요청 내용을 적어주세요"></textarea></label>
+    <label class="f" style="margin-top:12px"><span>사진 (선택)</span><input id="nFile" type="file" accept="image/*" multiple></label>
+    <div class="row"><label class="chk"><input type="checkbox" id="nUrgent">긴급 (오늘·내일 납품 영향)</label></div>
+    <div class="row"><button class="pri" type="submit" id="nSubmit">등록하기</button><span class="note" id="newMsg"></span></div>
+  </form>
+</section>
+
+<style>
+#rText{white-space:pre-wrap;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:14px;font:15px/1.6 "Noto Sans KR",sans-serif;margin:12px 0 0;max-height:60vh;overflow:auto}
+.bars{margin-top:14px;display:grid;gap:6px}
+.br{display:grid;grid-template-columns:8em 1fr 3em;gap:8px;align-items:center;font-size:14px}
+.br i{display:block;height:14px;border-radius:4px;background:var(--brown)}
+</style>
+<section id="tab-report" class="hide">
+  <div class="panel">
+    <h2>일일 처리 보고</h2>
+    <p>하루 동안 들어온 요청과 처리 결과를 정리합니다. 복사해서 대표님·직원 보고에 쓰세요.</p>
+    <div class="row"><input id="rDate" type="date" style="width:auto"><button class="pri" id="rCopy">보고문 복사</button><span class="note" id="rMsg"></span></div>
+    <div class="bars" id="rBars"></div>
+    <pre id="rText"></pre>
+  </div>
+</section>
+
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}.res{margin-top:10px;font-size:14px}.res .bad{color:var(--mag)}
+</style>
+<section id="tab-admin" class="hide">
+  <div class="panel">
+    <h2>업체 계정 한꺼번에 만들기</h2>
+    <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
+    <textarea id="aRows" rows="7" placeholder="나주엘푸드, 대리점, naju, 초기비밀번호, 김OO&#10;행복농산, 제조원, haengbok, 초기비밀번호, 사모님"></textarea>
+    <div class="row"><button class="pri" id="aCreate">계정 만들기</button><span class="note">아이디는 영문 소문자·숫자 3~30자, 비밀번호는 6자 이상</span></div>
+    <div class="res" id="aRes"></div>
+  </div>
+  <div class="panel">
+    <h2>등록된 업체와 계정 <span class="note" id="aCount"></span></h2>
+    <input id="aQ" type="search" placeholder="업체·아이디 검색" style="margin-bottom:10px">
+    <div class="scroll"><table class="stack"><thead><tr><th>업체</th><th>구분</th><th>아이디</th><th>담당자</th><th>관리</th></tr></thead><tbody id="aList"></tbody></table></div>
+  </div>
+</section>
+</main>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(720px,100vw - 20px);max-height:92vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.dh{background:var(--sea);padding:16px 18px;display:flex;justify-content:space-between;gap:10px;align-items:start;position:sticky;top:0;z-index:1}
+.dh h2{font-size:22px;font-weight:800;margin-top:6px}
+.db{padding:16px 18px}
+.kv{display:grid;grid-template-columns:6.5em 1fr;gap:4px 10px;font-size:15px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:500;white-space:pre-wrap}
+.stBtns{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.stBtns button.on{background:var(--ink);color:var(--bg)}
+.cm{border-top:1.5px solid var(--line);padding:10px 0;font-size:15px}
+.cm.o b{color:var(--brown)}
+.cm b{font-size:14px}.cm time{color:var(--mute);font-size:12px;margin-left:6px}
+.cm p{margin:2px 0 0;white-space:pre-wrap}
+.cm img{max-width:220px;max-height:220px;border-radius:8px;margin-top:6px;border:1.5px solid var(--line);display:block}
+</style>
+<dialog id="dlg">
+  <div class="dh"><div><div class="top" id="dTags"></div><h2 id="dTitle"></h2></div><button class="ghost" id="dClose">닫기</button></div>
+  <div class="db">
+    <dl class="kv" id="dKv"></dl>
+    <div class="stBtns" id="dSt"></div>
+    <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><input id="dWho" list="whoList" placeholder="예: 김정순 부장"></label><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
+    <datalist id="whoList"></datalist>
+    <h3 style="margin:18px 0 6px;font-size:17px">대화 · 처리 답변</h3>
+    <div id="dCm"></div>
+    <form id="cmForm" style="margin-top:8px">
+      <textarea id="cmText" rows="2" placeholder="답변이나 질문을 남기세요 (예: 월요일 재발송 예정)"></textarea>
+      <div class="row" style="margin-top:8px"><input type="file" id="cmFile" accept="image/*" style="width:auto;flex:1 1 200px;border:0;padding:4px 0"><button class="pri" type="submit" id="cmSend">보내기</button></div>
+    </form>
+    <div class="row"><button class="ghost hide" id="dDel">이 요청 삭제</button><span class="note" id="dMsg"></span></div>
+  </div>
+</dialog>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const SB_URL='https://ckqtjysuzdsncipedcgb.supabase.co', SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNrcXRqeXN1emRzbmNpcGVkY2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNTQ4MTAsImV4cCI6MjExMTYzMDgxMH0.JJpG3LCQAg3mQuel4jSDOF_3TaZ3VLGr-1Vr_4Q-XsI', DOMAIN='solbaro-hub.app';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPES=['추가','취소','수량변경','일자변경','전산변경','미입고·결품','품질클레임','샘플요청','입고·물류','발주·출고 안내','기타'];
+const CHG=['수량변경','일자변경','전산변경'];const STS=['접수','처리중','보류','완료'];
+const KINDK={office:'사무실',agency:'대리점',factory:'제조원'};
+const pad=n=>String(n).padStart(2,'0');const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());const tmr=()=>{const d=new Date();d.setDate(d.getDate()+1);return ymd(d)};
+const md=s=>s?(+s.slice(5,7))+'/'+(+s.slice(8,10)):'';
+const tm=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const status=m=>{const e=$('#status');e.textContent=m||'';e.classList.toggle('hide',!m)};
+
+let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],chan=null,F={st:'열린',q:'',type:'',kind:'',org:'',who:'',quick:''};
+const unread=t=>office?t.unread_office:t.unread_partner;
+const open=t=>t.status!=='완료';
+
+/* ---------- login ---------- */
+sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{});
+$('#bootBtn').onclick=()=>{$('#loginForm').classList.add('hide');$('#bootForm').classList.remove('hide')};
+$('#bootBack').onclick=()=>{$('#bootForm').classList.add('hide');$('#loginForm').classList.remove('hide')};
+$('#bootForm').addEventListener('submit',async e=>{e.preventDefault();$('#bMsg').textContent='만드는 중…';
+  const id=$('#bId').value.trim().toLowerCase(),pw=$('#bPw').value;
+  const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'bootstrap',loginId:id,password:pw,name:$('#bName').value.trim(),orgName:'솔바로'}});
+  if(error||data?.error){$('#bMsg').textContent=data?.error||'만들지 못했습니다';return}
+  await signIn(id,pw,$('#bMsg'))});
+$('#loginForm').addEventListener('submit',e=>{e.preventDefault();signIn($('#lId').value.trim().toLowerCase(),$('#lPw').value,$('#lMsg'))});
+async function signIn(id,pw,msg){msg.textContent='로그인 중…';
+  const {error}=await sb.auth.signInWithPassword({email:id+'@'+DOMAIN,password:pw});
+  if(error){msg.textContent='아이디 또는 비밀번호가 맞지 않습니다.';return}
+  $('#lPw').value='';$('#bPw').value='';start()}
+$('#logout').onclick=async()=>{await sb.auth.signOut();location.reload()};
+
+/* ---------- start ---------- */
+async function start(){
+  const {data:{user}}=await sb.auth.getUser();if(!user)return;
+  const {data:m,error}=await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
+  if(error||!m){$('#lMsg').textContent='이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';await sb.auth.signOut();return}
+  me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';
+  $('#login').classList.add('hide');$('#app').classList.remove('hide');
+  $$('.off-only').forEach(e=>e.classList.toggle('hide',!office));
+  $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');
+  $('#subTitle').textContent=office?'전체 대리점·제조원 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
+  $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
+  await loadOrgs();await loadTickets();
+  chan=sb.channel('sb-live')
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_tickets'},()=>debLoad())
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_comments'},p=>{if(openId&&p.new.ticket_id===openId)loadComments()})
+    .subscribe();
+  setInterval(()=>loadTickets(true),60000);
+}
+sb.auth.getSession().then(({data})=>{if(data.session)start()});
+
+async function loadOrgs(){
+  if(!office)return;
+  const {data}=await sb.from('hub_orgs').select('id,name,kind').order('name');orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
+  const partners=orgs.filter(o=>o.kind!=='office');
+  $('#fOrg').innerHTML='<option value="">모든 업체</option>'+partners.map(o=>`<option value="${o.id}">${esc(o.name)} (${KINDK[o.kind]})</option>`).join('');
+  $('#nOrg').innerHTML='<option value="">업체를 고르세요</option>'+partners.map(o=>`<option value="${o.id}">${esc(o.name)} (${KINDK[o.kind]})</option>`).join('');
+}
+let tmo=null;const debLoad=()=>{clearTimeout(tmo);tmo=setTimeout(()=>loadTickets(true),400)};
+let lastUnread=-1;
+async function loadTickets(silent){
+  if(!silent)status('불러오는 중…');
+  const {data,error}=await sb.from('hub_tickets').select('*').order('created_at',{ascending:false}).limit(2000);
+  if(error){status('요청 목록을 불러오지 못했습니다: '+error.message);return}
+  status('');tickets=data;
+  const n=tickets.filter(unread).length;
+  if(lastUnread>=0&&n>lastUnread)notify(n-lastUnread);lastUnread=n;
+  document.title=(n?'('+n+') ':'')+'솔바로 소통센터';
+  if(office){const w=[...new Set(tickets.map(t=>t.assignee).filter(Boolean))];$('#whoList').innerHTML=w.map(x=>`<option value="${esc(x)}">`).join('');
+    const k=$('#fWho').value;$('#fWho').innerHTML='<option value="">모든 담당자</option><option value="-">미지정</option>'+w.map(x=>`<option>${esc(x)}</option>`).join('');$('#fWho').value=k}
+  renderBoard();if(openId)drawDetail();if(!$('#tab-report').classList.contains('hide'))renderReport();
+}
+
+/* ---------- notifications ---------- */
+function notify(k){try{if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification('솔바로 소통센터',{body:'새 소식 '+k+'건이 있습니다.'})}catch{}}
+$('#notiBtn').onclick=async()=>{if(!('Notification' in window)){$('#notiBtn').textContent='이 브라우저는 알림 미지원';return}
+  const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨'};
+if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').textContent='알림 켜짐';
+
+/* ---------- tabs ---------- */
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='report')renderReport();if(b.dataset.tab==='admin')loadAdmin()});
+
+/* ---------- board ---------- */
+$('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
+const orgName=t=>office?(orgMap[t.org_id]?.name||'?'):me.orgName;
+const dTag=d=>{if(!d)return'';const t=today();if(d<t)return'<span class="tag d">납품일 지남</span>';if(d===t)return'<span class="tag u">오늘 납품</span>';if(d===tmr())return'<span class="tag d">내일 납품</span>';return''};
+function card(t){
+  const title=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
+  const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
+  const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
+  return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)?'<i class="dot" title="새 소식"></i>':''}
+  <div class="top"><span class="tag t">${esc(t.type)}</span>${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${dir}</span></div>
+  <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>
+  <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
+}
+function filtered(){
+  const q=F.q.toLowerCase(),t0=today(),t1=tmr();
+  return tickets.filter(t=>{
+    if(F.quick==='긴급'){if(!(t.urgent&&open(t)))return false}
+    else if(F.quick==='임박'){if(!(open(t)&&(t.delivery_date===t0||t.delivery_date===t1)))return false}
+    else if(F.quick==='새소식'){if(!unread(t))return false}
+    else if(F.st==='열린'){if(!open(t))return false}
+    else if(F.st!=='전체'&&t.status!==F.st)return false;
+    if(F.type&&t.type!==F.type)return false;
+    if(F.org&&t.org_id!==F.org)return false;
+    if(F.kind&&orgMap[t.org_id]?.kind!==F.kind)return false;
+    if(F.who==='-'&&t.assignee)return false;
+    if(F.who&&F.who!=='-'&&t.assignee!==F.who)return false;
+    if(q&&![orgName(t),t.school,t.item,t.body,t.sys,t.created_name,t.type].join(' ').toLowerCase().includes(q))return false;
+    return true});
+}
+function renderBoard(){
+  const t0=today(),t1=tmr();
+  $('#s1').textContent=tickets.filter(t=>t.status==='접수').length;
+  $('#s2').textContent=tickets.filter(t=>t.status==='처리중').length;
+  $('#s3').textContent=tickets.filter(t=>t.urgent&&open(t)).length;
+  $('#s4').textContent=tickets.filter(t=>open(t)&&(t.delivery_date===t0||t.delivery_date===t1)).length;
+  const n=tickets.filter(unread).length;$('#s5').textContent=n;$('#newBadge').textContent=n;$('#newBadge').classList.toggle('hide',!n);
+  const rows=filtered();
+  if(!rows.length){$('#board').innerHTML=`<div class="empty">${tickets.length?'조건에 맞는 요청이 없습니다.':'아직 요청이 없습니다. <b>새 요청</b>에서 시작하세요.'}</div>`;return}
+  rows.sort((a,b)=>(unread(b)-unread(a))||((b.urgent&&open(b))-(a.urgent&&open(a)))||(a.delivery_date||'9').localeCompare(b.delivery_date||'9')||b.id-a.id);
+  const g={};rows.forEach(t=>{(g[t.delivery_date||'']??=[]).push(t)});
+  const keys=Object.keys(g).sort((a,b)=>(a||'9').localeCompare(b||'9'));
+  $('#board').innerHTML=keys.map(k=>{const lbl=k?(k===t0?'오늘 ':k===t1?'내일 ':'')+md(k)+' 납품':'납품일 없음';
+    return `<div class="group">${esc(lbl)}<small>${g[k].length}건</small></div><div class="list">${g[k].map(card).join('')}</div>`}).join('');
+}
+$('#board').addEventListener('click',e=>{const c=e.target.closest('.tk');if(c)openDetail(+c.dataset.id)});
+$('#stSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;F.st=b.dataset.s;F.quick='';$$('#stSeg button').forEach(x=>x.classList.toggle('on',x===b));renderBoard()});
+$('#stats').addEventListener('click',e=>{const b=e.target.closest('.stat');if(!b)return;const f=b.dataset.f;
+  if(['긴급','임박','새소식'].includes(f))F.quick=f;else{F.quick='';F.st=f}
+  $$('#stSeg button').forEach(x=>x.classList.toggle('on',!F.quick&&x.dataset.s===F.st));renderBoard()});
+$('#q').oninput=e=>{F.q=e.target.value;renderBoard()};
+$('#fType').onchange=e=>{F.type=e.target.value;renderBoard()};
+$('#fKind').onchange=e=>{F.kind=e.target.value;renderBoard()};
+$('#fOrg').onchange=e=>{F.org=e.target.value;renderBoard()};
+$('#fWho').onchange=e=>{F.who=e.target.value;renderBoard()};
+
+/* ---------- new ---------- */
+let nType='수량변경';
+$('#typeBtns').innerHTML=TYPES.map(t=>`<button type="button" data-t="${t}">${t}</button>`).join('');
+function setType(t){nType=t;$$('#typeBtns button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.chg').forEach(x=>x.classList.toggle('hide',!CHG.includes(t)))}
+$('#typeBtns').onclick=e=>{const b=e.target.closest('button');if(b)setType(b.dataset.t)};setType(nType);
+async function upload(orgId,tid,file){
+  const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const path=`${orgId}/${tid}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.${ext}`;
+  const {error}=await sb.storage.from('hub-photos').upload(path,file,{contentType:file.type});
+  if(error)throw error;return path}
+$('#newForm').addEventListener('submit',async e=>{e.preventDefault();
+  const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
+  $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
+  try{
+    const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),sys:$('#nSys').value.trim(),
+      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:me.orgName+(me.name?' '+me.name:'')};
+    const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
+    for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name})}
+    $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 요청 보드에서 확인할 수 있어요.';loadTickets(true)}
+  catch(err){$('#newMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
+  finally{$('#nSubmit').disabled=false}});
+
+/* ---------- detail ---------- */
+async function openDetail(id){openId=id;drawDetail();$('#dCm').innerHTML='<p class="note">불러오는 중…</p>';if(!$('#dlg').open)$('#dlg').showModal();
+  loadComments();const t=tickets.find(x=>x.id===id);if(t&&unread(t)){await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
+function drawDetail(){
+  const t=tickets.find(x=>x.id===openId);if(!t)return;
+  $('#dTags').innerHTML=`<span class="tag t">${esc(t.type)}</span> <span class="tag">${esc(orgName(t))}</span> ${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}`;
+  $('#dTitle').textContent=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
+  const kv=[['납품일',t.delivery_date?md(t.delivery_date)+' ('+t.delivery_date+')':''],['학교·납품처',t.school],['품목',t.item],['수량',t.qty],['전산',t.sys],['변경',t.chg_from||t.chg_to?(t.chg_from||'?')+' → '+(t.chg_to||'?'):''],['내용',t.body],['작성',(t.created_name||'')+' · '+tm(t.created_at)],['담당자',office?'':t.assignee],['완료',t.done_at?tm(t.done_at):'']].filter(x=>x[1]);
+  $('#dKv').innerHTML=kv.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#dSt').innerHTML=STS.map(s=>`<button data-s="${s}" class="${t.status===s?'on':''}">${s}</button>`).join('');
+  if(document.activeElement!==$('#dWho'))$('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
+  $('#dDel').classList.toggle('hide',!office);
+}
+async function loadComments(){const id=openId;
+  const {data,error}=await sb.from('hub_comments').select('*').eq('ticket_id',id).order('created_at');
+  if(id!==openId)return;if(error){$('#dCm').innerHTML='<p class="note">대화를 불러오지 못했습니다.</p>';return}
+  comments=data;const paths=data.map(c=>c.photo_path).filter(Boolean);let urls={};
+  if(paths.length){const {data:s}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(s||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
+  $('#dCm').innerHTML=data.length?data.map(c=>`<div class="cm ${c.from_office?'o':''}"><b>${esc(c.author_name)}</b><time>${tm(c.created_at)}</time>${c.body?`<p>${esc(c.body)}</p>`:''}${c.photo_path&&urls[c.photo_path]?`<a href="${esc(urls[c.photo_path])}" target="_blank" rel="noopener"><img src="${esc(urls[c.photo_path])}" alt="첨부 사진"></a>`:''}</div>`).join(''):'<p class="note">아직 대화가 없습니다.</p>'}
+async function patch(f){const {error}=await sb.from('hub_tickets').update(f).eq('id',openId);$('#dMsg').textContent=error?'저장하지 못했습니다: '+error.message:'';loadTickets(true)}
+$('#dSt').onclick=e=>{const b=e.target.closest('button');if(b)patch({status:b.dataset.s})};
+$('#dWho').onchange=e=>patch({assignee:e.target.value.trim()});
+$('#dUrg').onchange=e=>patch({urgent:e.target.checked});
+$('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#cmText').value.trim(),f=$('#cmFile').files[0];if(!x&&!f)return;
+  const t=tickets.find(z=>z.id===openId);$('#cmSend').disabled=true;$('#dMsg').textContent='보내는 중…';
+  try{const p=f?await upload(t.org_id,t.id,f):null;
+    const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(me.name?' '+me.name:'')});if(error)throw error;
+    $('#cmText').value='';$('#cmFile').value='';$('#dMsg').textContent='';loadComments();loadTickets(true)}
+  catch(err){$('#dMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#cmSend').disabled=false}});
+$('#dDel').onclick=async()=>{const b=$('#dDel');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
+  b.dataset.c='';b.textContent='이 요청 삭제';const {error}=await sb.from('hub_tickets').delete().eq('id',openId);if(error){$('#dMsg').textContent=error.message;return}$('#dlg').close();loadTickets(true)};
+$('#dClose').onclick=()=>$('#dlg').close();
+$('#dlg').addEventListener('close',()=>{openId=null;$('#dDel').dataset.c='';$('#dDel').textContent='이 요청 삭제'});
+
+/* ---------- report ---------- */
+$('#rDate').value=today();$('#rDate').onchange=renderReport;
+function renderReport(){if(!office)return;
+  const d=$('#rDate').value||today(),on=t=>ymd(new Date(t));
+  const made=tickets.filter(t=>on(t.created_at)===d),done=tickets.filter(t=>t.done_at&&on(t.done_at)===d),pend=tickets.filter(open);
+  const line=t=>`- [${t.type}] ${orgName(t)} | ${[t.delivery_date?md(t.delivery_date)+' 납품':'',t.school,t.item,t.qty].filter(Boolean).join(' ')}${t.chg_from||t.chg_to?' ('+(t.chg_from||'?')+'→'+(t.chg_to||'?')+')':''}${t.assignee?' · '+t.assignee:''}`;
+  $('#rText').textContent=[`[솔바로 소통센터] ${md(d)} 처리 현황`,`접수 ${made.length}건 / 완료 ${done.length}건 / 남은 미완료 ${pend.length}건`,'',`■ 완료 (${done.length})`,...done.map(line),'',`■ 미완료 (${pend.length})`,
+    ...pend.sort((a,b)=>b.urgent-a.urgent||(a.delivery_date||'9').localeCompare(b.delivery_date||'9')).map(t=>(t.urgent?'★':'')+line(t)+' — '+t.status)].join('\n');
+  const by={};made.forEach(t=>{const k=orgName(t);by[k]=(by[k]||0)+1});const mx=Math.max(1,...Object.values(by));
+  $('#rBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([k,v])=>`<div class="br"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><b>${v}건</b></div>`).join('')||'<span class="note">이 날 접수된 요청이 없습니다.</span>'}
+$('#rCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rText').textContent);$('#rMsg').textContent='복사했습니다.'}catch{$('#rMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
+
+/* ---------- admin ---------- */
+let members=[];
+async function loadAdmin(){await loadOrgs();
+  const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin()}
+function drawAdmin(){const q=$('#aQ').value.toLowerCase();
+  const rows=members.map(m=>({...m,o:orgMap[m.org_id]||{name:'?',kind:''}})).filter(m=>!q||(m.o.name+m.login_id+m.name).toLowerCase().includes(q)).sort((a,b)=>a.o.kind.localeCompare(b.o.kind)||a.o.name.localeCompare(b.o.name));
+  const ag=orgs.filter(o=>o.kind==='agency').length,fa=orgs.filter(o=>o.kind==='factory').length;
+  $('#aCount').textContent=`대리점 ${ag}곳 · 제조원 ${fa}곳 · 계정 ${members.length}개`;
+  $('#aList').innerHTML=rows.map(m=>`<tr><td>${esc(m.o.name)}</td><td>${KINDK[m.o.kind]||''}</td><td>${esc(m.login_id)}</td><td>${esc(m.name)}</td><td><button class="ghost" data-pw="${esc(m.login_id)}">비밀번호 재설정</button> ${m.login_id!==me.login?`<button class="ghost" data-del="${esc(m.login_id)}">삭제</button>`:''}<div class="note" data-msg="${esc(m.login_id)}"></div></td></tr>`).join('')}
+$('#aQ').oninput=drawAdmin;
+$('#aList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.pw||b.dataset.del;const msg=$(`[data-msg="${CSS.escape(id)}"]`);
+  if(b.dataset.pw){const tr=b.closest('td');let inp=tr.querySelector('input');
+    if(!inp){inp=document.createElement('input');inp.type='password';inp.autocomplete='new-password';inp.placeholder='새 비밀번호(6자 이상) 입력 후 다시 누르기';inp.style.marginTop='6px';tr.appendChild(inp);inp.focus();return}
+    const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'reset_password',loginId:id,password:inp.value}});
+    msg.textContent=error||data?.error?(data?.error||'실패'):'변경했습니다. 업체에 새 비밀번호를 알려주세요.';if(!error&&!data?.error)inp.remove()}
+  else{if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='정말 삭제';return}
+    const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'delete_user',loginId:id}});
+    if(error||data?.error){msg.textContent=data?.error||'실패';return}loadAdmin()}});
+$('#aCreate').onclick=async()=>{
+  const rows=$('#aRows').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/\t|,/).map(x=>x.trim());return{orgName:p[0],kind:p[1],loginId:(p[2]||'').toLowerCase(),password:p[3],name:p[4]||''}});
+  if(!rows.length)return;$('#aCreate').disabled=true;$('#aRes').textContent='만드는 중… ('+rows.length+'건)';
+  const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'create_users',rows}});
+  $('#aCreate').disabled=false;
+  if(error||data?.error){$('#aRes').textContent=data?.error||'실패했습니다';return}
+  const ok=data.results.filter(r=>r.ok).length;
+  $('#aRes').innerHTML=`<b>${ok}개 생성</b>`+data.results.filter(r=>!r.ok).map(r=>`<div class="bad">${esc(r.error)}</div>`).join('');
+  $('#aRows').value=data.results.filter(r=>!r.ok).map(r=>{const x=rows.find(y=>y.loginId===r.loginId);return x?[x.orgName,x.kind,x.loginId,'',x.name].join(', '):''}).filter(Boolean).join('\n');
+  loadAdmin()};
+}
+</script>
+</body>
+</html>
