@@ -1226,7 +1226,7 @@ body header::before{content:"솔바로";display:block;height:44px;line-height:44
 header .wrap{padding-top:10px;padding-bottom:10px;max-width:1240px}
 header h1{font-size:21px;font-weight:600;letter-spacing:.231px}
 header p{font-size:14px;color:var(--mute);letter-spacing:-.224px}
-#actAs{border-radius:9999px;background:var(--canvas);font-size:14px;padding:8px 14px}
+#actAs{border-radius:9999px;background-color:var(--canvas);font-size:14px;padding:8px 14px}
 #notiBtn{min-height:36px;font-size:14px}
 #testBanner>div{background:var(--canvas)!important;border:0!important;border-radius:12px!important;color:var(--ink80);font-size:14px!important}
 #testBanner b{color:var(--blue)}
@@ -1844,6 +1844,8 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  table.m-cards td{display:flex;gap:10px;align-items:baseline;padding:3px 0;white-space:normal;overflow-wrap:anywhere;text-align:start}
  table.m-cards td[data-label]::before{content:attr(data-label);flex:none;width:68px;font-size:12px;color:var(--mute)}
  table.m-cards td:empty{display:none}
+ table.m-cards td:first-child,table.m-cards th:first-child{padding-inline-start:0!important}
+ table.m-cards td b+br{display:none}table.m-cards td .note{margin-left:6px}
  table.m-cards td.num{text-align:start}
  table.m-cards td[colspan]{display:block;padding:6px 0 0}
  table.m-cards tr.m-sub{margin-top:-8px;border-top:0;border-radius:0 0 10px 10px}
