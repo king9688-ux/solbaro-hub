@@ -224,7 +224,7 @@ drop trigger if exists hub_ticket_assign on public.hub_tickets;
 create trigger hub_ticket_assign before insert on public.hub_tickets
 for each row execute function public.hub_ticket_assign();
 
--- 대리점 요청이 들어오면 유형별 담당자 앞으로 업무보드에 자동 등록
+-- 요청 상태를 '처리중'으로 바꾸면 담당자 앞으로 업무보드에 자동 등록 (요청당 한 번)
 create or replace function public.hub_ticket_to_board() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
@@ -232,9 +232,9 @@ declare
   k text; s text; chg text;
 begin
   begin
-    if new.parent_id is not null or coalesce(new.from_office, false) then return new; end if;
+    if new.status is distinct from '처리중' or old.status = '처리중' then return new; end if;
+    if exists (select 1 from hub_board b where b.ticket_id = new.id) then return new; end if;
     select name, kind into o from hub_orgs where id = new.org_id;
-    if o.kind is distinct from 'agency' then return new; end if;
     case new.type
       when '미입고·결품' then k := '미입고·파손'; s := '미입고';
       when '품질클레임'   then k := '미입고·파손'; s := '품질불량';
@@ -256,13 +256,13 @@ begin
             coalesce(new.delivery_date, (now() at time zone 'Asia/Seoul')::date),
             '[' || coalesce(o.name, '') || '] ' || concat_ws(' / ', chg, nullif(new.body, '')),
             coalesce(new.assignee, ''), coalesce(new.urgent, false), '자동 등록', new.id,
-            jsonb_build_array(jsonb_build_object('at', (extract(epoch from now()) * 1000)::bigint, 'by', '자동 등록', 'what', '업체 요청 자동 등록')));
+            jsonb_build_array(jsonb_build_object('at', (extract(epoch from now()) * 1000)::bigint, 'by', '자동 등록', 'what', '처리중 전환으로 자동 등록')));
   exception when others then
-    null;  -- 업무보드 등록 실패가 요청 등록을 막지 않도록
+    null;  -- 업무보드 등록 실패가 상태 변경을 막지 않도록
   end;
   return new;
 end $$;
 revoke all on function public.hub_ticket_to_board() from public, anon, authenticated;
 drop trigger if exists hub_ticket_to_board on public.hub_tickets;
-create trigger hub_ticket_to_board after insert on public.hub_tickets
+create trigger hub_ticket_to_board after update of status on public.hub_tickets
 for each row execute function public.hub_ticket_to_board();

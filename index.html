@@ -372,7 +372,7 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <ol class="rules">
       <li><b>업체 요청</b>(대리점·제조원·물류)은 업체가 직접 올리고, 솔바로는 <b>현황보드</b>에서 답하고 처리 방법(전산 처리 / 전달)을 고릅니다.</li>
       <li><b>사무실 내부 일</b>(입고, 파손, 재고 질문, 출고 준비, 반품, 샘플)은 <b>업무보드</b>에 올립니다. 물류팀은 확인하면 <b>확인</b>, 처리하면 답변을 적고 <b>완료</b>를 누릅니다.</li>
-      <li>업체 요청 중 창고 확인이 필요한 건은 요청 화면에서 <b>업무보드에 올리기</b>를 눌러 연결합니다.</li>
+      <li>업체 요청은 요청 화면에서 <b>처리중</b>을 누르면 담당자 앞으로 업무보드에 자동으로 올라옵니다.</li>
       <li>사무실은 ERP에 입력·수정했으면 <b>전산반영</b>을 체크합니다.</li>
       <li>재고 질문은 '재고확인'으로 올리고, 물류팀은 <b>실재고</b>와 <b>전산재고</b>를 함께 적습니다. 여러 품목은 <b>재고 한꺼번에 적기</b>를 씁니다.</li>
       <li>파손·미입고는 사진을 꼭 붙입니다. 잡담·확인 질문은 업무보드의 <b>대화</b>에서 합니다.</li>
@@ -455,7 +455,6 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <div class="stBtns" id="dSt"></div>
     <div class="row" style="margin-top:0"><label class="f off-only" style="flex:1 1 200px"><span>담당자</span><select id="dWho" style="width:100%"></select></label><button class="ghost off-only" id="dMine" style="margin-top:22px">나에게 배정</button><label class="chk" style="margin-top:20px"><input type="checkbox" id="dUrg">긴급</label></div>
     <div class="off-only" id="linkBox"></div>
-    <div class="off-only row" style="margin:0 0 10px"><button type="button" class="ghost" id="toBoard">업무보드에 올리기 (물류팀·사무실)</button></div>
     <div class="off-only howBox" id="fwdBox">
       <div class="howH">처리 방법 <span class="note" id="howHint"></span></div>
       <div class="howDone hide" id="howDone"></div>
@@ -886,7 +885,6 @@ $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)ret
   catch(err){$('#dMsg').textContent='저장하지 못했습니다: '+(err.message||err)}finally{$('#sysDone').disabled=false}};
 $('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
   const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
-$('#toBoard').onclick=()=>{const t=tickets.find(x=>x.id===openId);if(t)ticketToBoard(t)};
 $('#dMine').onclick=()=>{if(myName)patch({assignee:myName})};
 $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$('#fwdOrg').value;if(!t||!to){$('#dMsg').textContent='전달할 업체를 골라주세요.';return}
   const msg=$('#fwdMsg').value.trim();$('#fwdGo').disabled=true;$('#dMsg').textContent='전달 중…';
