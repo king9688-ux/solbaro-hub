@@ -958,11 +958,12 @@ $('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#
     if(par){const an=me.orgName+(myName?' '+myName:''),p=f?await upload(par.org_id,par.id,f):null;
       const {error}=await sb.from('hub_comments').insert({ticket_id:par.id,body:x,photo_path:p,author_name:an,from_office:true,internal:false});if(error)throw error;
       await sb.from('hub_comments').insert({ticket_id:t.id,body:`[요청 업체에 답변] ${orgName(par)}: ${x||'(사진 첨부)'}`,author_name:an,from_office:true,internal:true});
-      $('#cmText').value='';$('#cmFile').value='';$('#dMsg').textContent='요청한 업체('+orgName(par)+')에만 보냈습니다.';loadComments();loadTickets(true);return}
+      $('#cmText').value='';$('#cmFile').value='';$('#dMsg').textContent='';$('#dlg').close();toast('요청한 업체('+orgName(par)+')에 보냈습니다.');loadTickets(true);return}
     const p=f?await upload(t.org_id,t.id,f):null;
     const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''),from_office:office,internal:office&&$('#cmInternal').checked});if(error)throw error;
-    $('#cmText').value='';$('#cmFile').value='';$('#cmInternal').checked=false;$('#dMsg').textContent='';loadComments();loadTickets(true)}
+    const memo=office&&$('#cmInternal').checked;$('#cmText').value='';$('#cmFile').value='';$('#cmInternal').checked=false;$('#dMsg').textContent='';$('#dlg').close();toast(memo?'내부 메모를 남겼습니다.':'보냈습니다.');loadTickets(true)}
   catch(err){$('#dMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#cmSend').disabled=false}});
+function toast(m){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=m;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)}
 let editFor=null;
 const EF=[['납품일','delivery_date','#eDate'],['학교·납품처','school','#eSchool'],['품목','item','#eItem'],['수량','qty','#eQty'],['변경 전','chg_from','#eFrom'],['변경 후','chg_to','#eTo'],['내용','body','#eBody']];
 function editShow(on){$('#dEditBox').classList.toggle('hide',!on);$('#dKv').classList.toggle('hide',on);if(!on)editFor=null}
@@ -2097,6 +2098,8 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 .flow i{font-style:normal;opacity:.45}
 .flow .fs{padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--ink) 5%,transparent);white-space:nowrap}
 .flow .fs b{font-weight:600;color:var(--c)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);padding:11px 18px;border-radius:10px;background:#1f2430;color:#fff;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(16,24,40,.22);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:1000}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 .cmto{display:flex;align-items:center;gap:10px;margin:0 0 8px;flex-wrap:wrap}
 /* 업무보드: 담당자별 처리 현황 */
 .wst-h{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px;font-size:14px}
