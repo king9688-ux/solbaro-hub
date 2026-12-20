@@ -8,7 +8,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#e9ebf0;font:13px/1.4 "Pretendard Variable",Pretendard,system-ui,sans-serif;color:#111827}
-.top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e8ec;position:sticky;top:0;z-index:5}
+.top{display:flex;flex-wrap:wrap;white-space:nowrap;align-items:center;gap:8px 12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e8ec;position:sticky;top:0;z-index:5}
 .top b{font-size:14px}
 .top label{display:flex;align-items:center;gap:6px;color:#374151}
 .top select,.top input{font:inherit;border:1px solid #e6e8ec;border-radius:6px;padding:4px 8px;background:#fff}
@@ -30,13 +30,13 @@ body{margin:0;background:#e9ebf0;font:13px/1.4 "Pretendard Variable",Pretendard,
 <div class="top">
  <b>데스크톱 · 모바일 동시 보기</b>
  <label>데스크톱 폭 <select id="dw"><option value="1366">1366</option><option value="1440">1440</option><option value="1280">1280</option><option value="1024">1024 (태블릿)</option></select></label>
- <label>축소 <input id="s" type="range" min="0.35" max="0.8" step="0.05" value="0.5"><span id="sv">50%</span></label>
+ <label>축소 <input id="s" type="range" min="0.35" max="0.8" step="0.05" value="0.45"><span id="sv">50%</span></label>
  <label>휴대폰 <select id="mh"><option value="812">iPhone 375×812</option><option value="740">Galaxy 375×740</option><option value="667">iPhone SE 375×667</option></select></label>
  <span class="sp"></span>
  <button id="reload">둘 다 새로고침</button>
  <a href="./" target="_blank" style="color:#5b5fef">사이트 열기 ↗</a>
 </div>
-<div class="wrap" id="wrap" style="--dw:1366px;--dh:900px;--s:.5;--mh:812px">
+<div class="wrap" id="wrap" style="--dw:1366px;--dh:900px;--s:.45;--mh:812px">
  <div class="pane desk"><h2><span>데스크톱</span><span id="dl">1366 × 900</span></h2><div class="box"><iframe id="fd" src="./?view=desk" title="데스크톱 화면"></iframe></div></div>
  <div class="pane phone"><h2><span>모바일</span><span id="ml">375 × 812</span></h2><div class="box"><iframe id="fm" src="./?view=mobile" title="모바일 화면"></iframe></div></div>
 </div>
