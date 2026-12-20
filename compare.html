@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔바로 소통센터 — 데스크톱 · 모바일 비교</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9ebf0;font:13px/1.4 "Pretendard Variable",Pretendard,system-ui,sans-serif;color:#111827}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e8ec;position:sticky;top:0;z-index:5}
+.top b{font-size:14px}
+.top label{display:flex;align-items:center;gap:6px;color:#374151}
+.top select,.top input{font:inherit;border:1px solid #e6e8ec;border-radius:6px;padding:4px 8px;background:#fff}
+.top button{font:inherit;border:1px solid #e6e8ec;border-radius:6px;padding:5px 10px;background:#fff;cursor:pointer}
+.top .sp{flex:1}
+.wrap{display:flex;gap:20px;padding:16px;align-items:flex-start;overflow:auto}
+.pane{background:#fff;border:1px solid #e6e8ec;border-radius:12px;padding:10px;flex:none}
+.pane h2{margin:0 0 8px;font-size:12px;font-weight:600;color:#6b7280;display:flex;justify-content:space-between}
+.desk{width:calc(var(--dw) * var(--s) + 20px)}
+.desk .box{width:calc(var(--dw) * var(--s));height:calc(var(--dh) * var(--s));overflow:hidden;border-radius:8px;border:1px solid #e6e8ec;background:#f5f6f8}
+.desk iframe{width:var(--dw);height:var(--dh);border:0;transform:scale(var(--s));transform-origin:0 0}
+.phone{width:calc(375px + 20px)}
+.phone .box{width:375px;height:var(--mh);border-radius:28px;border:8px solid #111;overflow:hidden;background:#000;position:relative}
+.phone .box::before{content:"";position:absolute;top:0;left:50%;width:120px;height:22px;transform:translateX(-50%);background:#111;border-radius:0 0 14px 14px;z-index:2}
+.phone iframe{width:100%;height:100%;border:0;background:#f5f6f8}
+</style>
+</head>
+<body>
+<div class="top">
+ <b>데스크톱 · 모바일 동시 보기</b>
+ <label>데스크톱 폭 <select id="dw"><option value="1366">1366</option><option value="1440">1440</option><option value="1280">1280</option><option value="1024">1024 (태블릿)</option></select></label>
+ <label>축소 <input id="s" type="range" min="0.35" max="0.8" step="0.05" value="0.5"><span id="sv">50%</span></label>
+ <label>휴대폰 <select id="mh"><option value="812">iPhone 375×812</option><option value="740">Galaxy 375×740</option><option value="667">iPhone SE 375×667</option></select></label>
+ <span class="sp"></span>
+ <button id="reload">둘 다 새로고침</button>
+ <a href="./" target="_blank" style="color:#5b5fef">사이트 열기 ↗</a>
+</div>
+<div class="wrap" id="wrap" style="--dw:1366px;--dh:900px;--s:.5;--mh:812px">
+ <div class="pane desk"><h2><span>데스크톱</span><span id="dl">1366 × 900</span></h2><div class="box"><iframe id="fd" src="./?view=desk" title="데스크톱 화면"></iframe></div></div>
+ <div class="pane phone"><h2><span>모바일</span><span id="ml">375 × 812</span></h2><div class="box"><iframe id="fm" src="./?view=mobile" title="모바일 화면"></iframe></div></div>
+</div>
+<script>
+const w=document.getElementById('wrap'),dw=document.getElementById('dw'),s=document.getElementById('s'),mh=document.getElementById('mh');
+function apply(){w.style.setProperty('--dw',dw.value+'px');w.style.setProperty('--dh',Math.round(dw.value*0.66)+'px');w.style.setProperty('--s',s.value);w.style.setProperty('--mh',mh.value+'px');
+ document.getElementById('sv').textContent=Math.round(s.value*100)+'%';document.getElementById('dl').textContent=dw.value+' × '+Math.round(dw.value*0.66);document.getElementById('ml').textContent='375 × '+mh.value}
+dw.onchange=s.oninput=mh.onchange=apply;apply();
+document.getElementById('reload').onclick=()=>{for(const f of ['fd','fm']){const i=document.getElementById(f);i.src=i.src.split('&t=')[0]+'&t='+Date.now()}};
+</script>
+</body>
+</html>
