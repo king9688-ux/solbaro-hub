@@ -39,7 +39,7 @@ label.f{display:block;font-size:14px;font-weight:700}label.f span{display:block;
 #login p{color:var(--mute);margin:6px 0 18px}
 #login label{margin-top:12px}
 </style>
-<section id="login">
+<section id="login" class="hide">
   <form id="loginForm">
     <h1>솔바로 소통센터</h1>
     <p>대리점 · 제조원 · 솔바로 사무실 요청 창구</p>
@@ -76,8 +76,9 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <header>
   <div class="wrap">
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
-    <div class="who"><b id="meLabel"></b><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
+    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
   </div>
+  <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요.</div></div>
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">요청 보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new">새 요청</button>
@@ -182,14 +183,20 @@ th{font-size:13px;color:var(--mute)}
 .scroll{overflow-x:auto}.res{margin-top:10px;font-size:14px}.res .bad{color:var(--mag)}
 </style>
 <section id="tab-admin" class="hide">
-  <div class="panel">
+  <div class="panel hide" id="testOrgPanel">
+    <h2>업체 추가 (테스트 모드)</h2>
+    <p>한 줄에 <b>업체명, 구분(대리점/제조원)</b>을 적습니다. 테스트가 끝나고 로그인 방식으로 바꾸면 아래 계정 만들기를 씁니다.</p>
+    <textarea id="tOrgs" rows="5" placeholder="나주엘푸드, 대리점&#10;행복농산, 제조원"></textarea>
+    <div class="row"><button class="pri" id="tAdd">업체 추가</button><span class="note" id="tMsg"></span></div>
+  </div>
+  <div class="panel acct-only">
     <h2>업체 계정 한꺼번에 만들기</h2>
     <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
     <textarea id="aRows" rows="7" placeholder="나주엘푸드, 대리점, naju, 초기비밀번호, 김OO&#10;행복농산, 제조원, haengbok, 초기비밀번호, 사모님"></textarea>
     <div class="row"><button class="pri" id="aCreate">계정 만들기</button><span class="note">아이디는 영문 소문자·숫자 3~30자, 비밀번호는 6자 이상</span></div>
     <div class="res" id="aRes"></div>
   </div>
-  <div class="panel">
+  <div class="panel acct-only">
     <h2>등록된 업체와 계정 <span class="note" id="aCount"></span></h2>
     <input id="aQ" type="search" placeholder="업체·아이디 검색" style="margin-bottom:10px">
     <div class="scroll"><table class="stack"><thead><tr><th>업체</th><th>구분</th><th>아이디</th><th>담당자</th><th>관리</th></tr></thead><tbody id="aList"></tbody></table></div>
@@ -250,8 +257,48 @@ let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],ch
 const unread=t=>office?t.unread_office:t.unread_partner;
 const open=t=>t.status!=='완료';
 
+/* ---------- test mode (로그인 없이) ---------- */
+let TEST=false;
+async function startTest(){
+  TEST=true;
+  const {data}=await sb.from('hub_orgs').select('id,name,kind').order('kind',{ascending:false}).order('name');
+  orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
+  const sel=$('#actAs');
+  sel.innerHTML=['office','agency','factory'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');
+  let saved='';try{saved=localStorage.getItem('hub_actAs')||''}catch{}
+  const off=orgs.find(o=>o.kind==='office');
+  sel.value=orgMap[saved]?saved:(off?.id||orgs[0]?.id||'');
+  sel.classList.remove('hide');$('#testBanner').classList.remove('hide');$('#logout').classList.add('hide');
+  $('#testOrgPanel').classList.remove('hide');$$('.acct-only').forEach(e=>e.classList.add('hide'));
+  sel.onchange=()=>{try{localStorage.setItem('hub_actAs',sel.value)}catch{};actAs(sel.value)};
+  actAs(sel.value,true);
+}
+async function actAs(id,first){
+  const o=orgMap[id];if(!o)return;
+  me={id:null,login:'',name:'',org:o.id,orgName:o.name,kind:o.kind};office=o.kind==='office';
+  $('#dlg').open&&$('#dlg').close();
+  F.org='';$('#fOrg').value='';lastUnread=-1;
+  await enterApp();if(first)subscribe();
+}
+$('#tAdd').onclick=async()=>{
+  const KK={'대리점':'agency','제조원':'factory','사무실':'office'};
+  const rows=$('#tOrgs').value.split('\n').map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(p=>p[0]).map(p=>({name:p[0],kind:KK[p[1]]||'agency'}));
+  if(!rows.length)return;$('#tMsg').textContent='추가 중…';
+  const {error}=await sb.from('hub_orgs').upsert(rows,{onConflict:'name',ignoreDuplicates:true});
+  if(error){$('#tMsg').textContent='추가하지 못했습니다: '+error.message;return}
+  $('#tOrgs').value='';$('#tMsg').textContent=rows.length+'곳 추가했습니다.';
+  const cur=$('#actAs').value;const {data}=await sb.from('hub_orgs').select('id,name,kind').order('name');orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
+  const sel=$('#actAs');sel.innerHTML=['office','agency','factory'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=cur;
+  await loadOrgs();
+};
+
 /* ---------- login ---------- */
-sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{});
+sb.from('hub_settings').select('test_mode').eq('id',1).maybeSingle().then(({data})=>{
+  if(data?.test_mode){startTest();return}
+  $("#login").classList.remove("hide");
+  sb.auth.getSession().then(({data})=>{if(data.session)start()});
+  sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{});
+});
 $('#bootBtn').onclick=()=>{$('#loginForm').classList.add('hide');$('#bootForm').classList.remove('hide')};
 $('#bootBack').onclick=()=>{$('#bootForm').classList.add('hide');$('#loginForm').classList.remove('hide')};
 $('#bootForm').addEventListener('submit',async e=>{e.preventDefault();$('#bMsg').textContent='만드는 중…';
@@ -272,19 +319,26 @@ async function start(){
   const {data:m,error}=await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
   if(error||!m){$('#lMsg').textContent='이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';await sb.auth.signOut();return}
   me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';
+  await enterApp();subscribe();
+  setInterval(()=>loadTickets(true),60000);
+}
+async function enterApp(){
   $('#login').classList.add('hide');$('#app').classList.remove('hide');
   $$('.off-only').forEach(e=>e.classList.toggle('hide',!office));
-  $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');
+  $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');$('#meLabel').classList.toggle('hide',TEST);
   $('#subTitle').textContent=office?'전체 대리점·제조원 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
+  $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();await loadTickets();
+}
+function subscribe(){
+  if(chan)return;
   chan=sb.channel('sb-live')
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_tickets'},()=>debLoad())
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_comments'},p=>{if(openId&&p.new.ticket_id===openId)loadComments()})
     .subscribe();
-  setInterval(()=>loadTickets(true),60000);
+  if(TEST)setInterval(()=>loadTickets(true),60000);
 }
-sb.auth.getSession().then(({data})=>{if(data.session)start()});
 
 async function loadOrgs(){
   if(!office)return;
@@ -297,7 +351,9 @@ let tmo=null;const debLoad=()=>{clearTimeout(tmo);tmo=setTimeout(()=>loadTickets
 let lastUnread=-1;
 async function loadTickets(silent){
   if(!silent)status('불러오는 중…');
-  const {data,error}=await sb.from('hub_tickets').select('*').order('created_at',{ascending:false}).limit(2000);
+  let qy=sb.from('hub_tickets').select('*').order('created_at',{ascending:false}).limit(2000);
+  if(TEST&&!office)qy=qy.eq('org_id',me.org);
+  const {data,error}=await qy;
   if(error){status('요청 목록을 불러오지 못했습니다: '+error.message);return}
   status('');tickets=data;
   const n=tickets.filter(unread).length;
@@ -390,16 +446,17 @@ $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   $('#nSubmit').disabled=true;$('#newMsg').textContent='저장 중…';
   try{
     const row={org_id:orgId,type:nType,delivery_date:$('#nDate').value||null,school:$('#nSchool').value.trim(),item:$('#nItem').value.trim(),qty:$('#nQty').value.trim(),sys:$('#nSys').value.trim(),
-      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:me.orgName+(me.name?' '+me.name:'')};
+      chg_from:CHG.includes(nType)?$('#nFrom').value.trim():'',chg_to:CHG.includes(nType)?$('#nTo').value.trim():'',body:$('#nBody').value.trim(),urgent:$('#nUrgent').checked,created_name:me.orgName+(me.name?' '+me.name:''),from_office:office};
     const {data,error}=await sb.from('hub_tickets').insert(row).select('id').single();if(error)throw error;
-    for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name})}
+    for(const f of $('#nFile').files){const p=await upload(orgId,data.id,f);await sb.from('hub_comments').insert({ticket_id:data.id,body:'(사진 첨부)',photo_path:p,author_name:row.created_name,from_office:office})}
     $('#newForm').reset();setType(nType);$('#newMsg').textContent='등록했습니다. 요청 보드에서 확인할 수 있어요.';loadTickets(true)}
   catch(err){$('#newMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
   finally{$('#nSubmit').disabled=false}});
 
 /* ---------- detail ---------- */
 async function openDetail(id){openId=id;drawDetail();$('#dCm').innerHTML='<p class="note">불러오는 중…</p>';if(!$('#dlg').open)$('#dlg').showModal();
-  loadComments();const t=tickets.find(x=>x.id===id);if(t&&unread(t)){await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
+  loadComments();const t=tickets.find(x=>x.id===id);
+  if(t&&unread(t)){if(TEST)await sb.from('hub_tickets').update(office?{unread_office:false}:{unread_partner:false}).eq('id',id);else await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
 function drawDetail(){
   const t=tickets.find(x=>x.id===openId);if(!t)return;
   $('#dTags').innerHTML=`<span class="tag t">${esc(t.type)}</span> <span class="tag">${esc(orgName(t))}</span> ${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}`;
@@ -416,14 +473,14 @@ async function loadComments(){const id=openId;
   comments=data;const paths=data.map(c=>c.photo_path).filter(Boolean);let urls={};
   if(paths.length){const {data:s}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(s||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
   $('#dCm').innerHTML=data.length?data.map(c=>`<div class="cm ${c.from_office?'o':''}"><b>${esc(c.author_name)}</b><time>${tm(c.created_at)}</time>${c.body?`<p>${esc(c.body)}</p>`:''}${c.photo_path&&urls[c.photo_path]?`<a href="${esc(urls[c.photo_path])}" target="_blank" rel="noopener"><img src="${esc(urls[c.photo_path])}" alt="첨부 사진"></a>`:''}</div>`).join(''):'<p class="note">아직 대화가 없습니다.</p>'}
-async function patch(f){const {error}=await sb.from('hub_tickets').update(f).eq('id',openId);$('#dMsg').textContent=error?'저장하지 못했습니다: '+error.message:'';loadTickets(true)}
+async function patch(f){const {error}=await sb.from('hub_tickets').update({...f,last_actor_office:office}).eq('id',openId);$('#dMsg').textContent=error?'저장하지 못했습니다: '+error.message:'';loadTickets(true)}
 $('#dSt').onclick=e=>{const b=e.target.closest('button');if(b)patch({status:b.dataset.s})};
 $('#dWho').onchange=e=>patch({assignee:e.target.value.trim()});
 $('#dUrg').onchange=e=>patch({urgent:e.target.checked});
 $('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#cmText').value.trim(),f=$('#cmFile').files[0];if(!x&&!f)return;
   const t=tickets.find(z=>z.id===openId);$('#cmSend').disabled=true;$('#dMsg').textContent='보내는 중…';
   try{const p=f?await upload(t.org_id,t.id,f):null;
-    const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(me.name?' '+me.name:'')});if(error)throw error;
+    const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:x,photo_path:p,author_name:me.orgName+(me.name?' '+me.name:''),from_office:office});if(error)throw error;
     $('#cmText').value='';$('#cmFile').value='';$('#dMsg').textContent='';loadComments();loadTickets(true)}
   catch(err){$('#dMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#cmSend').disabled=false}});
 $('#dDel').onclick=async()=>{const b=$('#dDel');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
