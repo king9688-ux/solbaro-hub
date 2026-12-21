@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f5f7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="솔바로 소통">
 <script>try{var t=localStorage.getItem('hub_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 <title>솔바로 소통센터</title>
 <meta name="robots" content="noindex">
@@ -47,6 +53,15 @@ input,select,textarea,button{font-family:inherit}
 .jkind button[aria-checked=true]{border-color:var(--ink);background:var(--soft)}
 #jBody{margin-top:6px}
 </style>
+<dialog id="instDlg" style="width:min(420px,100vw - 20px)"><div class="db">
+  <h2 style="font-size:20px;font-weight:800;margin-bottom:10px">앱으로 설치하기</h2>
+  <ol style="margin:0;padding-left:20px;line-height:1.7">
+    <li><b>아이폰·아이패드</b>: Safari의 <b>공유</b> 버튼 → <b>홈 화면에 추가</b></li>
+    <li><b>안드로이드</b>: Chrome 오른쪽 위 <b>⋮</b> → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b></li>
+    <li><b>PC</b>: Chrome·Edge 주소창 오른쪽의 <b>설치</b> 아이콘</li>
+  </ol>
+  <div class="row" style="margin-top:14px"><button type="button" class="pri" id="instClose" style="flex:1">확인</button></div>
+</div></dialog>
 <section id="login" class="hide">
   <form id="loginForm">
     <h1>솔바로 소통센터</h1>
@@ -57,6 +72,7 @@ input,select,textarea,button{font-family:inherit}
     <p class="note" id="lMsg" style="margin:10px 0 0">아이디·비밀번호는 솔바로 사무실에서 발급합니다.</p>
     <button type="button" id="joinBtn" class="ghost" style="margin-top:12px;width:100%">회원가입</button>
     <button type="button" id="bootBtn" class="ghost hide" style="margin-top:8px;width:100%">최초 관리자(솔바로) 계정 만들기</button>
+    <button type="button" id="instBtn2" class="ghost inst hide" style="margin-top:8px;width:100%">앱으로 설치</button>
     <a id="testBack" class="note hide" href="./" style="display:block;margin-top:12px;text-align:center">테스트 모드로 돌아가기</a>
   </form>
   <form id="joinForm" class="hide">
@@ -112,7 +128,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <header>
   <div class="wrap">
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
-    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
+    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost inst hide" id="instBtn">앱 설치</button><button class="ghost" id="logout">로그아웃</button></div>
   </div>
   <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요. <a href="?login">로그인·회원가입 화면 보기</a></div></div>
   <div class="wrap"><nav id="tabs">
@@ -801,6 +817,21 @@ async function loadTickets(silent){
   if(office){const w=[...new Set([...staff,...tickets.map(t=>t.assignee).filter(Boolean)])];$('#whoList').innerHTML=w.map(x=>`<option value="${esc(x)}">`).join('');
     const k=$('#fWho').value;$('#fWho').innerHTML='<option value="">모든 담당자</option><option value="-">미지정</option><option value="@me">내 담당 (부서 포함)</option>'+staffOpts(true,w);$('#fWho').value=k}
   renderBoard();if(openId)drawDetail();if(!$('#tab-report').classList.contains('hide')){renderReport();renderStats()}
+}
+
+/* ---------- 앱 설치 (휴대폰 홈 화면·PC) ---------- */
+{
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  const alone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let ask=null;const btns=$$('.inst'),showBtn=on=>btns.forEach(b=>b.classList.toggle('hide',!on));
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;if(!alone)showBtn(true)});
+  addEventListener('appinstalled',()=>{ask=null;showBtn(false);toast('앱을 설치했습니다. 바탕화면이나 홈 화면의 아이콘으로 여세요.')});
+  if(ios&&!alone)showBtn(true);
+  btns.forEach(b=>b.onclick=async()=>{
+    if(ask){ask.prompt();const r=await ask.userChoice;ask=null;if(r.outcome==='accepted')showBtn(false);return}
+    $('#instDlg').showModal()});
+  $('#instClose').onclick=()=>$('#instDlg').close();
 }
 
 /* ---------- notifications ---------- */
