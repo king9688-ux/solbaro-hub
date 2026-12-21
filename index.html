@@ -52,6 +52,7 @@ input,select,textarea,button{font-family:inherit}
 .jkind button b{font-size:16px}.jkind button span{font-size:12px;color:var(--mute)}
 .jkind button[aria-checked=true]{border-color:var(--ink);background:var(--soft)}
 #jBody{margin-top:6px}
+a.guide-a{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:10px;text-decoration:none;font-weight:600}
 </style>
 <dialog id="instDlg" style="width:min(420px,100vw - 20px)"><div class="db">
   <h2 style="font-size:20px;font-weight:800;margin-bottom:10px">앱으로 설치하기</h2>
@@ -128,7 +129,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <header>
   <div class="wrap">
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
-    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost inst hide" id="instBtn">앱 설치</button><button class="ghost" id="logout">로그아웃</button></div>
+    <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost inst hide" id="instBtn">앱 설치</button><a class="ghost hide" id="guideLink" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:10px;text-decoration:none;font-size:14px">사용설명서</a><button class="ghost" id="logout">로그아웃</button></div>
   </div>
   <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요. <a href="?login">로그인·회원가입 화면 보기</a></div></div>
   <div class="wrap"><nav id="tabs">
@@ -406,6 +407,16 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
 .scroll{overflow-x:auto}.res{margin-top:10px;font-size:14px}.res .bad{color:var(--mag)}
 </style>
 <section id="tab-admin" class="hide">
+  <div class="panel off-only">
+    <h2>사용설명서</h2>
+    <p>한 장짜리 안내입니다. 열어서 인쇄하거나, 주소나 이미지를 업체에 보내 주세요.</p>
+    <div class="row" style="flex-wrap:wrap">
+      <a class="ghost guide-a" href="guide/office.html" target="_blank" rel="noopener">솔바로 직원용</a>
+      <a class="ghost guide-a" href="guide/agency.html" target="_blank" rel="noopener">대리점용</a>
+      <a class="ghost guide-a" href="guide/factory.html" target="_blank" rel="noopener">제조원용</a>
+      <span class="note">이미지: <a href="guide/office.png" target="_blank" rel="noopener">직원용</a> · <a href="guide/agency.png" target="_blank" rel="noopener">대리점용</a> · <a href="guide/factory.png" target="_blank" rel="noopener">제조원용</a></span>
+    </div>
+  </div>
   <div class="panel hide" id="testOrgPanel">
     <h2>업체 추가 (테스트 모드)</h2>
     <p>한 줄에 <b>업체명, 구분(대리점/제조원/물류)</b>을 적습니다. 테스트가 끝나고 로그인 방식으로 바꾸면 아래 계정 만들기를 씁니다.</p>
@@ -774,6 +785,7 @@ async function enterApp(){
   $('#tileBLbl').textContent=office?'처리 지연 ('+DELAY_H+'시간 넘게 미답변)':'처리중';$('#tileB').dataset.f=office?'지연':'처리중';
   $('#s1').previousElementSibling.textContent=office?'미처리 (접수)':'답변 대기';
   if(!TEST&&office&&me.name)myName=me.name;
+  {const g={office:'office',agency:'agency',factory:'factory'}[me.kind],a=$('#guideLink');a.classList.toggle('hide',!g);if(g)a.href='guide/'+g+'.html'}
   $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');$('#meLabel').classList.toggle('hide',TEST);
   $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
