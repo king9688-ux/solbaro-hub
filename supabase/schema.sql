@@ -350,3 +350,16 @@ grant select on public.hub_signups to authenticated;
 drop policy if exists hub_signups_read on public.hub_signups;
 create policy hub_signups_read on public.hub_signups for select to authenticated
   using (user_id = auth.uid() or hub_is_office());
+
+-- 계정 관리 함수(hub-admin)가 쓰는 서버 전용 권한: 이 권한이 없으면 최초 관리자 등록·가입 신청이 실패함
+grant select, insert on public.hub_orgs to service_role;
+grant select, insert on public.hub_members to service_role;
+grant select, insert, update on public.hub_signups to service_role;
+
+-- 로그인한 사용자의 표 권한: 이 권한이 없으면 로그인 직후 화면이 멈춤.
+-- 누가 어떤 줄을 볼 수 있는지는 위의 보안 규칙(RLS)이 정함 (사무실은 전체, 업체는 자기 회사만).
+grant select on public.hub_members to authenticated;
+grant select on public.hub_settings to authenticated;
+grant select, insert, update, delete on public.hub_orgs to authenticated;
+grant select, insert, update, delete on public.hub_tickets to authenticated;
+grant select, insert on public.hub_comments to authenticated;

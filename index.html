@@ -712,7 +712,8 @@ $('#bootBack').onclick=()=>{$('#bootForm').classList.add('hide');$('#loginForm')
 $('#bootForm').addEventListener('submit',async e=>{e.preventDefault();$('#bMsg').textContent='만드는 중…';
   const id=$('#bId').value.trim().toLowerCase(),pw=$('#bPw').value;
   const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'bootstrap',loginId:id,password:pw,name:$('#bName').value.trim(),orgName:'솔바로'}});
-  if(error||data?.error){$('#bMsg').textContent=data?.error||'만들지 못했습니다';return}
+  let err=data?.error;if(error&&!err){try{err=(await error.context.json()).error}catch{}}
+  if(error||err){$('#bMsg').textContent=err||'만들지 못했습니다';return}
   await signIn(id,pw,$('#bMsg'))});
 $('#loginForm').addEventListener('submit',e=>{e.preventDefault();signIn($('#lId').value.trim().toLowerCase(),$('#lPw').value,$('#lMsg'))});
 async function signIn(id,pw,msg){msg.textContent='로그인 중…';
@@ -758,6 +759,7 @@ async function start(){
   const {data:{user}}=await sb.auth.getUser();if(!user)return;
   const {data:m,error}=await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
   if(error||!m){
+    $('#bootForm').classList.add('hide');$('#loginForm').classList.remove('hide');
     const {data:sg}=await sb.from('hub_signups').select('status').eq('user_id',user.id).maybeSingle();
     $('#lMsg').textContent=sg?.status==='pending'?'가입 신청을 솔바로에서 확인하고 있습니다. 승인되면 로그인할 수 있습니다.':'이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';
     await sb.auth.signOut();return}
