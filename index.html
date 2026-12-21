@@ -531,7 +531,7 @@ let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],ch
 let notices=[],reads=[],templates=[],staff=[];
 const DELAY_H=2;
 let staffDept={};
-const DEPTS=['관리이사','관리팀','물류팀'],TEAMS=['관리팀','물류팀'];
+const DEPTS=['관리이사','관리팀','물류팀','영업팀'],TEAMS=['관리팀','물류팀','영업팀'];
 const myDept=()=>staffDept[myName]||'';
 const isMine=a=>!!myName&&!!a&&(a===myName||a===myDept());
 const mineT=t=>isMine(t.assignee)||(!!myName&&t.type==='기타'&&!t.assignee);
