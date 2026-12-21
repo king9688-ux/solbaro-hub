@@ -297,7 +297,7 @@ create trigger hub_sample_approved after update of status on public.hub_tickets
 for each row execute function public.hub_sample_approved();
 
 -- 직원 부서, 매입처 담당 직원, 유형별 부서 자동 배정
-alter table public.hub_staff add column if not exists dept text not null default '';   -- 관리이사 / 관리팀 / 물류팀 / 영업팀
+alter table public.hub_staff add column if not exists dept text not null default '';   -- 관리이사 / 관리팀 / 물류팀 / 영업팀 / 개발
 alter table public.hub_orgs add column if not exists staff text not null default '';   -- 매입처 담당 직원 (관리팀)
 
 -- 새 요청 자동 배정: 추가·취소·수량일자변경·품질클레임 → 관리팀(매입처 담당자가 있으면 그 사람),
@@ -324,3 +324,29 @@ begin
   end;
   return new;
 end $$;
+
+-- 회원가입 신청: 계정은 신청할 때 만들어지고, 솔바로가 승인해야 hub_members에 들어가 로그인됨
+-- (신청·승인·거절은 hub-admin 함수의 signup / signup_decide 가 처리)
+create table if not exists public.hub_signups (
+  id bigint generated always as identity primary key,
+  user_id uuid not null unique references auth.users(id) on delete cascade,
+  login_id text not null unique,
+  kind text not null check (kind in ('office','agency','factory')),
+  org_name text not null default '',
+  biz_no text not null default '',
+  name text not null default '',
+  phone text not null default '',
+  dept text not null default '',
+  org_id uuid references public.hub_orgs(id) on delete set null,
+  status text not null default 'pending' check (status in ('pending','approved')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  decided_by text not null default ''
+);
+alter table public.hub_signups enable row level security;
+revoke all on public.hub_signups from anon;
+revoke insert, update, delete on public.hub_signups from authenticated;
+grant select on public.hub_signups to authenticated;
+drop policy if exists hub_signups_read on public.hub_signups;
+create policy hub_signups_read on public.hub_signups for select to authenticated
+  using (user_id = auth.uid() or hub_is_office());

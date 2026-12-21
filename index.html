@@ -41,6 +41,11 @@ input,select,textarea,button{font-family:inherit}
 #login h1{font-size:clamp(30px,6vw,42px);font-weight:800}
 #login p{color:var(--mute);margin:6px 0 18px}
 #login label{margin-top:12px}
+.jkind{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.jkind button{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;min-height:68px;padding:8px 4px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.jkind button b{font-size:16px}.jkind button span{font-size:12px;color:var(--mute)}
+.jkind button[aria-checked=true]{border-color:var(--ink);background:var(--soft)}
+#jBody{margin-top:6px}
 </style>
 <section id="login" class="hide">
   <form id="loginForm">
@@ -50,7 +55,35 @@ input,select,textarea,button{font-family:inherit}
     <label class="f"><span>비밀번호</span><input id="lPw" type="password" autocomplete="current-password" required></label>
     <div class="row"><button class="pri" style="flex:1">로그인</button></div>
     <p class="note" id="lMsg" style="margin:10px 0 0">아이디·비밀번호는 솔바로 사무실에서 발급합니다.</p>
-    <button type="button" id="bootBtn" class="ghost hide" style="margin-top:12px;width:100%">최초 관리자(솔바로) 계정 만들기</button>
+    <button type="button" id="joinBtn" class="ghost" style="margin-top:12px;width:100%">회원가입</button>
+    <button type="button" id="bootBtn" class="ghost hide" style="margin-top:8px;width:100%">최초 관리자(솔바로) 계정 만들기</button>
+    <a id="testBack" class="note hide" href="./" style="display:block;margin-top:12px;text-align:center">테스트 모드로 돌아가기</a>
+  </form>
+  <form id="joinForm" class="hide">
+    <h1>회원가입</h1>
+    <p>어디 소속인지 고르고 신청하면, 솔바로에서 확인한 뒤 로그인할 수 있습니다.</p>
+    <div class="jkind" id="jKind" role="radiogroup" aria-label="가입 구분">
+      <button type="button" data-k="office" role="radio" aria-checked="false"><b>솔바로 직원</b><span>본사 사무실</span></button>
+      <button type="button" data-k="agency" role="radio" aria-checked="false"><b>대리점</b><span>납품 대리점</span></button>
+      <button type="button" data-k="factory" role="radio" aria-checked="false"><b>제조원</b><span>매입처·공장</span></button>
+    </div>
+    <div id="jBody" class="hide">
+      <label class="f j-part"><span>업체명</span><input id="jOrg" maxlength="80" placeholder="사업자등록증의 상호"></label>
+      <label class="f j-part"><span>사업자번호 (선택)</span><input id="jBiz" inputmode="numeric" maxlength="12" placeholder="000-00-00000"></label>
+      <label class="f"><span id="jNameL">이름</span><input id="jName" maxlength="40" autocomplete="name" required></label>
+      <label class="f j-off"><span>부서</span><select id="jDept"></select></label>
+      <label class="f"><span>연락처</span><input id="jPhone" type="tel" maxlength="40" autocomplete="tel" placeholder="010-0000-0000"></label>
+      <label class="f"><span>아이디 (영문 소문자·숫자 3~30자)</span><input id="jId" autocomplete="username" autocapitalize="off" maxlength="30" required></label>
+      <label class="f"><span>비밀번호 (6자 이상)</span><input id="jPw" type="password" autocomplete="new-password" required></label>
+      <label class="f"><span>비밀번호 확인</span><input id="jPw2" type="password" autocomplete="new-password" required></label>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="jGo" style="flex:1" disabled>가입 신청</button><button type="button" class="ghost" id="joinBack">뒤로</button></div>
+    <p class="note" id="jMsg" style="margin:10px 0 0"></p>
+  </form>
+  <form id="joinDone" class="hide">
+    <h1>신청을 보냈습니다</h1>
+    <p id="jDoneMsg"></p>
+    <div class="row"><button type="button" class="pri" id="joinOk" style="flex:1">로그인 화면으로</button></div>
   </form>
   <form id="bootForm" class="hide">
     <h1>최초 관리자 등록</h1>
@@ -81,7 +114,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
     <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="logout">로그아웃</button></div>
   </div>
-  <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요.</div></div>
+  <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요. <a href="?login">로그인·회원가입 화면 보기</a></div></div>
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">현황보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new" class="part-only">새 요청</button>
@@ -405,6 +438,11 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     </ol>
   </div>
   <div class="panel acct-only">
+    <h2>가입 신청 <span class="note" id="sgCnt"></span></h2>
+    <p>로그인 화면의 회원가입으로 들어온 신청입니다. 어느 업체(또는 어느 직원)인지 확인하고 승인해야 그 사람이 로그인할 수 있습니다.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>구분</th><th>신청 내용</th><th>아이디</th><th>연결</th><th>처리</th></tr></thead><tbody id="sgList"></tbody></table></div>
+  </div>
+  <div class="panel acct-only">
     <h2>업체 계정 한꺼번에 만들기</h2>
     <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/물류/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
     <textarea id="aRows" rows="7" placeholder="나주엘푸드, 대리점, naju, 초기비밀번호, 김OO&#10;행복농산, 제조원, haengbok, 초기비밀번호, 사모님"></textarea>
@@ -531,7 +569,7 @@ let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],ch
 let notices=[],reads=[],templates=[],staff=[];
 const DELAY_H=2;
 let staffDept={};
-const DEPTS=['관리이사','관리팀','물류팀','영업팀'],TEAMS=['관리팀','물류팀','영업팀'];
+const DEPTS=['관리이사','관리팀','물류팀','영업팀','개발'],TEAMS=['관리팀','물류팀','영업팀'];
 const myDept=()=>staffDept[myName]||'';
 const isMine=a=>!!myName&&!!a&&(a===myName||a===myDept());
 const mineT=t=>isMine(t.assignee)||(!!myName&&t.type==='기타'&&!t.assignee);
@@ -645,8 +683,10 @@ $('#tAdd').onclick=async()=>{
 };
 
 /* ---------- login ---------- */
+const FORCE_LOGIN=new URLSearchParams(location.search).has('login');
 sb.from('hub_settings').select('test_mode').eq('id',1).maybeSingle().then(({data})=>{
-  if(data?.test_mode){startTest();return}
+  if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
+  if(data?.test_mode)$('#testBack').classList.remove('hide');
   $("#login").classList.remove("hide");
   sb.auth.getSession().then(({data})=>{if(data.session)start()});
   sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{});
@@ -665,11 +705,46 @@ async function signIn(id,pw,msg){msg.textContent='로그인 중…';
   $('#lPw').value='';$('#bPw').value='';start()}
 $('#logout').onclick=async()=>{await sb.auth.signOut();location.reload()};
 
+/* ---------- 회원가입 (솔바로 승인 뒤 로그인) ---------- */
+{
+  let jk='';
+  const show=id=>['loginForm','bootForm','joinForm','joinDone'].forEach(f=>$('#'+f).classList.toggle('hide',f!==id));
+  $('#jDept').innerHTML='<option value="">부서 선택</option>'+DEPTS.map(d=>`<option>${d}</option>`).join('')+'<option value="-">해당 없음</option>';
+  $('#joinBtn').onclick=()=>{$('#jMsg').textContent='';show('joinForm')};
+  $('#joinBack').onclick=$('#joinOk').onclick=()=>show('loginForm');
+  $('#jKind').onclick=e=>{const b=e.target.closest('button');if(!b)return;jk=b.dataset.k;
+    $$('#jKind button').forEach(x=>x.setAttribute('aria-checked',x===b));
+    $('#jBody').classList.remove('hide');$('#jGo').disabled=false;
+    $$('#joinForm .j-part').forEach(x=>x.classList.toggle('hide',jk==='office'));
+    $$('#joinForm .j-off').forEach(x=>x.classList.toggle('hide',jk!=='office'));
+    $('#jOrg').required=jk!=='office';$('#jNameL').textContent=jk==='office'?'이름 (직함 포함, 예: 홍길동 과장)':'담당자 이름';
+    $('#jMsg').textContent='';(jk==='office'?$('#jName'):$('#jOrg')).focus()};
+  $('#joinForm').addEventListener('submit',async e=>{e.preventDefault();const msg=$('#jMsg');
+    if(!jk){msg.textContent='가입 구분을 먼저 골라주세요.';return}
+    const id=$('#jId').value.trim().toLowerCase(),pw=$('#jPw').value;
+    if(!/^[a-z0-9][a-z0-9_.-]{2,29}$/.test(id)){msg.textContent='아이디는 영문 소문자·숫자 3~30자로 만들어 주세요.';$('#jId').focus();return}
+    if(pw.length<6){msg.textContent='비밀번호는 6자 이상이어야 합니다.';$('#jPw').focus();return}
+    if(pw!==$('#jPw2').value){msg.textContent='비밀번호 확인이 서로 다릅니다.';$('#jPw2').focus();return}
+    if(jk==='office'&&!$('#jDept').value){msg.textContent='부서를 골라주세요.';return}
+    msg.textContent='신청하는 중…';$('#jGo').disabled=true;
+    const dept=$('#jDept').value==='-'?'':$('#jDept').value;
+    const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'signup',kind:jk,orgName:$('#jOrg').value,bizNo:$('#jBiz').value,name:$('#jName').value,phone:$('#jPhone').value,dept:jk==='office'?dept:'',loginId:id,password:pw}});
+    $('#jGo').disabled=false;
+    let err=data?.error;if(error&&!err){try{err=(await error.context.json()).error}catch{}}
+    if(error||err){msg.textContent=err||'신청하지 못했습니다. 잠시 뒤 다시 해 주세요.';return}
+    $('#jPw').value=$('#jPw2').value='';$('#lId').value=id;
+    $('#jDoneMsg').textContent=`아이디 '${id}'로 가입을 신청했습니다. 솔바로에서 확인해 승인하면 이 아이디와 비밀번호로 로그인할 수 있습니다.`;
+    show('joinDone')});
+}
+
 /* ---------- start ---------- */
 async function start(){
   const {data:{user}}=await sb.auth.getUser();if(!user)return;
   const {data:m,error}=await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
-  if(error||!m){$('#lMsg').textContent='이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';await sb.auth.signOut();return}
+  if(error||!m){
+    const {data:sg}=await sb.from('hub_signups').select('status').eq('user_id',user.id).maybeSingle();
+    $('#lMsg').textContent=sg?.status==='pending'?'가입 신청을 솔바로에서 확인하고 있습니다. 승인되면 로그인할 수 있습니다.':'이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';
+    await sb.auth.signOut();return}
   me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';
   await enterApp();subscribe();
   setInterval(()=>loadTickets(true),60000);
@@ -1361,7 +1436,33 @@ function renderStats(){if(!office)return;
 /* ---------- admin ---------- */
 let members=[];
 async function loadAdmin(){await loadOrgs();
-  const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin()}
+  const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();loadSignups()}
+/* 가입 신청 승인·거절 */
+let signups=[];
+async function loadSignups(){if(TEST)return;
+  const {data}=await sb.from('hub_signups').select('*').eq('status','pending').order('created_at');signups=data||[];
+  $('#sgCnt').textContent=signups.length?signups.length+'건 대기':'';
+  const orgSel=s=>`<select data-org aria-label="연결할 업체"><option value="">업체 선택</option>${['agency','factory','logistics'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}"${o.id===s.org_id?' selected':''}>${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('')}</select>`;
+  const stSel=s=>{const hit=staff.includes(s.name)?s.name:(staff.find(n=>n.split(' ')[0]===s.name.split(' ')[0])||'');
+    return `<select data-staff aria-label="연결할 직원"><option value="+">새 직원으로 추가: ${esc(s.name)}</option>${staff.map(n=>`<option${n===hit?' selected':''}>${esc(n)}</option>`).join('')}</select>`};
+  $('#sgList').innerHTML=signups.map(s=>`<tr data-sg="${s.id}"><td>${s.kind==='office'?'솔바로 직원':KINDK[s.kind]}</td>
+    <td><b>${esc(s.kind==='office'?s.name:s.org_name)}</b><div class="note">${esc([s.kind==='office'?(s.dept||'부서 없음'):s.name,s.biz_no&&'사업자 '+s.biz_no,s.phone,md(s.created_at)+' 신청'].filter(Boolean).join(' · '))}</div></td>
+    <td>${esc(s.login_id)}</td><td>${s.kind==='office'?stSel(s):orgSel(s)}${s.kind!=='office'&&!s.org_id?'<div class="note">같은 이름의 업체가 없습니다. 목록에서 골라주세요.</div>':''}</td>
+    <td><button class="pri" data-ok>승인</button> <button class="ghost" data-no>거절</button><div class="note" data-m></div></td></tr>`).join('')||'<tr><td colspan="5" class="note">대기 중인 가입 신청이 없습니다.</td></tr>'}
+$('#sgList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('sel-trig'))return;
+  const tr=b.closest('tr'),s=signups.find(x=>x.id==tr.dataset.sg),msg=tr.querySelector('[data-m]');if(!s)return;
+  const body={action:'signup_decide',id:s.id,approve:'ok' in b.dataset};
+  if(body.approve){
+    if(s.kind==='office'){const v=tr.querySelector('[data-staff]').value;body.name=v==='+'?s.name:v;
+      if(v==='+'&&!staff.includes(s.name)){const {error}=await sb.from('hub_staff').insert({name:s.name,dept:s.dept||'',sort:staff.length+1});if(error){msg.textContent='직원 목록에 넣지 못했습니다: '+error.message;return}}}
+    else{body.orgId=tr.querySelector('[data-org]').value;if(!body.orgId){msg.textContent='연결할 업체를 골라주세요.';return}}
+  }else if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='정말 거절';return}
+  b.disabled=true;msg.textContent='처리하는 중…';
+  const {data,error}=await sb.functions.invoke('hub-admin',{body});
+  let err=data?.error;if(error&&!err){try{err=(await error.context.json()).error}catch{}}
+  if(error||err){b.disabled=false;msg.textContent=err||'처리하지 못했습니다.';return}
+  toast(body.approve?'승인했습니다. 이제 로그인할 수 있습니다.':'신청을 거절하고 지웠습니다.');
+  if(body.approve&&s.kind==='office')await loadStaffTpl();loadAdmin()});
 function drawAdmin(){const q=$('#aQ').value.toLowerCase();
   const rows=members.map(m=>({...m,o:orgMap[m.org_id]||{name:'?',kind:''}})).filter(m=>!q||(m.o.name+m.login_id+m.name).toLowerCase().includes(q)).sort((a,b)=>a.o.kind.localeCompare(b.o.kind)||a.o.name.localeCompare(b.o.name));
   const ag=orgs.filter(o=>o.kind==='agency').length,fa=orgs.filter(o=>o.kind==='factory').length,lo=orgs.filter(o=>o.kind==='logistics').length;
