@@ -393,10 +393,16 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <div class="row"><button class="pri" id="staffSave">명단 저장</button><span class="note" id="staffMsg"></span></div>
   </div>
   <div class="panel">
-    <h2>유형별 담당자</h2>
-    <p>업체에서 새 요청이 들어오면 유형에 맞는 담당자에게 자동으로 배정되고, 담당자의 '내 담당'에 나타납니다. 비워 둔 유형은 자동 배정하지 않습니다. 저장하면 담당자가 없는 미완료 요청에도 담당자가 채워집니다.</p>
-    <div class="grid" id="ownGrid"></div>
-    <div class="row"><button class="pri" id="ownSave">담당 저장</button><span class="note" id="ownMsg"></span></div>
+    <h2>부서와 자동 배정</h2>
+    <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
+    <div class="grid" id="deptGrid"></div>
+    <div class="row"><button class="pri" id="deptSave">부서 저장</button><span class="note" id="deptMsg"></span></div>
+    <ol class="rules" style="margin-top:14px">
+      <li><b>추가 · 취소 · 수량·일자변경 · 품질클레임</b> → <b>관리팀</b>. 매입처에 담당 직원이 정해져 있으면 그 직원에게 배정됩니다.</li>
+      <li><b>샘플요청</b> → <b>관리이사</b></li>
+      <li><b>미입고·결품 · 입고·물류 · 발주·출고 안내</b> → <b>물류팀</b></li>
+      <li><b>기타</b> → 담당자 없이 모두의 '내 담당'에 나타납니다.</li>
+    </ol>
   </div>
   <div class="panel acct-only">
     <h2>업체 계정 한꺼번에 만들기</h2>
@@ -444,6 +450,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
       <label class="f"><span>배송지역</span><input id="oeRegion"></label>
       <label class="f"><span>청구방식</span><input id="oeBill"></label>
       <label class="f"><span>전산 관리상호</span><input id="oeErp"></label>
+      <label class="f"><span>솔바로 담당 직원</span><select id="oeStaff"></select></label>
     </div>
     <label class="f" style="margin-top:12px"><span>주소</span><input id="oeAddr"></label>
     <div class="row" style="margin-top:14px"><button class="pri" type="submit" id="oeSave">저장</button><button class="ghost" type="button" id="oeCancel">취소</button><span class="note" id="oeMsg"></span></div>
@@ -523,6 +530,16 @@ const status=m=>{const e=$('#status');e.textContent=m||'';e.classList.toggle('hi
 let me=null,office=false,orgs=[],orgMap={},tickets=[],openId=null,comments=[],chan=null,F={st:'열린',q:'',type:'',kind:'',org:'',who:'',quick:'',how:''};
 let notices=[],reads=[],templates=[],staff=[];
 const DELAY_H=2;
+let staffDept={};
+const DEPTS=['관리이사','관리팀','물류팀'],TEAMS=['관리팀','물류팀'];
+const myDept=()=>staffDept[myName]||'';
+const isMine=a=>!!myName&&!!a&&(a===myName||a===myDept());
+const mineT=t=>isMine(t.assignee)||(!!myName&&t.type==='기타'&&!t.assignee);
+/* 부서별로 묶은 직원 선택 목록. team=true면 '관리팀 전체' 같은 부서 항목도 넣음 */
+function staffOpts(team,extra=[]){const g=d=>staff.filter(n=>(DEPTS.includes(staffDept[n])?staffDept[n]:'')===d);
+  let h=DEPTS.map(d=>{const m=g(d),tm=team&&TEAMS.includes(d);return m.length||tm?`<optgroup label="${d}">${tm?`<option value="${d}">${d} 전체</option>`:''}${m.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>`:''}).join('');
+  const rest=[...new Set([...g(''),...extra.filter(x=>x&&!staff.includes(x)&&!TEAMS.includes(x))])];
+  if(rest.length)h+=`<optgroup label="그 밖">${rest.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>`;return h}
 const actorName=()=>me?me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''):'';
 const SYS_TYPES=['추가','취소',MRG,'수량변경','일자변경','전산변경'];
 const sysWait=t=>open(t)&&!t.parent_id&&!t.from_office&&SYS_TYPES.includes(t.type)&&!t.handling;
@@ -535,7 +552,7 @@ const open=t=>t.status!=='완료';
 /* ---------- 업체 목록 (관리) ---------- */
 let olRows=null,olOpen='',olKind='';
 async function loadOrgList(){
-  const {data,error}=await sb.from('hub_orgs').select('id,name,kind,erp_name,formal_name,owner,biz_no,phone,phone2,fax,addr,email,region,bill_type').neq('kind','office').order('kind').order('name');
+  const {data,error}=await sb.from('hub_orgs').select('id,name,kind,erp_name,formal_name,owner,biz_no,phone,phone2,fax,addr,email,region,bill_type,staff').neq('kind','office').order('kind').order('name');
   if(error){$('#olBody').innerHTML=`<tr><td colspan="6">불러오지 못했습니다: ${esc(error.message)}</td></tr>`;return}
   olRows=data||[];renderOrgList();
 }
@@ -545,14 +562,14 @@ function renderOrgList(){
   $('#olCnt').textContent=`대리점 ${olRows.filter(o=>o.kind==='agency').length} · 제조원 ${olRows.filter(o=>o.kind==='factory').length} · 물류 ${olRows.filter(o=>o.kind==='logistics').length}`+(q||k?` (찾은 ${l.length})`:'');
   const OLK={agency:'대리점',factory:'제조원(매입처)',logistics:'물류'};
   $$('#olSeg button').forEach(b=>{const kk=b.dataset.k;b.classList.toggle('on',kk===k);b.textContent=(kk?OLK[kk]:'전체')+' '+olRows.filter(o=>!kk||o.kind===kk).length});
-  $('#olBody').innerHTML=l.map((o,i)=>(!k&&(!i||l[i-1].kind!==o.kind)?`<tr class="ol-grp"><td colspan="6">${OLK[o.kind]} <span class="note">${l.filter(x=>x.kind===o.kind).length}곳</span></td></tr>`:'')+`<tr data-id="${o.id}" style="cursor:pointer"><td style="white-space:nowrap">${KINDK[o.kind]}</td><td><b>${esc(o.name)}</b>${o.formal_name&&o.formal_name!==o.name?`<br><span class="note">${esc(o.formal_name)}</span>`:''}</td><td>${esc(o.owner||'')}</td><td style="white-space:nowrap">${esc(o.biz_no||'')}</td><td>${esc(o.phone||'')}</td><td>${esc(o.addr||'')}</td></tr>`+(olOpen===o.id?`<tr><td></td><td colspan="5" class="note" style="line-height:1.7">연락처2: ${esc(o.phone2||'-')}<br>팩스: ${esc(o.fax||'-')} · 이메일: ${esc(o.email||'-')}<br>배송지역: ${esc(o.region||'-')} · 청구: ${esc(o.bill_type||'-')}<br>전산 관리상호: ${esc(o.erp_name||'-')}<div class="row" style="margin-top:8px"><button type="button" class="ghost sm" data-oe="${o.id}">수정</button><button type="button" class="ghost sm" data-od="${o.id}">삭제</button><span class="note" data-om="${o.id}"></span></div></td></tr>`:'')).join('')||'<tr><td colspan="6">해당 업체가 없습니다.</td></tr>';
+  $('#olBody').innerHTML=l.map((o,i)=>(!k&&(!i||l[i-1].kind!==o.kind)?`<tr class="ol-grp"><td colspan="6">${OLK[o.kind]} <span class="note">${l.filter(x=>x.kind===o.kind).length}곳</span></td></tr>`:'')+`<tr data-id="${o.id}" style="cursor:pointer"><td style="white-space:nowrap">${KINDK[o.kind]}</td><td><b>${esc(o.name)}</b>${o.staff?` <span class="tag">담당 ${esc(o.staff)}</span>`:''}${o.formal_name&&o.formal_name!==o.name?`<br><span class="note">${esc(o.formal_name)}</span>`:''}</td><td>${esc(o.owner||'')}</td><td style="white-space:nowrap">${esc(o.biz_no||'')}</td><td>${esc(o.phone||'')}</td><td>${esc(o.addr||'')}</td></tr>`+(olOpen===o.id?`<tr><td></td><td colspan="5" class="note" style="line-height:1.7">연락처2: ${esc(o.phone2||'-')}<br>팩스: ${esc(o.fax||'-')} · 이메일: ${esc(o.email||'-')}<br>배송지역: ${esc(o.region||'-')} · 청구: ${esc(o.bill_type||'-')}<br>전산 관리상호: ${esc(o.erp_name||'-')}<div class="row" style="margin-top:8px"><button type="button" class="ghost sm" data-oe="${o.id}">수정</button><button type="button" class="ghost sm" data-od="${o.id}">삭제</button><span class="note" data-om="${o.id}"></span></div></td></tr>`:'')).join('')||'<tr><td colspan="6">해당 업체가 없습니다.</td></tr>';
 }
 $('#olQ').oninput=renderOrgList;$('#olSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;olKind=b.dataset.k;renderOrgList()};
 $('#olBody').onclick=e=>{
   const eb=e.target.closest('[data-oe]');if(eb){openOrgEdit(eb.dataset.oe);return}
   const db=e.target.closest('[data-od]');if(db){delOrg(db);return}
   const tr=e.target.closest('tr[data-id]');if(!tr)return;olOpen=olOpen===tr.dataset.id?'':tr.dataset.id;renderOrgList()};
-const OE={name:'#oeName',kind:'#oeKind',formal_name:'#oeFormal',owner:'#oeOwner',biz_no:'#oeBiz',phone:'#oePhone',phone2:'#oePhone2',fax:'#oeFax',email:'#oeEmail',region:'#oeRegion',bill_type:'#oeBill',erp_name:'#oeErp',addr:'#oeAddr'};
+const OE={name:'#oeName',kind:'#oeKind',formal_name:'#oeFormal',owner:'#oeOwner',biz_no:'#oeBiz',phone:'#oePhone',phone2:'#oePhone2',fax:'#oeFax',email:'#oeEmail',region:'#oeRegion',bill_type:'#oeBill',erp_name:'#oeErp',addr:'#oeAddr',staff:'#oeStaff'};
 let oeId=null;
 function openOrgEdit(id){
   const o=(olRows||[]).find(x=>x.id===id);if(!o)return;oeId=id;
@@ -564,7 +581,7 @@ $('#oeClose').onclick=$('#oeCancel').onclick=()=>$('#odlg').close();
 $('#oeForm').onsubmit=async e=>{
   e.preventDefault();if(!oeId)return;
   const o=olRows.find(x=>x.id===oeId),row={};
-  for(const k in OE){const v=$(OE[k]).value.trim();row[k]=k==='name'||k==='kind'?v:(v||null)}
+  for(const k in OE){const v=$(OE[k]).value.trim();row[k]=k==='name'||k==='kind'||k==='staff'?v:(v||null)}
   if(!row.name){$('#oeMsg').textContent='업체명을 적어주세요.';return}
   $('#oeSave').disabled=true;$('#oeMsg').textContent='저장 중…';
   const {data,error}=await sb.from('hub_orgs').update(row).eq('id',oeId).select('id');
@@ -707,7 +724,7 @@ async function loadTickets(silent){
   if(lastUnread>=0&&n>lastUnread)notify(n-lastUnread);lastUnread=n;
   document.title=(n?'('+n+') ':'')+'솔바로 소통센터';
   if(office){const w=[...new Set([...staff,...tickets.map(t=>t.assignee).filter(Boolean)])];$('#whoList').innerHTML=w.map(x=>`<option value="${esc(x)}">`).join('');
-    const k=$('#fWho').value;$('#fWho').innerHTML='<option value="">모든 담당자</option><option value="-">미지정</option>'+w.map(x=>`<option>${esc(x)}</option>`).join('');$('#fWho').value=k}
+    const k=$('#fWho').value;$('#fWho').innerHTML='<option value="">모든 담당자</option><option value="-">미지정</option><option value="@me">내 담당 (부서 포함)</option>'+staffOpts(true,w);$('#fWho').value=k}
   renderBoard();if(openId)drawDetail();if(!$('#tab-report').classList.contains('hide')){renderReport();renderStats()}
 }
 
@@ -753,7 +770,8 @@ function filtered(){
     if(F.how==='sysWait'&&!sysWait(t))return false;
     if((F.how==='system'||F.how==='forward')&&t.handling!==F.how)return false;
     if(F.who==='-'&&t.assignee)return false;
-    if(F.who&&F.who!=='-'&&t.assignee!==F.who)return false;
+    if(F.who==='@me'){if(!mineT(t))return false}
+    else if(F.who&&F.who!=='-'&&t.assignee!==F.who)return false;
     if(q&&![orgName(t),t.school,t.item,t.body,t.sys,t.created_name,t.type].join(' ').toLowerCase().includes(q))return false;
     return true});
   if(!office)return rows;
@@ -788,8 +806,8 @@ function renderBento(){
   $('#s4').textContent=soon.length+'건';
   $('#todayList').innerHTML=soon.slice(0,30).map(t=>{const d=t.delivery_date;const l=!d?'긴급':d<t0?'지남':d===t0?'오늘':'내일';return miniRow(t,l,l!=='내일')}).join('')||'<div class="empty-s">오늘·내일 처리할 납품 건이 없습니다.</div>';
   if(office){
-    const mine=myName?tickets.filter(t=>open(t)&&t.assignee===myName):[];
-    const wbMine=myName?wb.filter(b=>b.status!=='완료'&&b.to_name===myName).length:0;
+    const mine=myName?tickets.filter(t=>open(t)&&mineT(t)):[];
+    const wbMine=myName?wb.filter(b=>b.status!=='완료'&&isMine(b.to_name)).length:0;
     $('#mineCount').textContent=myName?mine.length+'건'+(wbMine?' · 업무보드 '+wbMine+'건':''):'';
     $('#mineList').innerHTML=!myName?'<div class="empty-s">위에서 내 이름을 고르면 나에게 배정된 건만 모아 보여줍니다.</div>':mine.slice(0,12).map(t=>miniRow(t,late(t)?'지연':(t.delivery_date?md(t.delivery_date):t.type),late(t))).join('')||'<div class="empty-s">나에게 배정된 미완료 건이 없습니다.</div>';
     $('#sideTitle').textContent='업체별 미완료';
@@ -806,7 +824,7 @@ $('#todayList').addEventListener('click',e=>{const b=e.target.closest('button[da
 $('#hdName').onchange=e=>{$('#myName').value=e.target.value;$('#myName').dispatchEvent(new Event('change'))};
 $('#mineList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
 $('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};renderBoard();renderWb();if(openId)drawDetail()};
-$('#mineAll').onclick=()=>{if(!myName)return;F.who=myName;$('#fWho').value=myName;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
+$('#mineAll').onclick=()=>{if(!myName)return;F.who='@me';$('#fWho').value='@me';F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
 const QUICK=['추가','취소',MRG,'미입고·결품','품질클레임','샘플요청'];
@@ -863,7 +881,7 @@ function drawDetail(){
   const okd=t.status==='완료';$('#dOk').classList.toggle('hide',!okd);
   $('#dOk').innerHTML=okd?`✓ 완료 승인 <span class="note" style="font-weight:400;margin-left:6px">${esc([t.assignee?'담당 '+t.assignee:'',t.done_at?tm(t.done_at):''].filter(Boolean).join(' · '))}</span>`:'';
   $('#dSt').innerHTML=STS.map(s=>`<button data-s="${s}" class="${t.status===s?'on':''}">${s}</button>`).join('');
-  const whoOpts='<option value="">담당자 없음</option>'+[...new Set([...staff,t.assignee].filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join('');
+  const whoOpts='<option value="">담당자 없음 (모두 확인)</option>'+staffOpts(true,[t.assignee]);
   if($('#dWho').dataset.o!==whoOpts){$('#dWho').dataset.o=whoOpts;$('#dWho').innerHTML=whoOpts}
   $('#dWho').value=t.assignee||'';$('#dUrg').checked=t.urgent;
   $('#dApv').classList.toggle('hide',!(t.type==='샘플요청'&&t.parent_id&&t.status!=='완료'));
@@ -997,12 +1015,13 @@ $('#rCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rText'
 
 /* ---------- staff & templates ---------- */
 async function loadStaffTpl(){
-  const [a,b]=await Promise.all([sb.from('hub_staff').select('name,types').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
+  const [a,b]=await Promise.all([sb.from('hub_staff').select('name,dept').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
   staff=(a.data||[]).map(x=>x.name);templates=b.data||[];
-  const own={};(a.data||[]).forEach(x=>(x.types||[]).forEach(t=>own[t]??=x.name));
-  $('#ownGrid').innerHTML=TYPES.map(t=>`<label class="f"><span>${esc(t)}</span><select data-own="${esc(t)}"><option value="">자동 배정 안 함</option>${staff.map(n=>`<option${own[t]===n?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('');
-  $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#myName').value=staff.includes(myName)?myName:'';
-  $('#hdName').innerHTML='<option value="">내 이름</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#hdName').value=staff.includes(myName)?myName:'';
+  staffDept={};(a.data||[]).forEach(x=>staffDept[x.name]=x.dept||'');
+  $('#deptGrid').innerHTML=staff.map(n=>`<label class="f"><span>${esc(n)}</span><select data-dept="${esc(n)}"><option value="">부서 없음</option>${DEPTS.map(d=>`<option${staffDept[n]===d?' selected':''}>${d}</option>`).join('')}</select></label>`).join('');
+  $('#oeStaff').innerHTML='<option value="">담당 없음</option>'+staffOpts(false);
+  $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staffOpts(false);$('#myName').value=staff.includes(myName)?myName:'';
+  $('#hdName').innerHTML='<option value="">내 이름</option>'+staffOpts(false);$('#hdName').value=staff.includes(myName)?myName:'';
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
   $('#staffTxt').value=staff.join('\n');
   wbStaff();
@@ -1017,17 +1036,12 @@ $('#staffSave').onclick=async()=>{const names=[...new Set($('#staffTxt').value.s
   const {error}=await sb.from('hub_staff').upsert(names.map((n,i)=>({name:n,sort:i+1})));
   $('#staffMsg').textContent=error?'저장하지 못했습니다: '+error.message:'저장했습니다.';loadStaffTpl()};
 
-$('#ownSave').onclick=async()=>{
-  const by={};staff.forEach(n=>by[n]=[]);$$('#ownGrid select').forEach(s=>{if(s.value&&by[s.value])by[s.value].push(s.dataset.own,...(s.dataset.own===MRG?['수량변경','일자변경']:[]))});
-  $('#ownSave').disabled=true;$('#ownMsg').textContent='저장 중…';
-  const rs=await Promise.all(staff.map(n=>sb.from('hub_staff').update({types:by[n]}).eq('name',n).select('name')));
-  const bad=rs.find(r=>r.error||!r.data?.length);
-  let filled=0;
-  if(!bad)for(const n of staff){if(!by[n].length)continue;
-    const {data}=await sb.from('hub_tickets').update({assignee:n}).eq('assignee','').neq('status','완료').in('type',by[n]).select('id');filled+=(data||[]).length}
-  $('#ownSave').disabled=false;
-  $('#ownMsg').textContent=bad?'저장하지 못했습니다'+(bad.error?': '+bad.error.message:'. 수정 권한이 없습니다.'):'저장했습니다.'+(filled?` 담당자가 없던 미완료 요청 ${filled}건에 담당자를 채웠습니다.`:'');
-  loadStaffTpl();if(filled)loadTickets(true)};
+$('#deptSave').onclick=async()=>{
+  $('#deptSave').disabled=true;$('#deptMsg').textContent='저장 중…';
+  const rs=await Promise.all($$('#deptGrid select').map(x=>sb.from('hub_staff').update({dept:x.value}).eq('name',x.dataset.dept).select('name')));
+  const bad=rs.find(r=>r.error||!r.data?.length);$('#deptSave').disabled=false;
+  $('#deptMsg').textContent=bad?'저장하지 못했습니다'+(bad.error?': '+bad.error.message:'. 수정 권한이 없습니다.'):'저장했습니다.';
+  loadStaffTpl()};
 
 /* ---------- notices ---------- */
 const forMe=n=>office||n.target==='all'||n.target===me.kind||n.target_org===me.org;
@@ -1129,7 +1143,7 @@ let wb=[],wbType=null,wbSt='open',wbView='req',bOpen=null,wbPhotos=[],replyCnt={
 const dow=s=>'일월화수목금토'[new Date(s+'T00:00').getDay()];
 const hhmm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
 function wbStaff(){
-  const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (물류팀 전체)</option>'+staff.map(n=>`<option>${esc(n)}</option>`).join('');$('#wbTo').value=to;
+  const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;
   $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
 function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));
@@ -1139,7 +1153,7 @@ async function loadWb(){const {data}=await sb.from('hub_board').select('*').orde
 async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   if(ids.length){const {data}=await sb.from('hub_board_replies').select('board_id').in('board_id',ids.slice(0,800));(data||[]).forEach(r=>replyCnt[r.board_id]=(replyCnt[r.board_id]||0)+1)}
   renderWb()}
-function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&b.to_name===myName).length:0;
+function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&isMine(b.to_name)).length:0;
   $('#wbOpenCnt').textContent=open||'';const tx=chatMention?'@'+chatMention:tome?'나에게 '+tome:open?String(open):'';
   $('#offBadge').textContent=tx;$('#offBadge').classList.toggle('hide',!tx)}
 /* form */
@@ -1183,7 +1197,7 @@ function wMatch(b,st=wbSt,p=wbP){
   if(p!==null&&(b.to_name||'')!==p)return false;
   if(st==='open'&&b.status==='완료')return false;if(st==='done'&&b.status!=='완료')return false;
   const tf=$('#wbType').value;if(tf&&b.type!==tf)return false;
-  const w=$('#wbWho').value;if(w==='mine'&&b.author!==myName)return false;if(w==='tome'&&b.to_name!==myName)return false;
+  const w=$('#wbWho').value;if(w==='mine'&&b.author!==myName)return false;if(w==='tome'&&!isMine(b.to_name))return false;
   const q=$('#wbQ').value.trim().toLowerCase();if(q&&![b.item,b.qty,b.place,b.note,b.answer,b.author,b.sub].join(' ').toLowerCase().includes(q))return false;return true}
 function wCard(b){const si=['요청','처리중','완료'].indexOf(b.status);const tk=b.ticket_id?tickets.find(x=>x.id===b.ticket_id):null;
   const ans=b.type==='재고확인'&&(b.stock_real||b.stock_erp)?`실재고 <b>${esc(b.stock_real||'-')}</b> · 전산 <b>${esc(b.stock_erp||'-')}</b>${b.stock_real&&b.stock_erp&&b.stock_real!==b.stock_erp?' <span class="diff">불일치</span>':''}${b.answer?'<br>'+esc(b.answer):''}`:esc(b.answer||'');

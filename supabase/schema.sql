@@ -295,3 +295,32 @@ revoke all on function public.hub_sample_approved() from public, anon, authentic
 drop trigger if exists hub_sample_approved on public.hub_tickets;
 create trigger hub_sample_approved after update of status on public.hub_tickets
 for each row execute function public.hub_sample_approved();
+
+-- 직원 부서, 매입처 담당 직원, 유형별 부서 자동 배정
+alter table public.hub_staff add column if not exists dept text not null default '';   -- 관리이사 / 관리팀 / 물류팀
+alter table public.hub_orgs add column if not exists staff text not null default '';   -- 매입처 담당 직원 (관리팀)
+
+-- 새 요청 자동 배정: 추가·취소·수량일자변경·품질클레임 → 관리팀(매입처 담당자가 있으면 그 사람),
+-- 샘플요청 → 관리이사, 기타 → 미지정(모두 확인), 나머지 → 물류팀
+create or replace function public.hub_ticket_assign() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  begin
+    if coalesce(new.assignee, '') <> '' then return new; end if;
+    if new.type in ('추가', '취소', '수량·일자변경', '수량변경', '일자변경', '품질클레임') then
+      select staff into s from hub_orgs where id = new.org_id;
+      new.assignee := coalesce(nullif(s, ''), '관리팀');
+    elsif new.type = '샘플요청' then
+      select name into s from hub_staff where dept = '관리이사' order by sort limit 1;
+      new.assignee := coalesce(s, '');
+    elsif new.type = '기타' then
+      new.assignee := '';
+    else
+      new.assignee := '물류팀';
+    end if;
+  exception when others then
+    null;
+  end;
+  return new;
+end $$;
