@@ -363,3 +363,12 @@ grant select on public.hub_settings to authenticated;
 grant select, insert, update, delete on public.hub_orgs to authenticated;
 grant select, insert, update, delete on public.hub_tickets to authenticated;
 grant select, insert on public.hub_comments to authenticated;
+
+-- 사진뿐 아니라 모든 파일 첨부 (30MB까지)
+update storage.buckets set allowed_mime_types = null, file_size_limit = 31457280 where id = 'hub-photos';
+-- 공지 첨부 파일
+alter table public.hub_notices add column if not exists files text[] not null default '{}';
+-- 공지 첨부(notice/ 폴더)는 로그인한 누구나 읽을 수 있음 (올리는 것은 솔바로만: hub_photos_ins)
+drop policy if exists hub_photos_notice_read on storage.objects;
+create policy hub_photos_notice_read on storage.objects for select to authenticated
+  using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] = 'notice');
