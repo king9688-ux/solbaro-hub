@@ -463,6 +463,11 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <textarea id="staffTxt" rows="6"></textarea>
     <div class="row"><button class="pri" id="staffSave">명단 저장</button><span class="note" id="staffMsg"></span></div>
   </div>
+  <div class="panel off-only">
+    <h2>회사 메일</h2>
+    <p>요청이나 공지를 <b>메일로 보내기</b> 할 때 쓰는 솔바로 대표 메일입니다. 업체에 보내는 메일에는 참조로 들어가고, 업체가 솔바로에 보내는 메일은 이 주소로 옵니다.</p>
+    <div class="row"><input id="coMailIn" type="email" autocomplete="off" placeholder="예: company@example.com" style="flex:1 1 260px"><button class="pri" type="button" id="coMailSave">저장</button><span class="note" id="coMailMsg"></span></div>
+  </div>
   <div class="panel">
     <h2>부서와 자동 배정</h2>
     <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
@@ -580,7 +585,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
       <label class="chk off-only" style="margin-top:6px"><input type="checkbox" id="cmInternal">내부 메모 (업체에는 보이지 않음)</label>
       <div class="row" style="margin-top:8px"><input type="file" id="cmFile" style="width:auto;flex:1 1 200px;border:0;padding:4px 0"><button class="pri" type="submit" id="cmSend">보내기</button></div>
     </form>
-    <div class="row"><button type="button" class="ghost hide" id="dEdit">수정</button><button type="button" class="ghost hide" id="dDel">이 요청 삭제</button><span class="note" id="dMsg"></span></div>
+    <div class="row"><button type="button" class="ghost" id="dMail">메일로 보내기</button><button type="button" class="ghost hide" id="dEdit">수정</button><button type="button" class="ghost hide" id="dDel">이 요청 삭제</button><span class="note" id="dMsg"></span></div>
   </div>
 </dialog>
 </div>
@@ -722,7 +727,9 @@ $('#tAdd').onclick=async()=>{
 
 /* ---------- login ---------- */
 const FORCE_LOGIN=new URLSearchParams(location.search).has('login');
-sb.from('hub_settings').select('test_mode').eq('id',1).maybeSingle().then(({data})=>{
+let coMail='';
+sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
+  coMail=data?.company_email||'';
   if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
   if(data?.test_mode)$('#testBack').classList.remove('hide');
   $("#login").classList.remove("hide");
@@ -822,7 +829,7 @@ function subscribe(){
 
 async function loadOrgs(){
   if(!office)return;
-  const {data}=await sb.from('hub_orgs').select('id,name,kind').order('name');orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
+  const {data}=await sb.from('hub_orgs').select('id,name,kind,email').order('name');orgs=data||[];orgMap={};orgs.forEach(o=>orgMap[o.id]=o);
   const partners=orgs.filter(o=>o.kind!=='office');
   $('#fOrg').innerHTML='<option value="">모든 업체</option>'+partners.map(o=>`<option value="${o.id}">${esc(o.name)} (${KINDK[o.kind]})</option>`).join('');
   $('#nOrg').innerHTML='<option value="">업체를 고르세요</option>'+['agency','factory','logistics'].map(k=>{const l=partners.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]}">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');
@@ -1143,6 +1150,27 @@ function toast(m){let e=$('#toast');if(!e){e=document.createElement('div');e.id=
 let editFor=null;
 const EF=[['납품일','delivery_date','#eDate'],['학교·납품처','school','#eSchool'],['품목','item','#eItem'],['수량','qty','#eQty'],['변경 전','chg_from','#eFrom'],['변경 후','chg_to','#eTo'],['내용','body','#eBody']];
 function editShow(on){$('#dEditBox').classList.toggle('hide',!on);$('#dKv').classList.toggle('hide',on);if(!on)editFor=null}
+/* ---------- 메일로 보내기: 쓰는 메일 프로그램이 내용을 채운 채로 열림 ---------- */
+const HUB_URL='https://hub.sblholdings.co.kr';
+const okMail=x=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x||'');
+const mails=x=>String(x||'').split(/[\s,;\/]+/).filter(okMail);
+function mailOpen({to=[],cc=[],bcc=[],subject='',body=''}){
+  const q=[];if(cc.length)q.push('cc='+encodeURIComponent(cc.join(',')));if(bcc.length)q.push('bcc='+encodeURIComponent(bcc.join(',')));
+  q.push('subject='+encodeURIComponent(subject));q.push('body='+encodeURIComponent(body));
+  const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(to.join(',')).replace(/%40/g,'@').replace(/%2C/g,',')+'?'+q.join('&');a.click()}
+$('#dMail').onclick=()=>{const t=tickets.find(x=>x.id===openId);if(!t)return;
+  const L=[['업체',orgName(t)],['유형',t.type],['납품일',t.delivery_date?md(t.delivery_date):''],['학교·납품처',t.school],['품목',t.item],['수량',t.qty],['변경',t.chg_to?(t.chg_from||'?')+' → '+t.chg_to:''],['상태',t.status],['담당',t.assignee]].filter(x=>x[1]);
+  const body=L.map(x=>x[0]+': '+x[1]).join('\n')+(t.body?'\n\n'+t.body:'')+'\n\n— 솔바로 소통센터 '+HUB_URL;
+  const subject='[솔바로] '+[orgName(t),t.type,[t.school,t.item].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  const co=mails(coMail);
+  if(office){const to=mails(orgMap[t.org_id]?.email);mailOpen({to,cc:co,subject,body});
+    toast(to.length?'메일 창을 엽니다. 받는 곳: '+to[0]:'이 업체는 등록된 메일이 없습니다. 받는 사람을 직접 적어주세요.')}
+  else{if(!co.length){toast('솔바로 메일 주소가 아직 등록되지 않았습니다.');return}mailOpen({to:co,subject,body});toast('메일 창을 엽니다. 받는 곳: '+co[0])}};
+$('#coMailSave').onclick=async()=>{const v=$('#coMailIn').value.trim(),m=$('#coMailMsg');
+  if(v&&!okMail(v)){m.textContent='메일 주소 모양이 맞지 않습니다.';return}
+  m.textContent='저장하는 중…';const {data,error}=await sb.from('hub_settings').update({company_email:v}).eq('id',1).select('company_email');
+  if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'. 솔바로 계정으로 로그인했는지 확인하세요.');return}
+  coMail=v;m.textContent=v?'저장했습니다.':'회사 메일을 비웠습니다.'};
 $('#dEdit').onclick=()=>{const t=tickets.find(x=>x.id===openId);if(!t)return;editFor=t.id;EF.forEach(([,k,s])=>$(s).value=t[k]||'');$('#eMsg').textContent='';editShow(true);$('#eSchool').focus()};
 $('#eCancel').onclick=()=>editShow(false);
 $('#dEditBox').addEventListener('submit',async e=>{e.preventDefault();const t=tickets.find(x=>x.id===openId);if(!t)return;
@@ -1233,7 +1261,7 @@ function renderNotices(){
     const notYet=aud.filter(o=>!rd.includes(o));
     return `<details class="ntc"><summary>${n.pinned?'<span class="tag t">고정</span> ':''}<b>${esc(n.title)}</b><span class="note"> · ${esc(tgtName(n))} · ${tm(n.created_at)}</span> <span class="tag ${rd.length===aud.length?'ok':''}">읽음 ${rd.length}/${aud.length}</span></summary>
       ${n.body?`<p>${esc(n.body)}</p>`:''}${ntcFiles(n)}<p class="note">읽은 곳: ${rd.map(o=>esc(o.name)).join(', ')||'없음'}</p><p class="note">아직 안 읽은 곳: ${notYet.map(o=>esc(o.name)).join(', ')||'없음'}</p>
-      <button type="button" class="ghost" data-ndel="${n.id}">공지 삭제</button></details>`}).join('')||'<p class="note">보낸 공지가 없습니다.</p>';
+      <button type="button" class="ghost" data-nmail="${n.id}">메일로 보내기</button> <button type="button" class="ghost" data-ndel="${n.id}">공지 삭제</button></details>`}).join('')||'<p class="note">보낸 공지가 없습니다.</p>';
 }
 $('#nTarget').onchange=e=>$('#nTOrgWrap').classList.toggle('hide',e.target.value!=='org');
 $('#ntcForm').addEventListener('submit',async e=>{e.preventDefault();
@@ -1244,7 +1272,16 @@ $('#ntcForm').addEventListener('submit',async e=>{e.preventDefault();
   const {error}=await sb.from('hub_notices').insert(row);$('#nSend').disabled=false;
   if(error){$('#nMsg').textContent='보내지 못했습니다: '+error.message;return}
   $('#ntcForm').reset();$('#nTOrgWrap').classList.add('hide');$('#nMsg').textContent='공지를 보냈습니다.';loadNotices()});
-$('#ntcSent').addEventListener('click',async e=>{const b=e.target.closest('[data-ndel]');if(!b)return;
+$('#ntcSent').addEventListener('click',async e=>{const mb=e.target.closest('[data-nmail]');
+  if(mb){const n=notices.find(x=>x.id===+mb.dataset.nmail);if(!n)return;
+    const list=[...new Set(audience(n).flatMap(o=>mails(o.email)))],co=mails(coMail);
+    const body=(n.body||'')+((n.files||[]).length?'\n\n※ 첨부 파일 '+n.files.length+'개는 소통센터에서 확인해 주세요.':'')+'\n\n— 솔바로 소통센터 '+HUB_URL;
+    const m={to:co,subject:'[솔바로 공지] '+n.title,body};
+    if(list.join(',').length<=1200){m.bcc=list;mailOpen(m);toast(list.length?'메일 창을 엽니다. 받는 업체 메일 '+list.length+'개를 숨은참조에 넣었습니다.':'메일이 등록된 업체가 없습니다. 받는 사람을 직접 적어주세요.')}
+    else{let ok=true;try{await navigator.clipboard.writeText(list.join('; '))}catch{ok=false}mailOpen(m);
+      toast(ok?'받는 업체 메일 '+list.length+'개를 복사했습니다. 메일의 숨은참조 칸에 붙여 넣으세요.':'받는 주소가 많아 자동으로 넣지 못했습니다.')}
+    return}
+  const b=e.target.closest('[data-ndel]');if(!b)return;
   if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
   await sb.from('hub_notices').delete().eq('id',+b.dataset.ndel);loadNotices()});
 
@@ -1527,7 +1564,7 @@ function renderStats(){if(!office)return;
 
 /* ---------- admin ---------- */
 let members=[];
-async function loadAdmin(){await loadOrgs();
+async function loadAdmin(){$('#coMailIn').value=coMail;await loadOrgs();
   const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();loadSignups()}
 /* 가입 신청 승인·거절 */
 let signups=[];

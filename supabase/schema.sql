@@ -372,3 +372,10 @@ alter table public.hub_notices add column if not exists files text[] not null de
 drop policy if exists hub_photos_notice_read on storage.objects;
 create policy hub_photos_notice_read on storage.objects for select to authenticated
   using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] = 'notice');
+
+-- 회사 메일: 메일로 보내기에서 참조·받는 주소로 쓰임. 솔바로(사무실)만 고칠 수 있고, 이 칸만 고칠 수 있음
+alter table public.hub_settings add column if not exists company_email text not null default '';
+grant update (company_email) on public.hub_settings to authenticated;
+drop policy if exists hub_settings_office_update on public.hub_settings;
+create policy hub_settings_office_update on public.hub_settings for update to authenticated
+  using (hub_is_office()) with check (hub_is_office());
