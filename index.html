@@ -850,7 +850,7 @@ async function enterApp(){
   $$('.part-only').forEach(e=>e.classList.toggle('hide',office));
   $('#tileBLbl').textContent=office?'처리 지연 ('+DELAY_H+'시간 넘게 미답변)':'처리중';$('#tileB').dataset.f=office?'지연':'처리중';
   $('#s1').previousElementSibling.textContent=office?'미처리 (접수)':'답변 대기';
-  $('#tabNew').firstChild.textContent=office?'업체에 보내기':'새 요청';$('#newTitle').textContent=office?'대리점·제조원에 보내기':'새 요청 등록';
+  $('#tabNew').innerHTML=office?'<span class="nv-x">업체에 </span>보내기':'새 요청';$('#newTitle').textContent=office?'대리점·제조원에 보내기':'새 요청 등록';
   {const g={office:'office',agency:'agency',factory:'factory'}[me.kind],a=$('#guideLink');a.classList.toggle('hide',!g);if(g)a.href='guide/'+g+'.html'}
   $('#meLabel').textContent=me.orgName+(me.name?' · '+me.name:'');$('#meLabel').classList.toggle('hide',TEST);
   $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
@@ -1592,8 +1592,8 @@ async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   renderWb()}
 function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&isMine(b.to_name)).length:0;
   $('#wbOpenCnt').textContent=open;$('#stockCnt').textContent=wb.filter(b=>b.type==='재고확인'&&b.status!=='완료').length;
-  const td=today();$('#dayCnt').textContent=wb.filter(b=>ymd(new Date(b.created_at))===td).length;const tx=chatMention?'@'+chatMention:tome?'나에게 '+tome:open?String(open):'';
-  $('#offBadge').textContent=tx;$('#offBadge').classList.toggle('hide',!tx);meAlert()}
+  const td=today();$('#dayCnt').textContent=wb.filter(b=>ymd(new Date(b.created_at))===td).length;const tx=chatMention?'@'+chatMention:tome?'<span class="nv-x">나에게 </span>'+tome:open?String(open):'';
+  $('#offBadge').innerHTML=tx;$('#offBadge').classList.toggle('hide',!tx);meAlert()}
 /* form */
 $('#wbTypes').innerHTML=WT.map(t=>`<button type="button" style="--tc:${t.c}" data-k="${t.k}">${t.k}<span>${t.d}</span></button>`).join('');
 $('#wbType').insertAdjacentHTML('beforeend',WT.map(t=>`<option>${t.k}</option>`).join(''));
@@ -2474,8 +2474,15 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  /* 머리말 압축 */
  body header{padding:10px 12px 8px;gap:8px 10px}
  header h1{font-size:15px}header h1::before{width:26px;height:26px;font-size:12px;border-radius:8px}
- header .who{flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr auto auto;gap:6px;align-items:center}
+ /* 머리 부분: 이름 고르기 + 다크 모드 한 줄, 그 아래 같은 크기의 작은 버튼 세 칸씩. 내리면 함께 올라가 화면을 차지하지 않음 */
+ body header,:root.dark body header{position:relative}
+ header .who{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center}
  header .who b{display:none}
+ header .who .sel-trig,header .who select:not(.sel-native):not(.hide){grid-column:span 2;width:100%!important;min-height:38px;font-size:14px;font-weight:600}
+ header .who .sw{grid-column:3;justify-self:end;gap:6px}
+ header .who .sw .lbl{display:inline;font-size:12px;color:var(--mute)}
+ header .who>button.ghost,header .who>a.ghost{min-height:36px!important;padding:0 4px!important;font-size:12.5px!important;font-weight:600;border-radius:9px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;min-width:0}
+ header .who>#logout{color:var(--mute)}
  #actAs,#hdName{width:100%!important;min-width:0;font-size:13px;padding:7px 28px 7px 10px}
  #notiBtn{padding:0 10px;font-size:12px;min-height:34px}
  .sw{padding:0;min-height:34px}
@@ -2539,7 +2546,14 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  .rules li,.ntc p{font-size:13px}.ntc summary{font-size:14px}
  .ldel{min-height:28px}
 }
-@media(max-width:380px){header .who{grid-template-columns:1fr 1fr;}#notiBtn{grid-column:2}.sw{grid-column:1}}
+/* 아래 메뉴: 글자는 한 줄로 칸 안에, 배지는 아이콘 오른쪽 위에 숫자만 작게 */
+@media(max-width:700px){
+ .nv-x{display:none}
+ nav#tabs{padding:5px 4px calc(5px + env(safe-area-inset-bottom,0px));gap:2px}
+ nav#tabs button,:root.dark nav#tabs button{min-width:0;padding:6px 1px 5px;gap:4px;font-size:11px;font-weight:600;letter-spacing:-.3px;white-space:nowrap;line-height:1.2;min-height:52px;overflow:visible}
+ nav#tabs button .badge{top:2px;right:auto;left:calc(50% + 4px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:17px;letter-spacing:0;text-align:center;box-shadow:0 0 0 2px var(--canvas)}
+}
+@media(max-width:340px){header .who>button.ghost,header .who>a.ghost{font-size:11.5px!important}}
 </style>
 <script>
 /* 표에 머리글 라벨을 붙여 모바일에서 카드형으로 보이게 */
