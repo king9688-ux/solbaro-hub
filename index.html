@@ -243,8 +243,8 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <section id="tab-office" class="hide">
   <div class="subnav" id="wbNav">
     <button type="button" data-v="req" class="on">요청함 <span class="cnt" id="wbOpenCnt"></span></button>
-    <button type="button" data-v="stock">재고 확인</button>
-    <button type="button" data-v="day">일일 요약</button>
+    <button type="button" data-v="stock" title="답변을 기다리는 재고 질문 수">재고 확인 <span class="cnt" id="stockCnt"></span></button>
+    <button type="button" data-v="day" title="오늘 등록된 업무 수">일일 요약 <span class="cnt" id="dayCnt"></span></button>
     <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
     <button type="button" data-v="exp" id="expNavBtn" class="hide">지출결의서 <span class="cnt" id="expCnt"></span></button>
   </div>
@@ -1390,7 +1390,8 @@ async function photoUrls(list){const paths=list.map(c=>c.photo_path).filter(Bool
 async function drawChat(){
   const newer=chat.filter(c=>new Date(c.created_at)>offSeen);
   const mentioned=myName?newer.filter(c=>c.mentions?.includes(myName)).length:0;
-  const n=officeVisible()?0:newer.length;$('#chatCnt').textContent=n?n:'';chatMention=mentioned;wbBadge();
+  const mineRead=myName?(chatReads[myName]||0):0;
+  const n=officeVisible()?0:myName?chat.filter(c=>+new Date(c.created_at)>mineRead&&!c.author_name.endsWith(myName)).length:newer.length;$('#chatCnt').textContent=n;chatMention=mentioned;wbBadge();
   if(!officeVisible())return;
   offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{}
   chatMarkRead();
@@ -1469,7 +1470,7 @@ let expSt='',expEdit=null,expOpen=null,expKeep=[];
 async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);if(expRole)loadExp()}
 async function loadExp(){if(!expRole)return;const {data,error}=await sb.from('hub_expense').select('*').order('created_at',{ascending:false}).limit(300);if(error)return;exps=data||[];drawExp();meAlert()}
 function expTodo(){return expRole==='approver'?exps.filter(x=>x.status==='결재대기').length:exps.filter(x=>x.status==='반려'&&x.created_by===me.id).length}
-function drawExp(){const n=expTodo();$('#expCnt').textContent=n||'';
+function drawExp(){const n=expTodo();$('#expCnt').textContent=n;
   if($('#wv-exp').classList.contains('hide'))return;
   $('#expHint').textContent=expRole==='approver'?'올라온 지출결의서를 열어 승인하거나 반려합니다.':expRole==='admin'?'작성하면 대표이사에게만 전달됩니다. 메인관리자는 모든 지출결의서를 볼 수 있습니다.':'작성하면 대표이사에게만 전달됩니다. 내가 올린 문서만 보입니다.';
   $('#expChips').innerHTML=['',...XST].map(k=>`<button type="button" class="${k===expSt?'pri':'ghost'} sm" data-s="${k}">${k||'전체'} ${k?exps.filter(x=>x.status===k).length:exps.length}</button>`).join('');
@@ -1556,7 +1557,8 @@ async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   if(ids.length){const {data}=await sb.from('hub_board_replies').select('board_id').in('board_id',ids.slice(0,800));(data||[]).forEach(r=>replyCnt[r.board_id]=(replyCnt[r.board_id]||0)+1)}
   renderWb()}
 function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&isMine(b.to_name)).length:0;
-  $('#wbOpenCnt').textContent=open||'';const tx=chatMention?'@'+chatMention:tome?'나에게 '+tome:open?String(open):'';
+  $('#wbOpenCnt').textContent=open;$('#stockCnt').textContent=wb.filter(b=>b.type==='재고확인'&&b.status!=='완료').length;
+  const td=today();$('#dayCnt').textContent=wb.filter(b=>ymd(new Date(b.created_at))===td).length;const tx=chatMention?'@'+chatMention:tome?'나에게 '+tome:open?String(open):'';
   $('#offBadge').textContent=tx;$('#offBadge').classList.toggle('hide',!tx);meAlert()}
 /* form */
 $('#wbTypes').innerHTML=WT.map(t=>`<button type="button" style="--tc:${t.c}" data-k="${t.k}">${t.k}<span>${t.d}</span></button>`).join('');
