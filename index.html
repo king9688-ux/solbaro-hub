@@ -422,6 +422,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <section id="tab-promo" class="hide">
   <div class="subnav" id="prNav">
     <button type="button" data-r="notice" class="on">전체<wbr>공지 <span class="cnt" id="prc-notice">0</span></button>
+    <button type="button" data-r="talk">홍보<wbr> 대화방 <span class="cnt" id="prc-talk">0</span></button>
     <button type="button" data-r="lib">카탈로그·<wbr>레시피 <span class="cnt" id="prc-lib">0</span></button>
     <button type="button" data-r="spec">제품 사양<wbr> 문의 <span class="cnt" id="prc-spec">0</span></button>
     <button type="button" data-r="tray">식판<wbr> 공유 <span class="cnt" id="prc-tray">0</span></button>
@@ -1492,6 +1493,7 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();
   catch(err){$('#chatMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#chatSend').disabled=false}});
 /* ---------- 홍보방: 전체공지 · 카탈로그/레시피 · 제품 사양 문의 · 식판 공유 · 개발요청 아이디어 (솔바로 직원과 대리점) ---------- */
 const PR={notice:['홍보샘 전체공지','본사가 올리는 공지입니다. 홍보 담당 모두에게 보입니다.','공지 내용 입력'],
+  talk:['홍보 대화방','본사와 대리점 홍보 담당이 자유롭게 이야기하는 방입니다.','메시지 입력'],
   spec:['제품 사양 문의방','제품 규격·원재료·알레르기 같은 사양을 묻고 답합니다.','문의 내용 입력'],
   tray:['식판 공유','학교 식판 사진을 올려 서로 나눕니다.','사진 설명 입력 (사진은 아래에서 고르세요)'],
   idea:['제품 개발요청 아이디어','대리점에서 필요한 제품이나 개선 아이디어를 올려 주세요.','아이디어 입력']};
@@ -2769,7 +2771,8 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  #wbNav.subnav button,#prNav.subnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:5px 1px;font-size:12px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;line-height:1.15;border-radius:9px}
  #wbNav.subnav button.hide{display:none}
  #wbNav.subnav button .cnt,#prNav.subnav button .cnt{margin:0;font-size:13px;font-weight:700;line-height:1}
- #prNav.subnav button{display:block;white-space:normal;word-break:keep-all;text-align:center;min-height:62px;font-size:11.5px}
+ #prNav.subnav{gap:2px;padding:3px}
+ #prNav.subnav button{display:block;white-space:normal;word-break:keep-all;text-align:center;min-height:62px;font-size:11px;letter-spacing:-.7px;padding:5px 0}
  #prNav.subnav button .cnt{display:block;margin-top:3px}
 }
 /* 요청 유형 버튼: 휴대폰에서는 같은 크기 세 칸으로 줄 맞춤 */

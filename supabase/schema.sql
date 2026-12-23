@@ -553,7 +553,7 @@ create policy hub_payees_all on public.hub_payees for all to authenticated
 revoke all on public.hub_payees from anon;
 grant select, insert, update, delete on public.hub_payees to authenticated;
 
--- ── 홍보방: 전체공지 · 카탈로그/레시피 자료실 · 제품 사양 문의 · 식판 공유 · 개발요청 아이디어 (솔바로 직원과 대리점만) ──
+-- ── 홍보방: 전체공지 · 홍보 대화방 · 카탈로그/레시피 자료실 · 제품 사양 문의 · 식판 공유 · 개발요청 아이디어 (솔바로 직원과 대리점만) ──
 create or replace function public.hub_is_promo() returns boolean
 language sql stable security definer set search_path to 'public' as $$
   select exists(select 1 from hub_members m join hub_orgs o on o.id = m.org_id
@@ -583,7 +583,7 @@ grant select, insert, update, delete on public.hub_catalogs to authenticated;
 
 create table if not exists public.hub_promo_msgs(
   id bigint generated always as identity primary key,
-  room text not null default 'spec' check (room in ('notice','spec','tray','idea')),
+  room text not null default 'spec' check (room in ('notice','talk','spec','tray','idea')),
   body text not null default '' check (char_length(body) <= 2000),
   photo_path text,
   author_name text not null default '',
