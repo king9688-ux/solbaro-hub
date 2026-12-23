@@ -935,6 +935,16 @@ function chime(force){if(!sndOn&&!force)return;const now=Date.now();if(!force&&n
         o.connect(g).connect(actx.destination);o.start(t);o.stop(t+len+.05)})})}catch{}}
 /* 브라우저는 화면을 한 번 눌러야 소리를 허용함 */
 document.addEventListener('pointerdown',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch{}},{once:true});
+/* 모바일: 파일 첨부 옆 '촬영' 버튼. 카메라로 찍은 사진을 그 첨부 칸에 바로 넣음 */
+if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent)){
+  const cam=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});cam.setAttribute('capture','environment');document.body.append(cam);let camFor=null;
+  cam.addEventListener('change',()=>{const f=cam.files[0];if(!f||!camFor)return;const dt=new DataTransfer();
+    if(camFor.multiple)[...camFor.files].forEach(x=>dt.items.add(x));
+    const ext=(f.name.split('.').pop()||'jpg').toLowerCase();dt.items.add(new File([f],'촬영 '+hhmm(new Date()).replace(':','')+'-'+(dt.items.length+1)+'.'+ext,{type:f.type||'image/jpeg'}));
+    camFor.files=dt.files;camFor.dispatchEvent(new Event('change',{bubbles:true}));cam.value='';toast('찍은 사진을 첨부했습니다.')});
+  ['chatFile','cmFile','nFile','wbPhoto','nFiles','xFilesIn'].forEach(id=>{const inp=document.getElementById(id);if(!inp)return;
+    const b=Object.assign(document.createElement('button'),{type:'button',className:'ghost sm camBtn',textContent:'📷 촬영'});b.setAttribute('aria-label','카메라로 촬영해서 첨부');
+    b.onclick=e=>{e.preventDefault();e.stopPropagation();camFor=inp;cam.click()};inp.after(b)})}
 const sndDraw=()=>{$('#sndBtn').textContent=sndOn?'알림 소리 켜짐':'알림 소리 꺼짐'};sndDraw();
 $('#sndBtn').onclick=()=>{sndOn=!sndOn;try{localStorage.setItem('hub_sound',sndOn?'1':'0')}catch{};sndDraw();if(sndOn)chime(true);toast(sndOn?'알림 소리를 켰습니다.':'알림 소리를 껐습니다.')};
 $('#meAlert').onclick=()=>{const go=$('#meAlert').dataset.go;
@@ -2014,6 +2024,7 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .day{align-self:center;font-size:12px;color:var(--mute);background:var(--parch);border-radius:9999px;padding:3px 12px;margin:6px 0}
 .msg{max-width:82%;align-self:flex-start}
 .msg.me{align-self:flex-end;text-align:end}
+.camBtn{flex:none;margin:4px 6px 0 0;white-space:nowrap}
 .xrow{display:grid;grid-template-columns:150px 1fr 140px auto;gap:6px;margin-top:6px}
 .xrow .xa{text-align:right}
 @media(max-width:700px){.xrow{grid-template-columns:1fr 1fr}.xrow .xt{grid-column:1/-1;order:-1}}
