@@ -794,7 +794,7 @@ async function signIn(id,pw,msg){msg.textContent='로그인 중…';
   const {error}=await sb.auth.signInWithPassword({email:id+'@'+DOMAIN,password:pw});
   if(error){msg.textContent='아이디 또는 비밀번호가 맞지 않습니다.';return}
   $('#lPw').value='';$('#bPw').value='';start()}
-$('#logout').onclick=async()=>{await sb.auth.signOut();location.reload()};
+$('#logout').onclick=async()=>{appBadge(0);await sb.auth.signOut();location.reload()};
 
 /* ---------- 회원가입 (솔바로 승인 뒤 로그인) ---------- */
 {
@@ -924,7 +924,9 @@ function meAlert(){let parts=[],go='news';
     go=w?'wb':chatMention?'chat':xn?'exp':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
   const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length);
-  const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot}
+  const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot)}
+/* 설치한 앱 아이콘 위의 숫자: 빨간 알림과 같은 건수. 지원하지 않는 기기에서는 아무 일도 하지 않음 */
+function appBadge(n){try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}}
 /* 알림 소리: 맑은 종소리 세 음 (도-미-솔). 파일 없이 브라우저에서 바로 만들어 냄 */
 let alertTot=0,actx=null,sndOn=true,chimeAt=0;try{sndOn=localStorage.getItem('hub_sound')!=='0'}catch{}
 function chime(force){if(!sndOn&&!force)return;const now=Date.now();if(!force&&now-chimeAt<1500)return;chimeAt=now;
