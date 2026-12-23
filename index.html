@@ -2553,6 +2553,13 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  nav#tabs button,:root.dark nav#tabs button{min-width:0;padding:6px 1px 5px;gap:4px;font-size:11px;font-weight:600;letter-spacing:-.3px;white-space:nowrap;line-height:1.2;min-height:52px;overflow:visible}
  nav#tabs button .badge{top:2px;right:auto;left:calc(50% + 4px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:17px;letter-spacing:0;text-align:center;box-shadow:0 0 0 2px var(--canvas)}
 }
+/* 업무보드 탭: 휴대폰에서는 이름 아래에 숫자를 두고 같은 너비로 한 줄에 모두 보이게 */
+@media(max-width:700px){
+ #wbNav.subnav{display:flex;flex-wrap:nowrap;overflow:visible;width:100%;max-width:none;gap:3px;padding:4px;border-radius:12px}
+ #wbNav.subnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:5px 1px;font-size:12px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;line-height:1.15;border-radius:9px}
+ #wbNav.subnav button.hide{display:none}
+ #wbNav.subnav button .cnt{margin:0;font-size:13px;font-weight:700;line-height:1}
+}
 @media(max-width:340px){header .who>button.ghost,header .who>a.ghost{font-size:11.5px!important}}
 </style>
 <script>
