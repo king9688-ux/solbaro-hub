@@ -1365,10 +1365,17 @@ let chat=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem(
 const officeVisible=()=>!$('#tab-office').classList.contains('hide')&&!$('#wv-chat').classList.contains('hide');
 async function loadChat(){
   const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','chat').order('created_at',{ascending:false}).limit(300);
-  chat=(data||[]).reverse();await loadChatReads(true);drawChat();
+  chat=(data||[]).reverse();if(!chatPeople.length)await loadChatPeople();await loadChatReads(true);drawChat();
 }
 /* 읽음 표시: 직원마다 어디까지 읽었는지(마지막으로 본 메시지 시각)를 남기고, 내가 쓴 글 아래에 읽은 사람을 보여 줌 */
-let chatReads={};
+let chatReads={},chatPeople=[];
+/* 안 읽은 사람 수: 솔바로 직원 계정 가운데 아직 그 글까지 읽지 않은 사람 (글쓴이 제외). 이름은 띄어쓰기를 빼고 견줌 */
+const nsp=x=>String(x||'').replace(/\s/g,'');
+async function loadChatPeople(){const {data}=await sb.from('hub_members').select('name,org_id');
+  chatPeople=[...new Set((data||[]).filter(m=>orgMap[m.org_id]?.kind==='office'&&m.name).map(m=>nsp(m.name)))]}
+function chatUnread(c){if(!chatPeople.length)return 0;const t=+new Date(c.created_at),a=nsp(c.author_name),rd={};
+  Object.keys(chatReads).forEach(n=>{rd[nsp(n)]=Math.max(rd[nsp(n)]||0,chatReads[n])});
+  return chatPeople.filter(n=>!a.endsWith(n)&&!((rd[n]||0)>=t)).length}
 async function loadChatReads(quiet){const {data,error}=await sb.from('hub_chat_reads').select('name,read_at');if(error)return;
   chatReads={};(data||[]).forEach(r=>chatReads[r.name]=+new Date(r.read_at));if(!quiet)drawChat()}
 function chatMarkRead(){if(!myName||document.hidden||!chat.length)return;const last=chat[chat.length-1].created_at,t=+new Date(last);
@@ -1391,7 +1398,7 @@ async function drawChat(){
   $('#chatList').innerHTML=chat.length?chat.map(c=>{const d=ymd(new Date(c.created_at));const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
     const mine=myName&&c.author_name.endsWith(myName);const t=c.ticket_id?tickets.find(x=>x.id===c.ticket_id):null;
     const hl=myName&&c.mentions?.includes(myName);
-    return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time></div>
+    return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time>${(n=>n?` <span class="unr" title="아직 안 읽은 사람 ${n}명">${n}</span>`:'')(chatUnread(c))}</div>
       ${c.body?`<div class="bub">${esc(c.body).replace(/@([^\s@]+(?: [^\s@]+)?)/g,m=>`<b>${m}</b>`)}</div>`:''}
       ${att(c.photo_path,u[c.photo_path])}
       ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}${mine?chatReadBy(c):''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
@@ -2034,6 +2041,7 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .xst{flex:none;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;background:#fff1d6;color:#9a5b00}
 .xst.x1{background:#dcf5e3;color:#11703a}.xst.x2{background:#fde2e4;color:#b3122b}.xst.x3{background:#e5e9f0;color:#3d4756}
 #xDoc{overflow-x:auto}
+.msg .unr{display:inline-block;margin-left:4px;color:#e58a00;font-weight:800;font-size:12px}
 .msg .rd{font-size:11.5px;color:var(--mute);margin:3px 4px 0;font-weight:600}
 .msg .who{font-size:12px;color:var(--mute);margin:0 4px 3px}.msg .who time{margin-left:4px}
 .msg .bub{display:inline-block;text-align:start;background:var(--parch);border-radius:18px;padding:9px 14px;font-size:15px;white-space:pre-wrap;word-break:break-word}
