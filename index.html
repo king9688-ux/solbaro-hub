@@ -246,6 +246,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button type="button" data-v="stock">재고 확인</button>
     <button type="button" data-v="day">일일 요약</button>
     <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
+    <button type="button" data-v="exp" id="expNavBtn" class="hide">지출결의서 <span class="cnt" id="expCnt"></span></button>
   </div>
 
   <div id="wv-req">
@@ -315,8 +316,47 @@ nav button.on{background:var(--bg);color:var(--ink)}
       </div>
     </div>
   </div>
+
+  <div id="wv-exp" class="hide">
+    <div class="panel">
+      <h2>지출결의서 <small id="expHint" class="note"></small></h2>
+      <div class="row" style="margin:0 0 4px"><button type="button" class="pri" id="expNew">지출결의서 작성</button></div>
+      <form id="expForm" class="hide" autocomplete="off" style="margin-top:14px">
+        <div class="grid">
+          <label class="f"><span>제목</span><input id="xTitle" required maxlength="80" placeholder="예) 12월 사무용품 구입"></label>
+          <label class="f"><span>지급처</span><input id="xPayee" maxlength="60" placeholder="예) ○○상사"></label>
+          <label class="f"><span>지급 방법</span><select id="xMethod"><option>계좌이체</option><option>법인카드</option><option>현금</option><option>기타</option></select></label>
+          <label class="f"><span>지급 희망일</span><input id="xDue" type="date"></label>
+        </div>
+        <div class="grid" id="xAcctWrap" style="margin-top:12px">
+          <label class="f"><span>은행</span><input id="xBank" maxlength="30"></label>
+          <label class="f"><span>계좌번호</span><input id="xAcct" maxlength="40" inputmode="numeric"></label>
+          <label class="f"><span>예금주</span><input id="xHolder" maxlength="40"></label>
+        </div>
+        <label class="f" style="margin-top:14px"><span>지출 내역</span></label>
+        <div id="xRows"></div>
+        <div class="row" style="margin:8px 0 0;justify-content:space-between"><button type="button" class="ghost sm" id="xAdd">+ 내역 추가</button><b>합계 <span id="xTotal">0</span>원</b></div>
+        <label class="f" style="margin-top:12px"><span>비고 (지출 사유 등)</span><textarea id="xMemo" rows="2" maxlength="1000"></textarea></label>
+        <label class="f" style="margin-top:12px"><span>파일 첨부 (영수증·견적서 등, 30MB까지)</span><input id="xFilesIn" type="file" multiple></label>
+        <div id="xKeep" class="note"></div>
+        <div class="row" style="margin-top:12px"><button class="pri" type="submit" id="xSend">결재 올리기</button><button type="button" class="ghost" id="xCancel">닫기</button><span class="note" id="xMsg"></span></div>
+      </form>
+    </div>
+    <div class="row" id="expChips" style="margin:14px 0 10px"></div>
+    <div id="expList"></div>
+  </div>
 </section>
 
+<dialog id="xdlg">
+  <div class="dh"><div><h2 id="xdTitle">지출결의서</h2><div class="note" id="xdMeta"></div></div><button class="ghost" id="xdClose" type="button">닫기</button></div>
+  <div class="db">
+    <div id="xDoc"></div>
+    <div class="photos" id="xdFiles" style="margin-top:10px"></div>
+    <textarea id="xdReason" class="hide" rows="2" maxlength="500" placeholder="반려 사유를 적어주세요" style="margin-top:10px"></textarea>
+    <div class="row" id="xdAct" style="margin-top:12px"></div>
+    <span class="note" id="xdMsg"></span>
+  </div>
+</dialog>
 <dialog id="bdlg">
   <div class="dh"><div><div class="top" id="bdHd"></div><h2 id="bdTitle"></h2><div class="note" id="bdMeta"></div></div><button class="ghost" id="bdClose" type="button">닫기</button></div>
   <div class="db">
@@ -730,7 +770,7 @@ $('#tAdd').onclick=async()=>{
 
 /* ---------- login ---------- */
 const FORCE_LOGIN=new URLSearchParams(location.search).has('login');
-let coMail='',mainAdmin='';
+let coMail='',mainAdmin='',exps=[],expRole='';
 /* 메인관리자: 로그인한 계정(아이디)으로 정함. 개인 지정으로 가려진 업무까지 모두 보고 처리 */
 const isBoss=()=>!!me&&!!me.login&&me.login===mainAdmin;
 sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
@@ -815,7 +855,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();if(office)await loadStaffTpl();
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();if(office){loadChat();loadWb()}
+  await loadTickets();loadNotices();if(office){loadChat();loadWb();initExp()}
 }
 function subscribe(){
   if(chan)return;
@@ -826,6 +866,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
@@ -879,16 +920,17 @@ async function loadTickets(silent){
 function meAlert(){let parts=[],go='news';
   if(office){const w=myName?wb.filter(b=>b.status==='요청'&&isMine(b.to_name)).length:0,u=myName?tickets.filter(t=>unread(t)&&mineT(t)).length:0;
     if(w)parts.push('나에게 온 업무 '+w+'건');if(chatMention)parts.push('나를 부른 대화 '+chatMention+'건');if(u)parts.push('내 담당 새 소식 '+u+'건');
-    go=w?'wb':chatMention?'chat':'news'}
+    const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
+    go=w?'wb':chatMention?'chat':xn?'exp':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
   const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length)}
 $('#meAlert').onclick=()=>{const go=$('#meAlert').dataset.go;
-  if(go==='wb'||go==='chat'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
+  if(go==='wb'||go==='chat'||go==='exp'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
   $('#tabs [data-tab=board]').click();
   if(go==='notice'){$('#noticeTile').scrollIntoView({behavior:'smooth',block:'center'});return}
   F.quick='새소식';if(office&&myName){F.who='@me';$('#fWho').value='@me'}renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#reBtn').onclick=async()=>{const b=$('#reBtn');b.disabled=true;
-  try{await Promise.all([loadTickets(true),loadNotices(),office?loadWb():null,office?loadChat():null]);toast('새로 불러왔습니다.')}finally{b.disabled=false}};
+  try{await Promise.all([loadTickets(true),loadNotices(),office?loadWb():null,office?loadChat():null,expRole?loadExp():null]);toast('새로 불러왔습니다.')}finally{b.disabled=false}};
 function notify(k){try{if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification('솔바로 소통센터',{body:'새 소식 '+k+'건이 있습니다.',requireInteraction:true,tag:'hub-news'})}catch{}}
 $('#notiBtn').onclick=async()=>{if(!('Notification' in window)){$('#notiBtn').textContent='이 브라우저는 알림 미지원';return}
   const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨'};
@@ -1368,9 +1410,113 @@ function wbStaff(){
   const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;$('#wbTo').title='개인을 고르면 그 사람과 나에게만 보입니다. 부서나 누구든을 고르면 모두에게 보입니다.';
   $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
-function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));
+function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();
   if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
 $('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
+
+/* ---------- 지출결의서 전자결재 ----------
+   작성 계정이 올리면 결재 계정(대표이사)에게만 전달. 누가 볼 수 있는지는 서버(RLS)가 정함 */
+const XCSS=`.xdoc{background:#fff;color:#111;border:1px solid #cfd3da;border-radius:6px;padding:22px 20px;font-size:13.5px;line-height:1.5}
+.xdoc h3{text-align:center;font-size:22px;letter-spacing:.5em;margin:0 0 16px;font-weight:800}
+.xdoc .xhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.xdoc table{border-collapse:collapse;width:100%}.xdoc th,.xdoc td{border:1px solid #555;padding:6px 8px;text-align:left;vertical-align:middle;color:#111}
+.xdoc th{background:#f1f3f6;font-weight:700;white-space:nowrap;text-align:center}
+.xdoc .xsign{width:auto}.xdoc .xsign th{padding:3px 8px;font-size:12px}.xdoc .xsign td{width:96px;height:74px;text-align:center;font-size:12px}
+.xdoc .xsign small{display:block;color:#555;font-size:10.5px}
+.xdoc .xstamp{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:2.5px solid #d11;color:#d11;border-radius:50%;font-weight:800;font-size:13px;transform:rotate(-8deg)}
+.xdoc .xstamp.no{border-color:#555;color:#555;border-radius:6px}
+.xdoc .xinfo{margin-bottom:10px}.xdoc .xinfo th{width:92px}
+.xdoc .xitems td.r,.xdoc .xitems th.r{text-align:right}.xdoc .xitems td.c{text-align:center;white-space:nowrap}
+.xdoc .xitems tfoot td{font-weight:800;background:#f7f8fa}
+.xdoc .xmemo{white-space:pre-wrap}.xdoc .xrej{margin-top:10px;border:1.5px solid #d11;color:#b00;padding:8px 10px;border-radius:4px;white-space:pre-wrap}
+.xdoc .xfoot{margin-top:14px;text-align:center;font-size:12.5px;color:#444}`;
+document.head.appendChild(Object.assign(document.createElement('style'),{textContent:XCSS}));
+const won=n=>(+n||0).toLocaleString('ko-KR');
+const xDay=d=>d?String(d).slice(0,10).replace(/-/g,'.'):'';
+const xTime=d=>{if(!d)return'';const t=new Date(d);return `${t.getFullYear()}.${pad(t.getMonth()+1)}.${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`};
+const XST=['결재대기','승인','반려','지급완료'];
+let expSt='',expEdit=null,expOpen=null,expKeep=[];
+async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);if(expRole)loadExp()}
+async function loadExp(){if(!expRole)return;const {data,error}=await sb.from('hub_expense').select('*').order('created_at',{ascending:false}).limit(300);if(error)return;exps=data||[];drawExp();meAlert()}
+function expTodo(){return expRole==='approver'?exps.filter(x=>x.status==='결재대기').length:exps.filter(x=>x.status==='반려'&&x.created_by===me.id).length}
+function drawExp(){const n=expTodo();$('#expCnt').textContent=n||'';
+  if($('#wv-exp').classList.contains('hide'))return;
+  $('#expHint').textContent=expRole==='approver'?'올라온 지출결의서를 열어 승인하거나 반려합니다.':expRole==='admin'?'작성하면 대표이사에게만 전달됩니다. 메인관리자는 모든 지출결의서를 볼 수 있습니다.':'작성하면 대표이사에게만 전달됩니다. 내가 올린 문서만 보입니다.';
+  $('#expChips').innerHTML=['',...XST].map(k=>`<button type="button" class="${k===expSt?'pri':'ghost'} sm" data-s="${k}">${k||'전체'} ${k?exps.filter(x=>x.status===k).length:exps.length}</button>`).join('');
+  const l=exps.filter(x=>!expSt||x.status===expSt);
+  $('#expList').innerHTML=l.length?l.map(x=>`<button type="button" class="xcard" data-x="${x.id}"><span class="xst x${XST.indexOf(x.status)}">${esc(x.status)}</span><span class="xc-m"><b>${esc(x.title)}</b><span class="note">${esc(x.no)} · ${esc(x.created_name||'')} · ${xDay(ymd(new Date(x.created_at)))}${x.payee?' · '+esc(x.payee):''}${x.files?.length?' · 첨부 '+x.files.length:''}</span></span><strong>${won(x.total)}원</strong></button>`).join(''):'<p class="empty-s">지출결의서가 없습니다.</p>'}
+$('#expChips').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){expSt=b.dataset.s;drawExp()}});
+$('#expList').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(b)openExp(+b.dataset.x)});
+/* 작성 폼 */
+function xRow(it={}){const d=document.createElement('div');d.className='xrow';
+  d.innerHTML=`<input type="date" class="xd" aria-label="일자" value="${esc(it.date||today())}"><input class="xt" aria-label="내용" maxlength="100" placeholder="내용 (적요)" value="${esc(it.desc||'')}"><input class="xa" aria-label="금액" inputmode="numeric" placeholder="금액" value="${it.amount?won(it.amount):''}"><button type="button" class="ghost sm xdel" aria-label="이 줄 삭제">삭제</button>`;
+  $('#xRows').append(d)}
+const xItems=()=>$$('#xRows .xrow').map(r=>({date:r.querySelector('.xd').value,desc:r.querySelector('.xt').value.trim(),amount:+r.querySelector('.xa').value.replace(/[^0-9]/g,'')||0})).filter(i=>i.desc||i.amount);
+const xSum=()=>{$('#xTotal').textContent=won(xItems().reduce((a,i)=>a+i.amount,0))};
+$('#xRows').addEventListener('input',e=>{if(e.target.classList.contains('xa')){const v=e.target.value.replace(/[^0-9]/g,'');e.target.value=v?won(v):''}xSum()});
+$('#xRows').addEventListener('click',e=>{const b=e.target.closest('.xdel');if(!b)return;b.parentNode.remove();if(!$('#xRows .xrow'))xRow();xSum()});
+$('#xAdd').onclick=()=>xRow();
+$('#xMethod').onchange=()=>$('#xAcctWrap').classList.toggle('hide',$('#xMethod').value!=='계좌이체');
+function expFormOpen(x){expEdit=x?x.id:null;expKeep=x?[...(x.files||[])]:[];$('#expForm').reset();$('#xRows').innerHTML='';
+  if(x){$('#xTitle').value=x.title;$('#xPayee').value=x.payee;$('#xMethod').value=x.pay_method;$('#xDue').value=x.due_date||'';$('#xBank').value=x.bank;$('#xAcct').value=x.acct;$('#xHolder').value=x.holder;$('#xMemo').value=x.memo;(x.items||[]).forEach(xRow)}
+  if(!$('#xRows .xrow'))xRow();xSum();$('#xMethod').onchange();
+  $('#xKeep').textContent=expKeep.length?'이미 첨부된 파일 '+expKeep.length+'개는 그대로 유지됩니다.':'';
+  $('#xSend').textContent=x?'고쳐서 다시 올리기':'결재 올리기';$('#xMsg').textContent='';$('#expForm').classList.remove('hide');$('#xTitle').focus()}
+$('#expNew').onclick=()=>expFormOpen(null);
+$('#xCancel').onclick=()=>{$('#expForm').classList.add('hide');expEdit=null};
+$('#expForm').addEventListener('submit',async e=>{e.preventDefault();const items=xItems(),total=items.reduce((a,i)=>a+i.amount,0),m=$('#xMsg');
+  if(!total){m.textContent='지출 내역에 금액을 적어주세요.';return}
+  $('#xSend').disabled=true;m.textContent='올리는 중…';
+  try{const files=[...expKeep];for(const f of $('#xFilesIn').files)files.push(await putFile('expense/'+me.id,f));
+    const tr=$('#xMethod').value==='계좌이체';
+    const row={title:$('#xTitle').value.trim(),payee:$('#xPayee').value.trim(),pay_method:$('#xMethod').value,due_date:$('#xDue').value||null,items,total,memo:$('#xMemo').value.trim(),
+      bank:tr?$('#xBank').value.trim():'',acct:tr?$('#xAcct').value.trim():'',holder:tr?$('#xHolder').value.trim():'',files,created_name:me.name||myName||''};
+    const {error}=expEdit?await sb.from('hub_expense').update(row).eq('id',expEdit):await sb.from('hub_expense').insert(row);if(error)throw error;
+    $('#expForm').classList.add('hide');expEdit=null;toast('지출결의서를 올렸습니다. 대표이사에게 전달됩니다.');await loadExp()}
+  catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}
+  $('#xSend').disabled=false});
+/* 문서 보기와 결재 */
+function expDoc(x){const st=x.status,ok=st==='승인'||st==='지급완료';
+  const sign=ok?`<span class="xstamp">승인</span><small>${esc(x.decided_name||'')}<br>${xTime(x.decided_at)}</small>`:st==='반려'?`<span class="xstamp no">반려</span><small>${esc(x.decided_name||'')}<br>${xTime(x.decided_at)}</small>`:'<small>결재 대기</small>';
+  return `<div class="xdoc"><h3>지출결의서</h3>
+  <div class="xhead"><div>문서번호 <b>${esc(x.no)}</b><br>작성일 ${xDay(ymd(new Date(x.created_at)))}</div>
+    <table class="xsign"><tr><th>작성</th><th>대표이사</th></tr><tr><td>${esc(x.created_name||'')}<small>${xTime(x.created_at)}</small></td><td>${sign}</td></tr></table></div>
+  <table class="xinfo"><tr><th>제목</th><td colspan="3">${esc(x.title)}</td></tr>
+    <tr><th>지급처</th><td>${esc(x.payee||'-')}</td><th>지급 방법</th><td>${esc(x.pay_method)}</td></tr>
+    <tr><th>지급 희망일</th><td>${xDay(x.due_date)||'-'}</td><th>금액</th><td><b>${won(x.total)}원</b></td></tr>
+    ${x.pay_method==='계좌이체'?`<tr><th>입금 계좌</th><td colspan="3">${esc([x.bank,x.acct,x.holder&&'예금주 '+x.holder].filter(Boolean).join(' / ')||'-')}</td></tr>`:''}</table>
+  <table class="xitems"><thead><tr><th style="width:92px">일자</th><th>내용</th><th class="r" style="width:120px">금액 (원)</th></tr></thead>
+    <tbody>${(x.items||[]).map(i=>`<tr><td class="c">${xDay(i.date)}</td><td>${esc(i.desc||'')}</td><td class="r">${won(i.amount)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="2" style="text-align:center">합계</td><td class="r">${won(x.total)}</td></tr></tfoot></table>
+  ${x.memo?`<table class="xinfo" style="margin-top:10px"><tr><th>비고</th><td class="xmemo">${esc(x.memo)}</td></tr></table>`:''}
+  ${st==='반려'&&x.reason?`<div class="xrej"><b>반려 사유</b> ${esc(x.reason)}</div>`:''}
+  <div class="xfoot">위와 같이 지출하고자 하오니 결재하여 주시기 바랍니다.${st==='지급완료'?`<br><b>지급 완료</b> ${esc(x.paid_name||'')} ${xTime(x.paid_at)}`:''}</div></div>`}
+async function openExp(id){const x=exps.find(v=>v.id===id);if(!x)return;expOpen=id;
+  $('#xdMeta').textContent=x.no+' · '+x.status;$('#xDoc').innerHTML=expDoc(x);$('#xdFiles').innerHTML='';$('#xdMsg').textContent='';$('#xdReason').classList.add('hide');$('#xdReason').value='';
+  const mine=x.created_by===me.id,a=[];
+  if(expRole==='approver'&&x.status==='결재대기')a.push('<button type="button" class="pri" data-a="ok">승인</button><button type="button" class="ghost" data-a="no">반려</button>');
+  if(x.status==='승인'&&(mine||expRole==='approver'||expRole==='admin'))a.push('<button type="button" class="pri" data-a="paid">지급 완료로 표시</button>');
+  if(mine&&(x.status==='결재대기'||x.status==='반려'))a.push('<button type="button" class="ghost" data-a="edit">수정</button><button type="button" class="ghost" data-a="del">삭제</button>');
+  a.push('<button type="button" class="ghost" data-a="print">인쇄</button>');$('#xdAct').innerHTML=a.join('');
+  if(!$('#xdlg').open)$('#xdlg').showModal();
+  if(x.files?.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(x.files,3600);if(expOpen===id)$('#xdFiles').innerHTML=(data||[]).filter(f=>f.signedUrl).map(f=>att(f.path,f.signedUrl)).join('')}}
+$('#xdClose').onclick=()=>$('#xdlg').close();
+$('#xdAct').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const x=exps.find(v=>v.id===expOpen),k=b.dataset.a,m=$('#xdMsg');if(!x)return;
+  if(k==='print'){const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0';document.body.append(f);
+    f.contentDocument.write('<!doctype html><meta charset="utf-8"><title>'+esc(x.no)+'</title><style>body{margin:12mm;font-family:"Malgun Gothic",sans-serif}'+XCSS+'.xdoc{border:0;padding:0}</style>'+expDoc(x));f.contentDocument.close();
+    setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),2000)},200);return}
+  if(k==='edit'){$('#xdlg').close();expFormOpen(x);$('#expForm').scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(k==='no'&&$('#xdReason').classList.contains('hide')){$('#xdReason').classList.remove('hide');$('#xdReason').focus();b.textContent='반려 확정';return}
+  if(k==='del'&&!b.dataset.c){b.dataset.c=1;b.textContent='한 번 더 누르면 삭제됩니다';return}
+  if(k==='ok'&&!b.dataset.c){b.dataset.c=1;b.textContent='한 번 더 누르면 승인됩니다';return}
+  b.disabled=true;m.textContent='처리하는 중…';
+  const r=k==='ok'?await sb.rpc('hub_expense_decide',{p_id:x.id,p_ok:true,p_reason:''})
+    :k==='no'?await sb.rpc('hub_expense_decide',{p_id:x.id,p_ok:false,p_reason:$('#xdReason').value})
+    :k==='paid'?await sb.rpc('hub_expense_paid',{p_id:x.id})
+    :await sb.from('hub_expense').delete().eq('id',x.id);
+  b.disabled=false;if(r.error){m.textContent=r.error.message;return}
+  await loadExp();if(k==='del'){$('#xdlg').close();toast('삭제했습니다.');return}
+  toast(k==='ok'?'승인했습니다.':k==='no'?'반려했습니다.':'지급 완료로 표시했습니다.');openExp(x.id)});
 let wbAll=[];
 /* 받는 사람을 개인으로 지정한 업무는 그 사람, 보낸 사람, 처리한 사람에게만 보임 (부서·전체 지정과 현황보드 자동 등록분은 모두에게) */
 const wbSee=b=>isBoss()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
@@ -1855,6 +2001,15 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .day{align-self:center;font-size:12px;color:var(--mute);background:var(--parch);border-radius:9999px;padding:3px 12px;margin:6px 0}
 .msg{max-width:82%;align-self:flex-start}
 .msg.me{align-self:flex-end;text-align:end}
+.xrow{display:grid;grid-template-columns:150px 1fr 140px auto;gap:6px;margin-top:6px}
+.xrow .xa{text-align:right}
+@media(max-width:700px){.xrow{grid-template-columns:1fr 1fr}.xrow .xt{grid-column:1/-1;order:-1}}
+.xcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--canvas);border:1px solid var(--hair,var(--line));border-radius:10px;padding:12px 14px;margin-bottom:8px;cursor:pointer;min-height:0;font-weight:400}
+.xcard .xc-m{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}.xcard .xc-m b{font-size:14.5px}
+.xcard strong{flex:none;font-size:15px}
+.xst{flex:none;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;background:#fff1d6;color:#9a5b00}
+.xst.x1{background:#dcf5e3;color:#11703a}.xst.x2{background:#fde2e4;color:#b3122b}.xst.x3{background:#e5e9f0;color:#3d4756}
+#xDoc{overflow-x:auto}
 .msg .rd{font-size:11.5px;color:var(--mute);margin:3px 4px 0;font-weight:600}
 .msg .who{font-size:12px;color:var(--mute);margin:0 4px 3px}.msg .who time{margin-left:4px}
 .msg .bub{display:inline-block;text-align:start;background:var(--parch);border-radius:18px;padding:9px 14px;font-size:15px;white-space:pre-wrap;word-break:break-word}

@@ -411,3 +411,129 @@ create policy hub_chat_reads_office on public.hub_chat_reads for all to authenti
 revoke all on public.hub_chat_reads from anon;
 grant select, insert, update on public.hub_chat_reads to authenticated;
 alter publication supabase_realtime add table public.hub_chat_reads;
+
+-- ============ 지출결의서 전자결재 ============
+-- 작성 계정(expense_writers)이 올리면 결재 계정(expense_approver, 대표이사)에게만 전달. 메인관리자는 모두 봄
+alter table public.hub_settings add column if not exists expense_approver text not null default '';
+alter table public.hub_settings add column if not exists expense_writers text[] not null default '{}';
+-- 예) update public.hub_settings set expense_approver='대표이사아이디', expense_writers=array['아이디1','아이디2'] where id=1;
+
+create or replace function public.hub_my_login() returns text
+language sql stable security definer set search_path = public as $$
+  select login_id from hub_members where user_id = auth.uid()
+$$;
+create or replace function public.hub_exp_role() returns text
+language sql stable security definer set search_path = public as $$
+  select case when l is null or not hub_is_office() then ''
+              when l = s.expense_approver then 'approver'
+              when l = s.main_admin and l = any(s.expense_writers) then 'admin'
+              when l = any(s.expense_writers) then 'writer' else '' end
+  from hub_settings s, (select hub_my_login() l) x where s.id = 1
+$$;
+revoke all on function public.hub_my_login() from public, anon;
+revoke all on function public.hub_exp_role() from public, anon;
+grant execute on function public.hub_my_login() to authenticated;
+grant execute on function public.hub_exp_role() to authenticated;
+
+create table if not exists public.hub_expense (
+  id bigint generated always as identity primary key,
+  no text not null default '',
+  title text not null,
+  payee text not null default '',
+  pay_method text not null default '계좌이체',
+  due_date date,
+  items jsonb not null default '[]',
+  total bigint not null default 0,
+  memo text not null default '',
+  bank text not null default '', acct text not null default '', holder text not null default '',
+  files text[] not null default '{}',
+  status text not null default '결재대기' check (status in ('결재대기','승인','반려','지급완료')),
+  created_by uuid not null default auth.uid(),
+  created_name text not null default '',
+  created_at timestamptz not null default now(),
+  decided_name text, decided_at timestamptz, reason text not null default '',
+  paid_name text, paid_at timestamptz
+);
+alter table public.hub_expense enable row level security;
+revoke all on public.hub_expense from anon;
+grant select, insert, update, delete on public.hub_expense to authenticated;
+drop policy if exists hub_expense_read on public.hub_expense;
+create policy hub_expense_read on public.hub_expense for select to authenticated
+  using (hub_exp_role() in ('approver','admin') or (hub_exp_role() = 'writer' and created_by = auth.uid()));
+drop policy if exists hub_expense_ins on public.hub_expense;
+create policy hub_expense_ins on public.hub_expense for insert to authenticated
+  with check (hub_exp_role() <> '' and created_by = auth.uid() and status = '결재대기');
+drop policy if exists hub_expense_upd on public.hub_expense;
+create policy hub_expense_upd on public.hub_expense for update to authenticated
+  using (created_by = auth.uid() and hub_exp_role() <> '' and status in ('결재대기','반려'))
+  with check (created_by = auth.uid() and status = '결재대기');
+drop policy if exists hub_expense_del on public.hub_expense;
+create policy hub_expense_del on public.hub_expense for delete to authenticated
+  using (created_by = auth.uid() and hub_exp_role() <> '' and status in ('결재대기','반려'));
+
+-- 문서번호(지결-YYMMDD-NN)와 결재 칸은 서버가 채움
+create or replace function public.hub_expense_biu() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare d text := to_char(now() at time zone 'Asia/Seoul','YYMMDD'); n int;
+begin
+  if tg_op = 'INSERT' then
+    perform pg_advisory_xact_lock(hashtext('hub_expense_no'));
+    select coalesce(max(split_part(no,'-',3)::int),0)+1 into n from hub_expense where no like '지결-'||d||'-%';
+    new.no := '지결-'||d||'-'||lpad(n::text,2,'0');
+    new.status := '결재대기'; new.created_at := now();
+    new.decided_name := null; new.decided_at := null; new.reason := ''; new.paid_name := null; new.paid_at := null;
+  elsif coalesce(current_setting('hub.exp_fn', true),'') <> '1' then
+    new.no := old.no; new.created_by := old.created_by; new.created_name := old.created_name; new.created_at := old.created_at;
+    new.status := '결재대기'; new.decided_name := null; new.decided_at := null; new.reason := ''; new.paid_name := null; new.paid_at := null;
+  end if;
+  return new;
+end $$;
+revoke all on function public.hub_expense_biu() from public, anon, authenticated;
+drop trigger if exists hub_expense_biu on public.hub_expense;
+create trigger hub_expense_biu before insert or update on public.hub_expense for each row execute function public.hub_expense_biu();
+
+-- 결재(승인·반려): 결재 계정만
+create or replace function public.hub_expense_decide(p_id bigint, p_ok boolean, p_reason text default '') returns void
+language plpgsql security definer set search_path = public as $$
+declare nm text;
+begin
+  if hub_exp_role() <> 'approver' then raise exception '결재 권한이 없습니다.'; end if;
+  if not p_ok and coalesce(trim(p_reason),'') = '' then raise exception '반려 사유를 적어주세요.'; end if;
+  select name into nm from hub_members where user_id = auth.uid();
+  perform set_config('hub.exp_fn','1',true);
+  update hub_expense set status = case when p_ok then '승인' else '반려' end, decided_name = nm, decided_at = now(), reason = case when p_ok then '' else trim(p_reason) end
+   where id = p_id and status = '결재대기';
+  if not found then raise exception '이미 결재했거나 없는 문서입니다.'; end if;
+end $$;
+-- 지급 완료 표시: 작성자 본인, 메인관리자, 결재자
+create or replace function public.hub_expense_paid(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare nm text; r text := hub_exp_role();
+begin
+  if r = '' then raise exception '권한이 없습니다.'; end if;
+  select name into nm from hub_members where user_id = auth.uid();
+  perform set_config('hub.exp_fn','1',true);
+  update hub_expense set status = '지급완료', paid_name = nm, paid_at = now()
+   where id = p_id and status = '승인' and (r in ('approver','admin') or created_by = auth.uid());
+  if not found then raise exception '승인된 문서만 지급 완료로 바꿀 수 있습니다.'; end if;
+end $$;
+revoke all on function public.hub_expense_decide(bigint, boolean, text) from public, anon;
+revoke all on function public.hub_expense_paid(bigint) from public, anon;
+grant execute on function public.hub_expense_decide(bigint, boolean, text) to authenticated;
+grant execute on function public.hub_expense_paid(bigint) to authenticated;
+alter publication supabase_realtime add table public.hub_expense;
+
+-- 첨부 파일(expense/<작성자 id>/…): 결재자·메인관리자·작성자 본인만
+drop policy if exists hub_photos_read on storage.objects;
+create policy hub_photos_read on storage.objects for select to authenticated
+  using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] <> 'expense'
+         and (hub_is_office() or (storage.foldername(name))[1] = (hub_my_org())::text));
+drop policy if exists hub_photos_expense_read on storage.objects;
+create policy hub_photos_expense_read on storage.objects for select to authenticated
+  using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] = 'expense'
+         and (hub_exp_role() in ('approver','admin') or (hub_exp_role() = 'writer' and (storage.foldername(name))[2] = auth.uid()::text)));
+drop policy if exists hub_photos_ins on storage.objects;
+create policy hub_photos_ins on storage.objects for insert to authenticated
+  with check (bucket_id = 'hub-photos' and case when (storage.foldername(name))[1] = 'expense'
+         then hub_exp_role() <> '' and (storage.foldername(name))[2] = auth.uid()::text
+         else hub_is_office() or (storage.foldername(name))[1] = (hub_my_org())::text end);
