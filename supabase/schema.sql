@@ -537,3 +537,18 @@ create policy hub_photos_ins on storage.objects for insert to authenticated
   with check (bucket_id = 'hub-photos' and case when (storage.foldername(name))[1] = 'expense'
          then hub_exp_role() <> '' and (storage.foldername(name))[2] = auth.uid()::text
          else hub_is_office() or (storage.foldername(name))[1] = (hub_my_org())::text end);
+
+-- ── 지출결의서 지급처 등록부 (한 번 올린 지급처의 계좌를 기억) ──
+create table if not exists public.hub_payees(
+  name text primary key check (char_length(name) between 1 and 60),
+  bank text not null default '',
+  acct text not null default '',
+  holder text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.hub_payees enable row level security;
+drop policy if exists hub_payees_all on public.hub_payees;
+create policy hub_payees_all on public.hub_payees for all to authenticated
+  using (public.hub_exp_role() <> '') with check (public.hub_exp_role() <> '');
+revoke all on public.hub_payees from anon;
+grant select, insert, update, delete on public.hub_payees to authenticated;

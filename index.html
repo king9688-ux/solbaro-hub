@@ -324,7 +324,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <form id="expForm" class="hide" autocomplete="off" style="margin-top:14px">
         <div class="grid">
           <label class="f"><span>제목</span><input id="xTitle" required maxlength="80" placeholder="예) 12월 사무용품 구입"></label>
-          <label class="f"><span>지급처</span><input id="xPayee" maxlength="60" placeholder="예) ○○상사"></label>
+          <div class="xpay"><label class="f"><span>지급처 <small class="note">등록된 곳은 고르면 계좌가 채워집니다</small></span><input id="xPayee" maxlength="60" placeholder="예) ○○상사" autocomplete="off"></label><div id="xPayList" class="xpl hide"></div></div>
           <label class="f"><span>지급 방법</span><select id="xMethod"><option>계좌이체</option><option>법인카드</option><option>현금</option><option>기타</option></select></label>
           <label class="f"><span>지급 희망일</span><input id="xDue" type="date"></label>
         </div>
@@ -1467,7 +1467,28 @@ const xDay=d=>d?String(d).slice(0,10).replace(/-/g,'.'):'';
 const xTime=d=>{if(!d)return'';const t=new Date(d);return `${t.getFullYear()}.${pad(t.getMonth()+1)}.${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`};
 const XST=['결재대기','승인','반려','지급완료'];
 let expSt='',expEdit=null,expOpen=null,expKeep=[];
-async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);if(expRole)loadExp()}
+async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);if(expRole){loadExp();loadPayees()}}
+/* 지급처 등록부: 한 번 올린 지급처의 계좌를 기억해 두었다가 다시 고르면 채워준다 */
+let payees=[];
+async function loadPayees(){const {data,error}=await sb.from('hub_payees').select('*').order('name');if(!error)payees=data||[]}
+const payKey=v=>String(v||'').replace(/\s/g,'').toLowerCase();
+function payList(){const q=payKey($('#xPayee').value),el=$('#xPayList');
+  const l=payees.filter(p=>!q||payKey(p.name).includes(q)).slice(0,40);
+  el.innerHTML=l.map(p=>`<div class="xpi"><button type="button" data-p="${esc(p.name)}"><b>${esc(p.name)}</b><span class="note">${esc([p.bank,p.acct,p.holder].filter(Boolean).join(' · ')||'계좌 없음')}</span></button><button type="button" class="xpx" data-pd="${esc(p.name)}" aria-label="${esc(p.name)} 등록 지우기" title="등록 지우기">×</button></div>`).join('');
+  el.classList.toggle('hide',!l.length)}
+function payFill(p){$('#xPayee').value=p.name;if(p.acct||p.bank){$('#xMethod').value='계좌이체';$('#xMethod').dispatchEvent(new Event('change',{bubbles:true}))}
+  $('#xBank').value=p.bank;$('#xAcct').value=p.acct;$('#xHolder').value=p.holder;$('#xPayList').classList.add('hide')}
+$('#xPayee').addEventListener('focus',payList);
+$('#xPayee').addEventListener('input',payList);
+$('#xPayee').addEventListener('blur',()=>{$('#xPayList').classList.add('hide');
+  const p=payees.find(p=>payKey(p.name)===payKey($('#xPayee').value));
+  if(p&&!$('#xBank').value&&!$('#xAcct').value&&!$('#xHolder').value)payFill(p)});
+$('#xPayList').addEventListener('mousedown',e=>e.preventDefault());
+$('#xPayList').addEventListener('click',async e=>{e.preventDefault();const d=e.target.closest('[data-pd]'),b=e.target.closest('[data-p]');
+  if(d){const n=d.dataset.pd;if(!confirm(`등록된 지급처 "${n}"의 계좌 정보를 지울까요?\n이미 올린 지출결의서는 그대로 남습니다.`))return;
+    const {error}=await sb.from('hub_payees').delete().eq('name',n);if(error){toast('지우지 못했습니다: '+error.message);return}
+    await loadPayees();payList();return}
+  if(b){const p=payees.find(p=>p.name===b.dataset.p);if(p)payFill(p)}});
 async function loadExp(){if(!expRole)return;const {data,error}=await sb.from('hub_expense').select('*').order('created_at',{ascending:false}).limit(300);if(error)return;exps=data||[];drawExp();meAlert()}
 function expTodo(){return expRole==='approver'?exps.filter(x=>x.status==='결재대기').length:exps.filter(x=>x.status==='반려'&&x.created_by===me.id).length}
 function drawExp(){const n=expTodo();$('#expCnt').textContent=n;
@@ -1503,6 +1524,7 @@ $('#expForm').addEventListener('submit',async e=>{e.preventDefault();const items
     const row={title:$('#xTitle').value.trim(),payee:$('#xPayee').value.trim(),pay_method:$('#xMethod').value,due_date:$('#xDue').value||null,items,total,memo:$('#xMemo').value.trim(),
       bank:tr?$('#xBank').value.trim():'',acct:tr?$('#xAcct').value.trim():'',holder:tr?$('#xHolder').value.trim():'',files,created_name:me.name||myName||''};
     const {error}=expEdit?await sb.from('hub_expense').update(row).eq('id',expEdit):await sb.from('hub_expense').insert(row);if(error)throw error;
+    if(tr&&row.payee&&(row.bank||row.acct)){const r=await sb.from('hub_payees').upsert({name:row.payee,bank:row.bank,acct:row.acct,holder:row.holder,updated_at:new Date().toISOString()});if(!r.error)loadPayees()}
     $('#expForm').classList.add('hide');expEdit=null;toast('지출결의서를 올렸습니다. 대표이사에게 전달됩니다.');await loadExp()}
   catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}
   $('#xSend').disabled=false});
@@ -2036,6 +2058,14 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .camBtn{flex:none;margin:4px 6px 0 0;white-space:nowrap}
 .xrow{display:grid;grid-template-columns:150px 1fr 140px auto;gap:6px;margin-top:6px}
 .xrow .xa{text-align:right}
+.xpay{position:relative;min-width:0}
+.xpl{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px -12px rgba(16,24,40,.3);padding:4px}
+.xpi{display:flex;align-items:stretch;gap:2px}
+.xpi button{background:transparent;border:0;box-shadow:none;min-height:0;border-radius:7px;cursor:pointer;color:var(--ink)}
+.xpi button:hover{background:var(--soft)}
+.xpi [data-p]{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;text-align:left;font-size:14px}
+.xpi [data-p] .note{font-size:12.5px;font-weight:400;word-break:break-all}
+.xpi .xpx{padding:0 12px;font-size:17px;color:var(--mute,#6b7280)}
 @media(max-width:700px){.xrow{grid-template-columns:1fr 1fr}.xrow .xt{grid-column:1/-1;order:-1}}
 .xcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--canvas);border:1px solid var(--hair,var(--line));border-radius:10px;padding:12px 14px;margin-bottom:8px;cursor:pointer;min-height:0;font-weight:400}
 .xcard .xc-m{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}.xcard .xc-m b{font-size:14.5px}
