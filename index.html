@@ -1282,7 +1282,7 @@ async function loadStaffTpl(){
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
   $('#staffTxt').value=staff.join('\n');
   wbStaff();
-  $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
+  $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
   $('#tplList').innerHTML=templates.map(t=>`<div class="tplrow"><span>${esc(t.body)}</span><button class="ghost" data-tdel="${t.id}">삭제</button></div>`).join('')||'<p class="note">등록된 답변이 없습니다.</p>';
 }
 $('#tplAdd').onclick=async()=>{const v=$('#tplNew').value.trim();if(!v)return;await sb.from('hub_templates').insert({body:v,sort:templates.length+1});$('#tplNew').value='';loadStaffTpl()};
@@ -1361,35 +1361,42 @@ $('#ntcSent').addEventListener('click',async e=>{const mb=e.target.closest('[dat
   await sb.from('hub_notices').delete().eq('id',+b.dataset.ndel);loadNotices()});
 
 /* ---------- office room ---------- */
-let chat=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem('hub_office_seen')||0}catch{}
+let chat=[],chatAll=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem('hub_office_seen')||0}catch{}
 const officeVisible=()=>!$('#tab-office').classList.contains('hide')&&!$('#wv-chat').classList.contains('hide');
 async function loadChat(){
   const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','chat').order('created_at',{ascending:false}).limit(300);
-  chat=(data||[]).reverse();if(!chatPeople.length)await loadChatPeople();await loadChatReads(true);drawChat();
+  chatAll=(data||[]).reverse();chat=chatAll.filter(chatSee);if(!chatPeople.length)await loadChatPeople();await loadChatReads(true);drawChat();
 }
+/* 지정 대화: 누군가를 @로 부른 글은 부른 사람·불린 사람(그리고 메인관리자)에게만 보인다. @전체 이거나 아무도 부르지 않은 글은 모두에게 보인다 */
+const chatToAll=c=>!(c.mentions||[]).length||String(c.body||'').includes('@전체');
+const chatSee=c=>chatToAll(c)||isBoss()||(!!myName&&(c.mentions.includes(myName)||String(c.author_name||'').endsWith(myName)));
+const chatForMe=c=>!!myName&&((c.mentions||[]).includes(myName)||(String(c.body||'').includes('@전체')&&!String(c.author_name||'').endsWith(myName)));
 /* 읽음 표시: 직원마다 어디까지 읽었는지(마지막으로 본 메시지 시각)를 남기고, 내가 쓴 글 아래에 읽은 사람을 보여 줌 */
 let chatReads={},chatPeople=[];
 /* 안 읽은 사람 수: 솔바로 직원 계정 가운데 아직 그 글까지 읽지 않은 사람 (글쓴이 제외). 이름은 띄어쓰기를 빼고 견줌 */
 const nsp=x=>String(x||'').replace(/\s/g,'');
 async function loadChatPeople(){const {data}=await sb.from('hub_members').select('name,org_id');
   chatPeople=[...new Set((data||[]).filter(m=>orgMap[m.org_id]?.kind==='office'&&m.name).map(m=>nsp(m.name)))]}
-function chatUnread(c){if(!chatPeople.length)return 0;const t=+new Date(c.created_at),a=nsp(c.author_name),rd={};
+function chatUnread(c){const t=+new Date(c.created_at),a=nsp(c.author_name),rd={};
   Object.keys(chatReads).forEach(n=>{rd[nsp(n)]=Math.max(rd[nsp(n)]||0,chatReads[n])});
+  if(!chatToAll(c))return [...new Set(c.mentions.map(nsp))].filter(n=>!a.endsWith(n)&&!((rd[n]||0)>=t)).length;
+  if(!chatPeople.length)return 0;
   return chatPeople.filter(n=>!a.endsWith(n)&&!((rd[n]||0)>=t)).length}
 async function loadChatReads(quiet){const {data,error}=await sb.from('hub_chat_reads').select('name,read_at');if(error)return;
   chatReads={};(data||[]).forEach(r=>chatReads[r.name]=+new Date(r.read_at));if(!quiet)drawChat()}
 function chatMarkRead(){if(!myName||document.hidden||!chat.length)return;const last=chat[chat.length-1].created_at,t=+new Date(last);
   if((chatReads[myName]||0)>=t)return;chatReads[myName]=t;
   sb.from('hub_chat_reads').upsert({name:myName,read_at:last}).then(()=>{})}
-function chatReadBy(c){const t=+new Date(c.created_at),l=Object.keys(chatReads).filter(n=>chatReads[n]>=t&&!c.author_name.endsWith(n));
+function chatReadBy(c){const t=+new Date(c.created_at),pv=!chatToAll(c),l=Object.keys(chatReads).filter(n=>chatReads[n]>=t&&!c.author_name.endsWith(n)&&(!pv||c.mentions.includes(n)));
   if(!l.length)return'';l.sort((a,b)=>(c.mentions?.includes(b)?1:0)-(c.mentions?.includes(a)?1:0)||staff.indexOf(a)-staff.indexOf(b));
   return `<div class="rd" title="${esc(l.join(', '))}">읽음 · ${esc(l.slice(0,4).join(', '))}${l.length>4?' 외 '+(l.length-4)+'명':''}</div>`}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&office&&officeVisible())drawChat()});
 async function photoUrls(list){const paths=list.map(c=>c.photo_path).filter(Boolean);const u={};
   if(paths.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(data||[]).forEach(x=>{if(x.signedUrl)u[x.path]=x.signedUrl})}return u}
 async function drawChat(){
+  chat=chatAll.filter(chatSee);
   const newer=chat.filter(c=>new Date(c.created_at)>offSeen);
-  const mentioned=myName?newer.filter(c=>c.mentions?.includes(myName)).length:0;
+  const mentioned=myName?newer.filter(chatForMe).length:0;
   const mineRead=myName?(chatReads[myName]||0):0;
   const n=officeVisible()?0:myName?chat.filter(c=>+new Date(c.created_at)>mineRead&&!c.author_name.endsWith(myName)).length:newer.length;$('#chatCnt').textContent=n;chatMention=mentioned;wbBadge();
   if(!officeVisible())return;
@@ -1398,8 +1405,8 @@ async function drawChat(){
   const u=await photoUrls(chat);let lastDay='';
   $('#chatList').innerHTML=chat.length?chat.map(c=>{const d=ymd(new Date(c.created_at));const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
     const mine=myName&&c.author_name.endsWith(myName);const t=c.ticket_id?tickets.find(x=>x.id===c.ticket_id):null;
-    const hl=myName&&c.mentions?.includes(myName);
-    return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time>${(n=>n?` <span class="unr" title="아직 안 읽은 사람 ${n}명">${n}</span>`:'')(chatUnread(c))}</div>
+    const hl=chatForMe(c),pv=!chatToAll(c);
+    return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time>${(n=>n?` <span class="unr" title="${pv?'지정된 사람 가운데 ':''}아직 안 읽은 사람 ${n}명">${n}</span>`:'')(chatUnread(c))}${pv?' <span class="pv" title="부른 사람과 불린 사람만 볼 수 있는 대화입니다">지정 대화</span>':''}</div>
       ${c.body?`<div class="bub">${esc(c.body).replace(/@([^\s@]+(?: [^\s@]+)?)/g,m=>`<b>${m}</b>`)}</div>`:''}
       ${att(c.photo_path,u[c.photo_path])}
       ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}${mine?chatReadBy(c):''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
@@ -1418,7 +1425,7 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();
   $('#chatSend').disabled=true;$('#chatMsg').textContent='';
   try{let path=null;
     if(f)path=await putFile('office/'+today(),f);
-    const mentions=staff.filter(n=>x.includes('@'+n));
+    const mentions=x.includes('@전체')?[]:staff.filter(n=>x.includes('@'+n));
     const {error}=await sb.from('hub_office_msgs').insert({kind:'chat',body:x,photo_path:path,ticket_id:+$('#chatTicket').value||null,mentions,author_name:myName});if(error)throw error;
     $('#chatText').value='';$('#chatFile').value='';$('#chatTicket').value='';offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};loadChat()}
   catch(err){$('#chatMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#chatSend').disabled=false}});
@@ -1439,7 +1446,7 @@ const dow=s=>'일월화수목금토'[new Date(s+'T00:00').getDay()];
 const hhmm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
 function wbStaff(){
   const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;$('#wbTo').title='개인을 고르면 그 사람과 나에게만 보입니다. 부서나 누구든을 고르면 모두에게 보입니다.';
-  $('#mentionBar').innerHTML=staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
+  $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
 function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();
   if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
@@ -2058,6 +2065,8 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .camBtn{flex:none;margin:4px 6px 0 0;white-space:nowrap}
 .xrow{display:grid;grid-template-columns:150px 1fr 140px auto;gap:6px;margin-top:6px}
 .xrow .xa{text-align:right}
+.msg .who .pv{font-size:11px;font-weight:600;color:var(--mute,#6b7280);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:2px}
+.mention button.all{font-weight:700}
 .xpay{position:relative;min-width:0}
 .xpl{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px -12px rgba(16,24,40,.3);padding:4px}
 .xpi{display:flex;align-items:stretch;gap:2px}
