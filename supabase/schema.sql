@@ -398,3 +398,16 @@ end $$;
 revoke all on function public.hub_settings_guard() from public, anon, authenticated;
 drop trigger if exists hub_settings_guard on public.hub_settings;
 create trigger hub_settings_guard before update on public.hub_settings for each row execute function public.hub_settings_guard();
+
+-- 사무실 대화 읽음 표시: 직원(이름)마다 어디까지 읽었는지
+create table if not exists public.hub_chat_reads (
+  name text primary key,
+  read_at timestamptz not null default now()
+);
+alter table public.hub_chat_reads enable row level security;
+drop policy if exists hub_chat_reads_office on public.hub_chat_reads;
+create policy hub_chat_reads_office on public.hub_chat_reads for all to authenticated
+  using (hub_is_office()) with check (hub_is_office());
+revoke all on public.hub_chat_reads from anon;
+grant select, insert, update on public.hub_chat_reads to authenticated;
+alter publication supabase_realtime add table public.hub_chat_reads;

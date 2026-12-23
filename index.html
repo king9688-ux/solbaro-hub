@@ -825,6 +825,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notices'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
@@ -1299,8 +1300,19 @@ let chat=[],logs=[],logCat='입고',offSeen=0;try{offSeen=+localStorage.getItem(
 const officeVisible=()=>!$('#tab-office').classList.contains('hide')&&!$('#wv-chat').classList.contains('hide');
 async function loadChat(){
   const {data}=await sb.from('hub_office_msgs').select('*').eq('kind','chat').order('created_at',{ascending:false}).limit(300);
-  chat=(data||[]).reverse();drawChat();
+  chat=(data||[]).reverse();await loadChatReads(true);drawChat();
 }
+/* 읽음 표시: 직원마다 어디까지 읽었는지(마지막으로 본 메시지 시각)를 남기고, 내가 쓴 글 아래에 읽은 사람을 보여 줌 */
+let chatReads={};
+async function loadChatReads(quiet){const {data,error}=await sb.from('hub_chat_reads').select('name,read_at');if(error)return;
+  chatReads={};(data||[]).forEach(r=>chatReads[r.name]=+new Date(r.read_at));if(!quiet)drawChat()}
+function chatMarkRead(){if(!myName||document.hidden||!chat.length)return;const last=chat[chat.length-1].created_at,t=+new Date(last);
+  if((chatReads[myName]||0)>=t)return;chatReads[myName]=t;
+  sb.from('hub_chat_reads').upsert({name:myName,read_at:last}).then(()=>{})}
+function chatReadBy(c){const t=+new Date(c.created_at),l=Object.keys(chatReads).filter(n=>chatReads[n]>=t&&!c.author_name.endsWith(n));
+  if(!l.length)return'';l.sort((a,b)=>(c.mentions?.includes(b)?1:0)-(c.mentions?.includes(a)?1:0)||staff.indexOf(a)-staff.indexOf(b));
+  return `<div class="rd" title="${esc(l.join(', '))}">읽음 · ${esc(l.slice(0,4).join(', '))}${l.length>4?' 외 '+(l.length-4)+'명':''}</div>`}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&office&&officeVisible())drawChat()});
 async function photoUrls(list){const paths=list.map(c=>c.photo_path).filter(Boolean);const u={};
   if(paths.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(paths,3600);(data||[]).forEach(x=>{if(x.signedUrl)u[x.path]=x.signedUrl})}return u}
 async function drawChat(){
@@ -1309,6 +1321,7 @@ async function drawChat(){
   const n=officeVisible()?0:newer.length;$('#chatCnt').textContent=n?n:'';chatMention=mentioned;wbBadge();
   if(!officeVisible())return;
   offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{}
+  chatMarkRead();
   const u=await photoUrls(chat);let lastDay='';
   $('#chatList').innerHTML=chat.length?chat.map(c=>{const d=ymd(new Date(c.created_at));const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
     const mine=myName&&c.author_name.endsWith(myName);const t=c.ticket_id?tickets.find(x=>x.id===c.ticket_id):null;
@@ -1316,8 +1329,8 @@ async function drawChat(){
     return day+`<div class="msg ${mine?'me':''} ${hl?'hl':''}"><div class="who">${esc(c.author_name)} <time>${pad(new Date(c.created_at).getHours())}:${pad(new Date(c.created_at).getMinutes())}</time></div>
       ${c.body?`<div class="bub">${esc(c.body).replace(/@([^\s@]+(?: [^\s@]+)?)/g,m=>`<b>${m}</b>`)}</div>`:''}
       ${att(c.photo_path,u[c.photo_path])}
-      ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
-  const el=$('#chatList');el.scrollTop=el.scrollHeight;
+      ${t?`<button type="button" class="tref" data-go="${t.id}">요청: ${esc(orgName(t))} · ${esc([t.school,t.item].filter(Boolean).join(' · ')||t.type)} (${esc(t.status)})</button>`:c.ticket_id?'<span class="note">연결된 요청이 삭제되었습니다</span>':''}${mine?chatReadBy(c):''}</div>`}).join(''):'<p class="empty-s">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>';
+  const el=$('#chatList'),key=chat.length+':'+(chat[chat.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=el.scrollHeight}
 }
 function openOffice(){wbShow(wbView);renderWb()}
 function openChat(){offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};
@@ -1842,6 +1855,7 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .day{align-self:center;font-size:12px;color:var(--mute);background:var(--parch);border-radius:9999px;padding:3px 12px;margin:6px 0}
 .msg{max-width:82%;align-self:flex-start}
 .msg.me{align-self:flex-end;text-align:end}
+.msg .rd{font-size:11.5px;color:var(--mute);margin:3px 4px 0;font-weight:600}
 .msg .who{font-size:12px;color:var(--mute);margin:0 4px 3px}.msg .who time{margin-left:4px}
 .msg .bub{display:inline-block;text-align:start;background:var(--parch);border-radius:18px;padding:9px 14px;font-size:15px;white-space:pre-wrap;word-break:break-word}
 .msg.me .bub{background:var(--blue);color:#fff}
