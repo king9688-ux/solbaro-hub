@@ -984,9 +984,15 @@ function meAlert(){let parts=[],go='news';
     go=w?'wb':chatMention?'chat':xn?'exp':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
   const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length);
-  const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot)}
+  const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot,parts.join(' · '))}
 /* 설치한 앱 아이콘 위의 숫자: 빨간 알림과 같은 건수. 지원하지 않는 기기에서는 아무 일도 하지 않음 */
-function appBadge(n){try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}}
+function appBadge(n,tx){try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
+/* 안드로이드 홈 화면 아이콘의 숫자는 그 앱의 알림 개수로 정해진다. 그래서 확인할 건수만큼 조용한 알림을 올려 두고, 처리하면 그만큼 거둔다 (알림을 켠 경우에만) */
+const AND=/Android/i.test(navigator.userAgent);let andQ=Promise.resolve(),andTx='';
+function andBadge(n,tx){if(!AND||!('serviceWorker' in navigator)||!('Notification' in window)||Notification.permission!=='granted')return;
+  andQ=andQ.then(async()=>{try{const reg=await navigator.serviceWorker.ready,cur=await reg.getNotifications(),want=Math.min(n,20),redo=tx!==andTx;andTx=tx;
+    const have=new Set();cur.forEach(x=>{const m=/^hub-b-(\d+)$/.exec(x.tag||'');if(!m)return;if(+m[1]>want)x.close();else have.add(+m[1])});
+    for(let i=1;i<=want;i++)if(redo||!have.has(i))await reg.showNotification('솔바로 소통센터',{body:tx||'확인할 새 소식이 있습니다.',tag:'hub-b-'+i,silent:true,renotify:false,icon:'icons/icon-192.png',badge:'icons/icon-192.png'})}catch{}})}
 /* 알림 소리: 맑은 종소리 세 음 (도-미-솔). 파일 없이 브라우저에서 바로 만들어 냄 */
 let alertTot=0,actx=null,sndOn=true,chimeAt=0;try{sndOn=localStorage.getItem('hub_sound')!=='0'}catch{}
 function chime(force){if(!sndOn&&!force)return;const now=Date.now();if(!force&&now-chimeAt<1500)return;chimeAt=now;
@@ -1018,7 +1024,7 @@ $('#reBtn').onclick=async()=>{const b=$('#reBtn');b.disabled=true;
   try{await Promise.all([loadTickets(true),loadNotices(),office?loadWb():null,office?loadChat():null,expRole?loadExp():null]);toast('새로 불러왔습니다.')}finally{b.disabled=false}};
 function notify(k){chime();try{if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification('솔바로 소통센터',{body:'새 소식 '+k+'건이 있습니다.',requireInteraction:true,tag:'hub-news'})}catch{}}
 $('#notiBtn').onclick=async()=>{if(!('Notification' in window)){$('#notiBtn').textContent='이 브라우저는 알림 미지원';return}
-  const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨'};
+  const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨';if(p==='granted')meAlert()};
 if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').textContent='알림 켜짐';
 
 /* ---------- tabs ---------- */
