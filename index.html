@@ -54,6 +54,9 @@ input,select,textarea,button{font-family:inherit}
 #jBody{margin-top:6px}
 #meAlert{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 20px);min-height:42px;padding:8px 16px;border:0;border-radius:999px;background:#e11d48;color:#fff;font-size:14px;font-weight:700;box-shadow:0 6px 20px rgb(225 29 72/.35);cursor:pointer;animation:meAlertGlow 1.4s ease-in-out infinite}
 #meAlert.hide{display:none}
+/* 휴대폰: 위쪽 제목·버튼을 가리지 않게 아래 메뉴 바로 위에 한 줄 띠로 띄움 */
+@media(max-width:700px){#meAlert{top:auto;bottom:calc(var(--tabh,72px) + 8px + env(safe-area-inset-bottom,0px));left:8px;right:8px;transform:none;max-width:none;min-height:40px;padding:7px 12px;border-radius:12px;font-size:13px;text-align:left}#meAlert span{flex:1 1 auto;min-width:0}
+body:has(#meAlert:not(.hide)) main.wrap{padding-bottom:calc(var(--tabh,72px) + 70px)}}
 #meAlert i{flex:none;width:10px;height:10px;border-radius:50%;background:#fff;animation:meAlertBlink 1s steps(2,start) infinite}
 #meAlert b{flex:none;background:rgb(255 255 255/.22);border-radius:999px;padding:3px 10px;font-size:12.5px}
 @keyframes meAlertBlink{50%{opacity:.15}}
