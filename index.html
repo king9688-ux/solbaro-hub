@@ -189,7 +189,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button class="tile t-num t-ink stat" data-f="새소식"><span>읽지 않은 새 소식</span><b id="s5">–</b></button>
     <button class="tile t-num t-brown stat" data-f="긴급"><span>긴급 미완료</span><b id="s3">–</b></button>
     <div class="tile t-quick part-only"><h2>빠른 요청</h2><div class="qgrid" id="quick"></div></div>
-    <div class="tile t-quick off-only"><h2>내 담당 <small id="mineCount"></small></h2>
+    <div class="tile t-quick off-only"><h2>내 담당 <small id="mineCount"></small> <span class="tag hide" id="bossTag" title="개인 지정 업무를 포함해 모든 내용을 보고 처리할 수 있습니다">메인관리자</span></h2>
       <div class="row" style="margin:0 0 10px"><select id="myName" aria-label="내 이름" style="flex:1 1 180px"></select><button class="ghost" id="mineAll">목록에서 보기</button></div>
       <div class="mini" id="mineList"></div></div>
     <div class="tile t-side"><h2 id="sideTitle">업체별 미완료</h2><div id="sideBody"></div></div>
@@ -473,6 +473,9 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
     <div class="grid" id="deptGrid"></div>
     <div class="row"><button class="pri" id="deptSave">부서 저장</button><span class="note" id="deptMsg"></span></div>
+    <h2 style="margin-top:22px">메인관리자</h2>
+    <p>메인관리자는 받는 사람을 개인으로 지정해 다른 직원에게는 가려진 업무까지 <b>모두 보고 처리</b>할 수 있습니다. 이 <b>계정으로 로그인한 사람</b>에게만 적용되며, 메인관리자만 바꿀 수 있습니다.</p>
+    <div class="row"><select id="bossSel" aria-label="메인관리자" style="flex:0 1 260px"></select><button class="pri" type="button" id="bossSave">메인관리자 저장</button><span class="note" id="bossMsg"></span></div>
     <ol class="rules" style="margin-top:14px">
       <li><b>추가 · 취소 · 수량·일자변경 · 품질클레임</b> → <b>관리팀</b>. 매입처에 담당 직원이 정해져 있으면 그 직원에게 배정됩니다.</li>
       <li><b>샘플요청</b> → <b>관리이사</b></li>
@@ -727,9 +730,11 @@ $('#tAdd').onclick=async()=>{
 
 /* ---------- login ---------- */
 const FORCE_LOGIN=new URLSearchParams(location.search).has('login');
-let coMail='';
+let coMail='',mainAdmin='';
+/* 메인관리자: 로그인한 계정(아이디)으로 정함. 개인 지정으로 가려진 업무까지 모두 보고 처리 */
+const isBoss=()=>!!me&&!!me.login&&me.login===mainAdmin;
 sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
-  coMail=data?.company_email||'';
+  coMail=data?.company_email||'';mainAdmin=data?.main_admin||'';
   if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
   if(data?.test_mode)$('#testBack').classList.remove('hide');
   $("#login").classList.remove("hide");
@@ -1222,6 +1227,10 @@ $('#staffSave').onclick=async()=>{const names=[...new Set($('#staffTxt').value.s
   const {error}=await sb.from('hub_staff').upsert(names.map((n,i)=>({name:n,sort:i+1})));
   $('#staffMsg').textContent=error?'저장하지 못했습니다: '+error.message:'저장했습니다.';loadStaffTpl()};
 
+$('#bossSave').onclick=async()=>{const v=$('#bossSel').value,m=$('#bossMsg');m.textContent='저장하는 중…';
+  const {data,error}=await sb.from('hub_settings').update({main_admin:v}).eq('id',1).select('main_admin');
+  if(error||!data?.length){m.textContent=error?.message?.includes('메인관리자')?error.message:'저장하지 못했습니다'+(error?': '+error.message:'. 솔바로 계정으로 로그인했는지 확인하세요.');return}
+  mainAdmin=v;m.textContent=v?v+' 계정을 메인관리자로 지정했습니다.':'메인관리자 지정을 풀었습니다.';wbPick2();renderWb();renderBoard();drawBoss();if(v)m.textContent=v+' 계정을 메인관리자로 지정했습니다.'};
 $('#deptSave').onclick=async()=>{
   $('#deptSave').disabled=true;$('#deptMsg').textContent='저장 중…';
   const rs=await Promise.all($$('#deptGrid select').map(x=>sb.from('hub_staff').update({dept:x.value}).eq('name',x.dataset.dept).select('name')));
@@ -1351,8 +1360,8 @@ function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('o
 $('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
 let wbAll=[];
 /* 받는 사람을 개인으로 지정한 업무는 그 사람, 보낸 사람, 처리한 사람에게만 보임 (부서·전체 지정과 현황보드 자동 등록분은 모두에게) */
-const wbSee=b=>!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
-function wbPick2(){wb=wbAll.filter(wbSee)}
+const wbSee=b=>isBoss()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
+function wbPick2(){wb=wbAll.filter(wbSee);$('#bossTag').classList.toggle('hide',!isBoss())}
 async function loadWb(){const {data}=await sb.from('hub_board').select('*').order('created_at',{ascending:false}).limit(800);wbAll=data||[];wbPick2();await loadWbCounts()}
 async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   if(ids.length){const {data}=await sb.from('hub_board_replies').select('board_id').in('board_id',ids.slice(0,800));(data||[]).forEach(r=>replyCnt[r.board_id]=(replyCnt[r.board_id]||0)+1)}
@@ -1565,7 +1574,10 @@ function renderStats(){if(!office)return;
 /* ---------- admin ---------- */
 let members=[];
 async function loadAdmin(){$('#coMailIn').value=coMail;await loadOrgs();
-  const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();loadSignups()}
+  const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();drawBoss();loadSignups()}
+function drawBoss(){const l=members.filter(m=>orgMap[m.org_id]?.kind==='office'),can=!mainAdmin||isBoss();
+  $('#bossSel').innerHTML='<option value="">지정 안 함</option>'+l.map(m=>`<option value="${esc(m.login_id)}"${m.login_id===mainAdmin?' selected':''}>${esc(m.name||'')} (${esc(m.login_id)})</option>`).join('')+(mainAdmin&&!l.some(m=>m.login_id===mainAdmin)?`<option value="${esc(mainAdmin)}" selected>${esc(mainAdmin)}</option>`:'');
+  $('#bossSel').disabled=!can;$('#bossSave').classList.toggle('hide',!can);if(!can)$('#bossMsg').textContent='메인관리자 계정으로 로그인해야 바꿀 수 있습니다.'}
 /* 가입 신청 승인·거절 */
 let signups=[];
 async function loadSignups(){if(TEST)return;

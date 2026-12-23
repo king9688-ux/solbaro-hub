@@ -379,3 +379,22 @@ grant update (company_email) on public.hub_settings to authenticated;
 drop policy if exists hub_settings_office_update on public.hub_settings;
 create policy hub_settings_office_update on public.hub_settings for update to authenticated
   using (hub_is_office()) with check (hub_is_office());
+
+-- 메인관리자: 개인 지정으로 가려진 업무까지 모두 보고 처리하는 직원 (이름으로 지정, 솔바로만 변경)
+alter table public.hub_settings add column if not exists main_admin text not null default '';
+grant update (main_admin) on public.hub_settings to authenticated;
+
+-- 메인관리자는 '내 이름'이 아니라 로그인 계정(아이디)으로 정함. main_admin 에는 로그인 아이디가 들어감
+-- 메인관리자 변경은 지금 메인관리자 계정만 할 수 있음 (비어 있을 때는 솔바로 누구나)
+create or replace function public.hub_settings_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.main_admin is distinct from old.main_admin and auth.uid() is not null and old.main_admin <> ''
+     and not exists (select 1 from public.hub_members where user_id = auth.uid() and login_id = old.main_admin) then
+    raise exception '메인관리자만 메인관리자를 바꿀 수 있습니다.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.hub_settings_guard() from public, anon, authenticated;
+drop trigger if exists hub_settings_guard on public.hub_settings;
+create trigger hub_settings_guard before update on public.hub_settings for each row execute function public.hub_settings_guard();
