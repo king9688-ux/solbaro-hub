@@ -2560,6 +2560,11 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  #wbNav.subnav button.hide{display:none}
  #wbNav.subnav button .cnt{margin:0;font-size:13px;font-weight:700;line-height:1}
 }
+/* 요청 유형 버튼: 휴대폰에서는 같은 크기 세 칸으로 줄 맞춤 */
+@media(max-width:700px){
+ #typeBtns.types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #typeBtns.types button{width:100%;min-width:0;min-height:42px;margin:0;padding:0 2px;font-size:13px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:10px}
+}
 @media(max-width:340px){header .who>button.ghost,header .who>a.ghost{font-size:11.5px!important}}
 </style>
 <script>
