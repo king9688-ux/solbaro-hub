@@ -150,6 +150,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button data-tab="new" id="tabNew">새 요청</button>
     <button data-tab="office" class="off-only">업무보드<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
+    <button data-tab="promo" id="promoNavBtn" class="hide">홍보방<span id="promoBadge" class="badge hide"></span></button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
   </nav></div>
@@ -417,6 +418,59 @@ nav button.on{background:var(--bg);color:var(--ink)}
   </form>
   <div class="panel"><h2>보낸 공지</h2><div id="ntcSent"></div></div>
 </section>
+
+<section id="tab-promo" class="hide">
+  <div class="subnav" id="prNav">
+    <button type="button" data-r="notice" class="on">전체<wbr>공지 <span class="cnt" id="prc-notice">0</span></button>
+    <button type="button" data-r="lib">카탈로그·<wbr>레시피 <span class="cnt" id="prc-lib">0</span></button>
+    <button type="button" data-r="spec">제품 사양<wbr> 문의 <span class="cnt" id="prc-spec">0</span></button>
+    <button type="button" data-r="tray">식판<wbr> 공유 <span class="cnt" id="prc-tray">0</span></button>
+    <button type="button" data-r="idea">개발요청<wbr> 아이디어 <span class="cnt" id="prc-idea">0</span></button>
+  </div>
+  <div class="panel hide" id="pr-lib">
+    <h2>카탈로그·레시피 공유 <small class="note">본사가 올린 자료를 언제든 내려받을 수 있습니다. PDF 카탈로그는 원하는 쪽만 골라 표지에 대리점 정보를 넣어 받을 수 있습니다.</small></h2>
+    <form id="catForm" class="off-only" autocomplete="off">
+      <div class="grid">
+        <label class="f"><span>구분</span><select id="catKind"><option>카탈로그</option><option>레시피</option></select></label>
+        <label class="f"><span>자료 이름</span><input id="catTitle" required maxlength="80" placeholder="예) 2027 솔바로 종합 카탈로그"></label>
+        <label class="f"><span>파일 (50MB까지)</span><input id="catFile" type="file" required></label>
+      </div>
+      <div class="row"><button class="pri" type="submit" id="catSend">자료 올리기</button><span class="note" id="catMsg"></span></div>
+    </form>
+    <div id="catList"></div>
+  </div>
+  <div class="panel" id="pr-room">
+    <h2><span id="prTitle">홍보샘 전체공지</span> <small class="note" id="prHelp"></small></h2>
+    <div class="chat" id="prList"></div>
+    <form id="prForm" autocomplete="off">
+      <textarea id="prText" rows="2" maxlength="2000" placeholder="메시지 입력"></textarea>
+      <div class="row" style="margin-top:8px"><input id="prFile" type="file" style="flex:1 1 180px;min-width:0"><button class="pri" type="submit" id="prSend">올리기</button></div>
+      <span class="note" id="prMsg"></span>
+    </form>
+    <p class="note hide" id="prRO">전체공지는 본사만 올릴 수 있습니다.</p>
+  </div>
+</section>
+
+<dialog id="czDlg">
+  <div class="dh"><div><h2>맞춤 카탈로그 만들기</h2><div class="note" id="czMeta"></div></div><button class="ghost" id="czClose" type="button">닫기</button></div>
+  <div class="db">
+    <div class="czgrid">
+      <div>
+        <div class="grid">
+          <label class="f"><span>대리점명</span><input id="czOrg" maxlength="40" placeholder="예) ○○유통"></label>
+          <label class="f"><span>전화번호</span><input id="czTel" maxlength="30" inputmode="tel" placeholder="예) 010-1234-5678"></label>
+          <label class="f"><span>담당</span><input id="czWho" maxlength="20" placeholder="예) 홍길동 과장"></label>
+          <label class="f"><span>표지에 넣을 위치</span><select id="czPos"><option value="bottom">아래쪽</option><option value="top">위쪽</option></select></label>
+        </div>
+        <p class="note" style="margin:8px 0 0">입력한 내용은 고른 쪽 가운데 첫 쪽(표지)에 들어갑니다. 비워 두면 표지를 그대로 둡니다.</p>
+      </div>
+      <div class="czcover"><canvas id="czCover" width="10" height="10" aria-label="표지 미리보기"></canvas><div class="note">표지 미리보기</div></div>
+    </div>
+    <div class="row" style="margin:14px 0 6px;justify-content:space-between"><b>넣을 쪽 고르기 <span class="note" id="czCnt"></span></b><span><button type="button" class="ghost sm" id="czAll">전체 선택</button> <button type="button" class="ghost sm" id="czNone">전체 해제</button></span></div>
+    <div id="czPages" class="czpages"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" type="button" id="czMake">맞춤 카탈로그 내려받기</button><span class="note" id="czMsg"></span></div>
+  </div>
+</dialog>
 
 <section id="tab-report" class="hide">
   <div class="panel">
@@ -858,7 +912,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();if(office)await loadStaffTpl();
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();if(office){loadChat();loadWb();initExp()}
+  await loadTickets();loadNotices();initPromo();if(office){loadChat();loadWb();initExp()}
 }
 function subscribe(){
   if(chan)return;
@@ -870,6 +924,8 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_promo_msgs'},()=>{if(promoOk())loadPromo()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_catalogs'},()=>{if(promoOk())loadCats()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
@@ -968,7 +1024,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice()});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo()});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
@@ -1434,6 +1490,135 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();
     const {error}=await sb.from('hub_office_msgs').insert({kind:'chat',body:x,photo_path:path,ticket_id:+$('#chatTicket').value||null,mentions,author_name:myName});if(error)throw error;
     $('#chatText').value='';$('#chatFile').value='';$('#chatTicket').value='';offSeen=Date.now();try{localStorage.setItem('hub_office_seen',offSeen)}catch{};loadChat()}
   catch(err){$('#chatMsg').textContent='보내지 못했습니다: '+(err.message||err)}finally{$('#chatSend').disabled=false}});
+/* ---------- 홍보방: 전체공지 · 카탈로그/레시피 · 제품 사양 문의 · 식판 공유 · 개발요청 아이디어 (솔바로 직원과 대리점) ---------- */
+const PR={notice:['홍보샘 전체공지','본사가 올리는 공지입니다. 홍보 담당 모두에게 보입니다.','공지 내용 입력'],
+  spec:['제품 사양 문의방','제품 규격·원재료·알레르기 같은 사양을 묻고 답합니다.','문의 내용 입력'],
+  tray:['식판 공유','학교 식판 사진을 올려 서로 나눕니다.','사진 설명 입력 (사진은 아래에서 고르세요)'],
+  idea:['제품 개발요청 아이디어','대리점에서 필요한 제품이나 개선 아이디어를 올려 주세요.','아이디어 입력']};
+const CAT_MAX=50*1024*1024;
+let prRoom='notice',prMsgs=[],cats=[],prSeen={};try{prSeen=JSON.parse(localStorage.getItem('hub_promo_seen')||'{}')||{}}catch{}
+const promoOk=()=>!!me&&(office||me.kind==='agency');
+const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
+async function initPromo(){const ok=promoOk();$('#promoNavBtn').classList.toggle('hide',!ok);if(!ok)return;await Promise.all([loadPromo(),loadCats()])}
+async function loadPromo(){const {data,error}=await sb.from('hub_promo_msgs').select('*').order('created_at',{ascending:false}).limit(600);if(error)return;prMsgs=(data||[]).reverse();drawPromo()}
+async function loadCats(){const {data,error}=await sb.from('hub_catalogs').select('*').order('created_at',{ascending:false});if(error)return;cats=data||[];drawCats()}
+const prUnread=r=>{const t=prSeen[r]||0;return prMsgs.filter(m=>m.room===r&&+new Date(m.created_at)>t&&m.user_id!==me.id).length};
+async function drawPromo(){
+  if(promoVisible()&&prRoom!=='lib'&&!document.hidden){prSeen[prRoom]=Date.now();try{localStorage.setItem('hub_promo_seen',JSON.stringify(prSeen))}catch{}}
+  let tot=0;Object.keys(PR).forEach(r=>{const n=prUnread(r);tot+=n;$('#prc-'+r).textContent=n});
+  $('#promoBadge').textContent=tot;$('#promoBadge').classList.toggle('hide',!tot);
+  $$('#prNav button').forEach(b=>b.classList.toggle('on',b.dataset.r===prRoom));
+  $('#pr-lib').classList.toggle('hide',prRoom!=='lib');$('#pr-room').classList.toggle('hide',prRoom==='lib');
+  if(!promoVisible()||prRoom==='lib')return;
+  const [title,help,ph]=PR[prRoom],ro=prRoom==='notice';
+  $('#prTitle').textContent=title;$('#prHelp').textContent=help;$('#prText').placeholder=ph;
+  $('#prForm').classList.toggle('hide',ro&&!office);$('#prRO').classList.toggle('hide',!(ro&&!office));
+  const room=prRoom,l=prMsgs.filter(m=>m.room===room),u=await photoUrls(l);if(room!==prRoom)return;let lastDay='';
+  const el=$('#prList');el.classList.toggle('ro',ro);
+  el.innerHTML=l.length?l.map(c=>{const dt=new Date(c.created_at),d=ymd(dt);const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
+    const mine=!ro&&c.user_id===me.id,can=c.user_id===me.id||office;
+    return day+`<div class="msg ${mine?'me':''}"><div class="who">${esc(c.author_name||'')}${c.is_office?' <span class="hq">본사</span>':c.org_name?' · '+esc(c.org_name):''} <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>${can?` <button type="button" class="pdel" data-pdel="${c.id}">삭제</button>`:''}</div>
+      ${c.body?`<div class="bub">${esc(c.body)}</div>`:''}
+      ${att(c.photo_path,u[c.photo_path])}</div>`}).join(''):`<p class="empty-s">${ro?'아직 공지가 없습니다.':'아직 올라온 글이 없습니다. 첫 글을 남겨보세요.'}</p>`;
+  const key=room+':'+l.length+':'+(l[l.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=ro?0:el.scrollHeight}
+}
+$('#prNav').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;prRoom=b.dataset.r;$('#prMsg').textContent='';drawPromo();if(prRoom==='lib')drawCats()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&promoOk()&&promoVisible())drawPromo()});
+$('#prText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#prForm').requestSubmit()}});
+$('#prForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#prText').value.trim(),f=$('#prFile').files[0],m=$('#prMsg');if(!x&&!f)return;
+  const who=office?(myName||me.name||''):(me.name||me.login||'');if(office&&!who){m.textContent='먼저 내 이름을 골라주세요.';return}
+  $('#prSend').disabled=true;m.textContent=f?'올리는 중…':'';
+  try{let path=null;if(f)path=await putFile('promo/chat',f);
+    const {error}=await sb.from('hub_promo_msgs').insert({room:prRoom,body:x,photo_path:path,author_name:who});if(error)throw error;
+    $('#prText').value='';$('#prFile').value='';m.textContent='';await loadPromo()}
+  catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}finally{$('#prSend').disabled=false}});
+$('#prList').addEventListener('click',async e=>{const b=e.target.closest('[data-pdel]');if(!b||!confirm('이 글을 지울까요?'))return;
+  const {error}=await sb.from('hub_promo_msgs').delete().eq('id',+b.dataset.pdel);if(error){toast('지우지 못했습니다: '+error.message);return}loadPromo()});
+/* 자료실 */
+const mb=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
+const isPdf=c=>/\.pdf$/i.test(c.path);
+function drawCats(){$('#prc-lib').textContent=cats.length;
+  $('#catList').innerHTML=cats.length?['카탈로그','레시피'].map(k=>{const l=cats.filter(c=>c.kind===k);if(!l.length)return'';
+    return `<div class="catsec">${k} ${l.length}건</div>`+l.map(c=>{const ext=(c.path.split('.').pop()||'').toUpperCase().slice(0,4);
+      return `<div class="catcard" data-cat="${c.id}"><span class="ci ${isPdf(c)?'':'etc'}">${esc(ext)}</span><span class="cm"><b>${esc(c.title)}</b><span class="note">${esc([mb(c.size),c.pages?c.pages+'쪽':'',md(ymd(new Date(c.created_at)))+' 등록',c.created_name].filter(Boolean).join(' · '))}</span></span>
+        <span class="cb"><button type="button" class="pri sm" data-cdl>내려받기</button>${isPdf(c)?'<button type="button" class="ghost sm" data-ccz>맞춤 카탈로그 만들기</button>':''}${office?'<button type="button" class="ghost sm" data-cdel>삭제</button>':''}</span></div>`}).join('')}).join(''):'<p class="empty-s">아직 올라온 자료가 없습니다.</p>'}
+const catUrl=async c=>{const {data,error}=await sb.storage.from('hub-photos').createSignedUrl(c.path,3600);if(error)throw error;return data.signedUrl};
+const catName=c=>c.title.replace(/[\\/:*?"<>|]/g,' ').trim()+'.'+(c.path.split('.').pop()||'pdf');
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+$('#catList').addEventListener('click',async e=>{const card=e.target.closest('[data-cat]');if(!card)return;const c=cats.find(x=>x.id===+card.dataset.cat);if(!c)return;
+  try{
+    if(e.target.closest('[data-cdl]')){const u=await catUrl(c);const a=document.createElement('a');a.href=u+'&download='+encodeURIComponent(catName(c));a.target='_blank';a.rel='noopener';document.body.append(a);a.click();a.remove()}
+    else if(e.target.closest('[data-ccz]'))openCustom(c);
+    else if(e.target.closest('[data-cdel]')){if(!confirm(`"${c.title}" 자료를 지울까요?\n지우면 대리점에서도 더 이상 받을 수 없습니다.`))return;
+      const {error}=await sb.from('hub_catalogs').delete().eq('id',c.id);if(error)throw error;sb.storage.from('hub-photos').remove([c.path]).then(()=>{});toast('자료를 지웠습니다.');loadCats()}
+  }catch(err){toast('처리하지 못했습니다: '+(err.message||err))}});
+$('#catForm').addEventListener('submit',async e=>{e.preventDefault();const f=$('#catFile').files[0],m=$('#catMsg');if(!f)return;
+  if(f.size>CAT_MAX){m.textContent='파일이 너무 큽니다 (50MB까지).';return}
+  $('#catSend').disabled=true;m.textContent='올리는 중… 큰 파일은 시간이 걸립니다.';
+  try{let pages=0;if(/\.pdf$/i.test(f.name)){try{await pdfTools();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;pages=d.numPages;d.destroy()}catch{}}
+    const path='promo/catalog/'+fileKey(f);
+    const up=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
+    const {error}=await sb.from('hub_catalogs').insert({kind:$('#catKind').value,title:$('#catTitle').value.trim(),path,size:f.size,pages,created_name:myName||me.name||''});if(error)throw error;
+    $('#catForm').reset();m.textContent='';toast('자료를 올렸습니다.');await loadCats()}
+  catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}finally{$('#catSend').disabled=false}});
+/* 맞춤 카탈로그: 원하는 쪽만 골라 새 PDF 로 만들고, 첫 쪽(표지)에 대리점명·전화번호·담당을 넣는다. 모두 이 기기 안에서 처리 */
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const loadScript=src=>(loadScript.m[src]||=new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>{delete loadScript.m[src];rej(new Error('PDF 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.append(t)}));loadScript.m={};
+async function pdfTools(){await loadScript(PDFJS+'build/pdf.min.js');await loadScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js'}
+let cz=null;
+const czInfo=()=>({org:$('#czOrg').value.trim(),tel:$('#czTel').value.trim(),who:$('#czWho').value.trim(),pos:$('#czPos').value});
+/* 표지에 넣는 상자 그림. 쪽 너비를 1000 으로 본 크기(dw,dh)를 함께 돌려준다 */
+function czStamp(info,scale){const l1=info.org,l2=[info.who&&'담당 '+info.who,info.tel&&'☎ '+info.tel].filter(Boolean).join('    ');if(!l1&&!l2)return null;
+  const F='"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif',f1=`800 40px ${F}`,f2=`600 27px ${F}`;
+  const c=document.createElement('canvas'),x=c.getContext('2d');x.font=f1;const w1=l1?x.measureText(l1).width:0;x.font=f2;const w2=l2?x.measureText(l2).width:0;
+  const dw=Math.min(900,Math.max(360,Math.max(w1,w2)+84)),dh=44+(l1?40:0)+(l1&&l2?14:0)+(l2?27:0);
+  c.width=Math.round(dw*scale);c.height=Math.round(dh*scale);x.scale(scale,scale);
+  x.beginPath();x.roundRect(1.5,1.5,dw-3,dh-3,18);x.fillStyle='rgba(255,255,255,.95)';x.fill();x.lineWidth=2;x.strokeStyle='#111827';x.stroke();
+  x.fillStyle='#111827';x.textAlign='center';x.textBaseline='top';let y=22;
+  if(l1){x.font=f1;x.fillText(l1,dw/2,y,dw-40);y+=40+14}
+  if(l2){x.font=f2;x.fillStyle='#374151';x.fillText(l2,dw/2,y,dw-40)}
+  c.dw=dw;c.dh=dh;return c}
+async function czPage(n,width){const pg=await cz.doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:width/v0.width});
+  const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
+async function czCover(){if(!cz)return;const first=[...cz.sel].sort((a,b)=>a-b)[0],cv=$('#czCover'),x=cv.getContext('2d');
+  $('#czCnt').textContent=`${cz.sel.size} / ${cz.n}쪽 선택`;
+  if(!first){cv.width=cv.height=10;return}
+  const run=cz;if(cz.coverNo!==first){cz.coverNo=first;cz.coverImg=null;const img=await czPage(first,480);if(cz!==run||cz.coverNo!==first)return;cz.coverImg=img}
+  if(!cz.coverImg)return;const im=cz.coverImg;cv.width=im.width;cv.height=im.height;x.drawImage(im,0,0);
+  const info=czInfo(),st=czStamp(info,2);if(!st)return;const w=im.width*Math.min(.9,st.dw/820),h=w*st.dh/st.dw,m=im.height*.04;
+  x.drawImage(st,(im.width-w)/2,info.pos==='top'?m:im.height-h-m,w,h)}
+async function openCustom(c){const d=$('#czDlg'),m=$('#czMsg');cz=null;$('#czPages').innerHTML='';$('#czCnt').textContent='';$('#czMeta').textContent=c.title;$('#czMake').disabled=true;
+  let sv={};try{sv=JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}}catch{}
+  $('#czOrg').value=sv.org??(office?'':me.orgName||'');$('#czTel').value=sv.tel||'';$('#czWho').value=sv.who??(office?'':me.name||'');$('#czPos').value=sv.pos||'bottom';
+  {const cv=$('#czCover');cv.width=cv.height=10}
+  d.showModal();m.textContent='카탈로그를 불러오는 중… 큰 파일은 시간이 걸립니다.';
+  try{await pdfTools();const bytes=await (await fetch(await catUrl(c))).arrayBuffer();
+    const doc=await pdfjsLib.getDocument({data:bytes.slice(0),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+    const run=cz={cat:c,bytes,doc,n:doc.numPages,sel:new Set(Array.from({length:doc.numPages},(_,i)=>i+1)),coverNo:0,coverImg:null};
+    $('#czPages').innerHTML=Array.from({length:cz.n},(_,i)=>`<label class="czp on" data-p="${i+1}"><canvas width="10" height="14"></canvas><input type="checkbox" checked>${i+1}쪽</label>`).join('');
+    m.textContent='';$('#czMake').disabled=false;await czCover();
+    for(let i=1;i<=run.n;i++){if(cz!==run||!d.open)return;const t=await czPage(i,220);if(cz!==run)return;const cv=$(`#czPages [data-p="${i}"] canvas`);if(!cv)return;cv.width=t.width;cv.height=t.height;cv.getContext('2d').drawImage(t,0,0)}
+  }catch(err){m.textContent='카탈로그를 열지 못했습니다: '+(err.message||err)}}
+$('#czClose').onclick=()=>$('#czDlg').close();
+$('#czDlg').addEventListener('close',()=>{try{cz?.doc?.destroy()}catch{}cz=null});
+$('#czPages').addEventListener('change',e=>{const l=e.target.closest('.czp');if(!l||!cz)return;const n=+l.dataset.p;e.target.checked?cz.sel.add(n):cz.sel.delete(n);l.classList.toggle('on',e.target.checked);czCover()});
+const czSetAll=on=>{if(!cz)return;cz.sel=new Set(on?Array.from({length:cz.n},(_,i)=>i+1):[]);$$('#czPages .czp').forEach(l=>{l.classList.toggle('on',on);l.querySelector('input').checked=on});czCover()};
+$('#czAll').onclick=()=>czSetAll(true);$('#czNone').onclick=()=>czSetAll(false);
+['czOrg','czTel','czWho','czPos'].forEach(id=>$('#'+id).addEventListener('input',()=>czCover()));
+$('#czMake').onclick=async()=>{if(!cz)return;const m=$('#czMsg'),info=czInfo(),idx=[...cz.sel].sort((a,b)=>a-b).map(n=>n-1);
+  if(!idx.length){m.textContent='넣을 쪽을 한 쪽 이상 골라주세요.';return}
+  try{localStorage.setItem('hub_promo_me',JSON.stringify(info))}catch{}
+  $('#czMake').disabled=true;m.textContent='만드는 중…';
+  try{const {PDFDocument}=PDFLib,src=await PDFDocument.load(cz.bytes,{ignoreEncryption:true}),out=await PDFDocument.create();
+    (await out.copyPages(src,idx)).forEach(pg=>out.addPage(pg));
+    const st=czStamp(info,3);
+    if(st){const png=await out.embedPng(st.toDataURL('image/png')),pg=out.getPage(0),b=pg.getCropBox(),w=b.width*Math.min(.9,st.dw/820),h=w*st.dh/st.dw,mg=b.height*.04;
+      pg.drawImage(png,{x:b.x+(b.width-w)/2,y:info.pos==='top'?b.y+b.height-h-mg:b.y+mg,width:w,height:h})}
+    out.setTitle(cz.cat.title+(info.org?' - '+info.org:''));
+    const bytes=await out.save();saveBlob(new Blob([bytes],{type:'application/pdf'}),(cz.cat.title+(info.org?'_'+info.org:'')).replace(/[\\/:*?"<>|]/g,' ').trim()+'.pdf');
+    m.textContent=`${idx.length}쪽짜리 맞춤 카탈로그를 내려받았습니다.`}
+  catch(err){m.textContent='만들지 못했습니다: '+(err.message||err)}finally{$('#czMake').disabled=false}};
+
 /* ---------- 업무보드 (사무실 내부) ---------- */
 const WT=[
  {k:'입고',c:'#1f7a4d',d:'들어온 물건',subs:['정상입고','일부입고'],ph:'예) 머랭 4알 4박스, 8알 5박스 입고'},
@@ -2070,6 +2255,30 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .camBtn{flex:none;margin:4px 6px 0 0;white-space:nowrap}
 .xrow{display:grid;grid-template-columns:150px 1fr 140px auto;gap:6px;margin-top:6px}
 .xrow .xa{text-align:right}
+/* 홍보방 */
+#pr-lib h2 small,#pr-room h2 small{display:block;margin-top:4px;font-weight:400}
+#catForm{margin:12px 0 4px;padding:12px;border:1px dashed var(--line);border-radius:12px}
+.catsec{font-weight:700;margin:16px 0 6px}
+.catcard{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.catcard:last-child{border-bottom:0}
+.catcard .ci{flex:none;width:40px;height:48px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:#e5484d;letter-spacing:.3px}
+.catcard .ci.etc{background:#64748b}
+.catcard .cm{flex:1 1 180px;min-width:0}.catcard .cm b{display:block;font-size:15px;word-break:break-all}
+.catcard .cb{display:flex;gap:6px;flex-wrap:wrap}
+#prList .who .hq{font-size:11px;font-weight:700;color:#fff;background:var(--blue,#4f46e5);border-radius:999px;padding:1px 7px;margin-left:4px}
+#prList .who .pdel{border:0;background:transparent;box-shadow:none;min-height:0;padding:0 4px;font-size:12px;color:var(--mute,#6b7280);cursor:pointer;text-decoration:underline}
+#prList.ro{height:auto;max-height:min(70vh,720px)}
+#prList.ro .msg{max-width:100%;width:100%}
+#prList.ro .msg .bub{display:block;border-radius:12px}
+#czDlg{width:min(880px,100vw - 16px)}
+.czgrid{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;align-items:start}
+.czcover{text-align:center}.czcover canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.czpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;max-height:46vh;overflow:auto;padding:4px}
+.czp{display:block;border:2px solid var(--line);border-radius:8px;padding:5px;cursor:pointer;text-align:center;font-size:12.5px;font-weight:600;background:#fff;color:#111827;opacity:.45}
+.czp.on{opacity:1;border-color:var(--blue,#4f46e5)}
+.czp canvas{display:block;width:100%;height:auto;min-height:60px;background:#f3f4f6;border-radius:4px;margin-bottom:4px}
+.czp input{width:auto;min-height:0;margin-right:4px;vertical-align:middle}
+@media(max-width:700px){.czgrid{grid-template-columns:1fr}.czcover canvas{max-width:200px}.czpages{grid-template-columns:repeat(3,minmax(0,1fr));max-height:none}}
 .msg .who .pv{font-size:11px;font-weight:600;color:var(--mute,#6b7280);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:2px}
 .mention button.all{font-weight:700}
 .xpay{position:relative;min-width:0}
@@ -2205,6 +2414,7 @@ nav button[data-tab=board]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 nav button[data-tab=new]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v8M8 12h8'/%3E%3C/svg%3E")}
 nav button[data-tab=office]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 11l3 3 8-8'/%3E%3Cpath d='M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'/%3E%3C/svg%3E")}
 nav button[data-tab=notice]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9'/%3E%3Cpath d='M13.7 21a2 2 0 0 1-3.4 0'/%3E%3C/svg%3E")}
+nav button[data-tab=promo]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z'/%3E%3Cpath d='M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12'/%3E%3C/svg%3E")}
 nav button[data-tab=report]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-7M22 20H2'/%3E%3C/svg%3E")}
 nav button[data-tab=admin]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3Ccircle cx='9' cy='6' r='2' fill='white'/%3E%3Ccircle cx='15' cy='12' r='2' fill='white'/%3E%3Ccircle cx='9' cy='18' r='2' fill='white'/%3E%3C/svg%3E")}
 nav button:hover{background:var(--chip)}
@@ -2555,10 +2765,12 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 }
 /* 업무보드 탭: 휴대폰에서는 이름 아래에 숫자를 두고 같은 너비로 한 줄에 모두 보이게 */
 @media(max-width:700px){
- #wbNav.subnav{display:flex;flex-wrap:nowrap;overflow:visible;width:100%;max-width:none;gap:3px;padding:4px;border-radius:12px}
- #wbNav.subnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:5px 1px;font-size:12px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;line-height:1.15;border-radius:9px}
+ #wbNav.subnav,#prNav.subnav{display:flex;flex-wrap:nowrap;overflow:visible;width:100%;max-width:none;gap:3px;padding:4px;border-radius:12px}
+ #wbNav.subnav button,#prNav.subnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:5px 1px;font-size:12px;font-weight:600;letter-spacing:-.4px;white-space:nowrap;line-height:1.15;border-radius:9px}
  #wbNav.subnav button.hide{display:none}
- #wbNav.subnav button .cnt{margin:0;font-size:13px;font-weight:700;line-height:1}
+ #wbNav.subnav button .cnt,#prNav.subnav button .cnt{margin:0;font-size:13px;font-weight:700;line-height:1}
+ #prNav.subnav button{display:block;white-space:normal;word-break:keep-all;text-align:center;min-height:62px;font-size:11.5px}
+ #prNav.subnav button .cnt{display:block;margin-top:3px}
 }
 /* 요청 유형 버튼: 휴대폰에서는 같은 크기 세 칸으로 줄 맞춤 */
 @media(max-width:700px){

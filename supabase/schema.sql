@@ -552,3 +552,83 @@ create policy hub_payees_all on public.hub_payees for all to authenticated
   using (public.hub_exp_role() <> '') with check (public.hub_exp_role() <> '');
 revoke all on public.hub_payees from anon;
 grant select, insert, update, delete on public.hub_payees to authenticated;
+
+-- ── 홍보방: 전체공지 · 카탈로그/레시피 자료실 · 제품 사양 문의 · 식판 공유 · 개발요청 아이디어 (솔바로 직원과 대리점만) ──
+create or replace function public.hub_is_promo() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists(select 1 from hub_members m join hub_orgs o on o.id = m.org_id
+                where m.user_id = auth.uid() and o.kind in ('office','agency'))
+$$;
+revoke all on function public.hub_is_promo() from public, anon;
+grant execute on function public.hub_is_promo() to authenticated;
+
+create table if not exists public.hub_catalogs(
+  id bigint generated always as identity primary key,
+  kind text not null default '카탈로그' check (kind in ('카탈로그','레시피')),
+  title text not null check (char_length(title) between 1 and 80),
+  note text not null default '',
+  path text not null,
+  size bigint not null default 0,
+  pages int not null default 0,
+  created_name text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table public.hub_catalogs enable row level security;
+create policy hub_catalogs_read on public.hub_catalogs for select to authenticated using (public.hub_is_promo());
+create policy hub_catalogs_ins on public.hub_catalogs for insert to authenticated with check (public.hub_is_office());
+create policy hub_catalogs_upd on public.hub_catalogs for update to authenticated using (public.hub_is_office()) with check (public.hub_is_office());
+create policy hub_catalogs_del on public.hub_catalogs for delete to authenticated using (public.hub_is_office());
+revoke all on public.hub_catalogs from anon;
+grant select, insert, update, delete on public.hub_catalogs to authenticated;
+
+create table if not exists public.hub_promo_msgs(
+  id bigint generated always as identity primary key,
+  room text not null default 'spec' check (room in ('notice','spec','tray','idea')),
+  body text not null default '' check (char_length(body) <= 2000),
+  photo_path text,
+  author_name text not null default '',
+  org_name text not null default '',
+  is_office boolean not null default false,
+  user_id uuid not null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists hub_promo_msgs_room_idx on public.hub_promo_msgs(room, created_at);
+alter table public.hub_promo_msgs enable row level security;
+create policy hub_promo_msgs_read on public.hub_promo_msgs for select to authenticated using (public.hub_is_promo());
+-- 전체공지 방은 본사만 글을 올린다
+create policy hub_promo_msgs_ins on public.hub_promo_msgs for insert to authenticated
+  with check (public.hub_is_promo() and user_id = auth.uid() and (room <> 'notice' or public.hub_is_office()));
+create policy hub_promo_msgs_del on public.hub_promo_msgs for delete to authenticated using (user_id = auth.uid() or public.hub_is_office());
+revoke all on public.hub_promo_msgs from anon;
+grant select, insert, delete on public.hub_promo_msgs to authenticated;
+
+-- 글쓴이의 업체명·본사 여부는 서버가 채운다
+create or replace function public.hub_promo_msgs_bi() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  new.user_id := auth.uid();
+  select o.name, o.kind = 'office' into new.org_name, new.is_office
+    from hub_members m join hub_orgs o on o.id = m.org_id where m.user_id = auth.uid();
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists hub_promo_msgs_bi on public.hub_promo_msgs;
+create trigger hub_promo_msgs_bi before insert on public.hub_promo_msgs
+  for each row execute function public.hub_promo_msgs_bi();
+
+alter publication supabase_realtime add table public.hub_catalogs, public.hub_promo_msgs;
+
+-- 파일: promo/catalog 는 본사만 올리고 지움, promo/chat 은 홍보방 사람 누구나, 읽기는 홍보방 사람 모두. 파일 한도 50MB
+create policy hub_photos_promo_read on storage.objects for select to authenticated
+  using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] = 'promo' and public.hub_is_promo());
+create policy hub_photos_promo_del on storage.objects for delete to authenticated
+  using (bucket_id = 'hub-photos' and (storage.foldername(name))[1] = 'promo' and (storage.foldername(name))[2] = 'catalog' and public.hub_is_office());
+drop policy if exists hub_photos_ins on storage.objects;
+create policy hub_photos_ins on storage.objects for insert to authenticated with check (
+  bucket_id = 'hub-photos' and
+  case
+    when (storage.foldername(name))[1] = 'expense' then (public.hub_exp_role() <> '' and (storage.foldername(name))[2] = (auth.uid())::text)
+    when (storage.foldername(name))[1] = 'promo' then (((storage.foldername(name))[2] = 'catalog' and public.hub_is_office()) or ((storage.foldername(name))[2] = 'chat' and public.hub_is_promo()))
+    else (public.hub_is_office() or (storage.foldername(name))[1] = (public.hub_my_org())::text)
+  end);
+update storage.buckets set file_size_limit = 52428800 where id = 'hub-photos';
