@@ -655,3 +655,84 @@ create policy hub_price_upd on public.hub_price_sheet for update to authenticate
 revoke all on public.hub_price_sheet from anon;
 grant select, update on public.hub_price_sheet to authenticated;
 alter publication supabase_realtime add table public.hub_price_sheet;
+
+-- 단가 작업(원가 포함): 지정된 로그인 아이디만 보고 고친다. 본사 다른 직원·메인관리자도 볼 수 없다
+alter table public.hub_settings add column if not exists price_workers text[] not null default '{}';
+-- update public.hub_settings set price_workers = array['아이디1','아이디2','아이디3'];
+
+create or replace function public.hub_price_worker() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.hub_my_login() = any(price_workers) from hub_settings limit 1), false)
+$$;
+revoke all on function public.hub_price_worker() from public, anon;
+grant execute on function public.hub_price_worker() to authenticated;
+
+create or replace function public.hub_settings_guard_pw() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.price_workers is distinct from old.price_workers and auth.uid() is not null
+     and not coalesce(public.hub_my_login() = nullif(old.main_admin,''), false) then
+    raise exception '단가작업 권한은 메인관리자만 바꿀 수 있습니다.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists hub_settings_guard_pw on public.hub_settings;
+create trigger hub_settings_guard_pw before update on public.hub_settings
+  for each row execute function public.hub_settings_guard_pw();
+
+create table if not exists public.hub_price_work(
+  id int primary key default 1 check (id = 1),
+  title text not null default '',
+  sheets jsonb not null default '[]'::jsonb,
+  updated_name text not null default '',
+  updated_at timestamptz not null default now()
+);
+insert into public.hub_price_work(id) values (1) on conflict do nothing;
+alter table public.hub_price_work enable row level security;
+create policy hub_pwork_read on public.hub_price_work for select to authenticated using (public.hub_price_worker());
+create policy hub_pwork_upd on public.hub_price_work for update to authenticated
+  using (public.hub_price_worker()) with check (public.hub_price_worker());
+revoke all on public.hub_price_work from anon, public;
+grant select, update on public.hub_price_work to authenticated;
+alter publication supabase_realtime add table public.hub_price_work;
+
+-- 칸 하나만 고친다 (여럿이 동시에 고쳐도 서로 덮어쓰지 않게)
+create or replace function public.hub_pw_cell(p_s int, p_r int, p_c int, p_v jsonb, p_who text) returns void
+language plpgsql set search_path = public as $$
+declare sh jsonb; rw jsonb;
+begin
+  if not public.hub_price_worker() then raise exception '권한이 없습니다.'; end if;
+  if p_s < 0 or p_r < 0 or p_c < 0 or p_c > 300 or jsonb_typeof(p_v) not in ('string','number') then raise exception '잘못된 값입니다.'; end if;
+  select sheets into sh from hub_price_work where id = 1 for update;
+  rw := sh->p_s->'rows'->p_r;
+  if rw is null then raise exception '줄이 없습니다. 새로고침해 주세요.'; end if;
+  while jsonb_array_length(rw) <= p_c loop rw := rw || '""'::jsonb; end loop;
+  rw := jsonb_set(rw, array[p_c::text], p_v);
+  update hub_price_work set sheets = jsonb_set(sh, array[p_s::text,'rows',p_r::text], rw),
+    updated_name = coalesce(p_who,''), updated_at = now() where id = 1;
+end $$;
+
+-- 줄 추가(add: p_r 아래에) · 삭제(del)
+create or replace function public.hub_pw_row(p_s int, p_r int, p_op text, p_who text) returns void
+language plpgsql set search_path = public as $$
+declare sh jsonb; hd int;
+begin
+  if not public.hub_price_worker() then raise exception '권한이 없습니다.'; end if;
+  select sheets into sh from hub_price_work where id = 1 for update;
+  if p_s < 0 or p_r < 0 or sh->p_s->'rows'->p_r is null then raise exception '줄이 없습니다. 새로고침해 주세요.'; end if;
+  hd := coalesce((sh->p_s->>'head')::int, 0);
+  if p_op = 'add' then
+    sh := jsonb_insert(sh, array[p_s::text,'rows',p_r::text], '[]'::jsonb, true);
+  elsif p_op = 'del' then
+    if p_r = hd then raise exception '제목 줄은 지울 수 없습니다.'; end if;
+    sh := sh #- array[p_s::text,'rows',p_r::text];
+    if p_r < hd then sh := jsonb_set(sh, array[p_s::text,'head'], to_jsonb(hd - 1)); end if;
+  else raise exception '잘못된 요청입니다.'; end if;
+  sh := jsonb_set(sh, array[p_s::text,'merges'], '[]'::jsonb);
+  update hub_price_work set sheets = sh, updated_name = coalesce(p_who,''), updated_at = now() where id = 1;
+end $$;
+revoke all on function public.hub_pw_cell(int,int,int,jsonb,text), public.hub_pw_row(int,int,text,text) from public, anon;
+grant execute on function public.hub_pw_cell(int,int,int,jsonb,text), public.hub_pw_row(int,int,text,text) to authenticated;
+
+-- 단가작업 권한 열은 로그인한 사용자가 고칠 수 있게 하되, 위 트리거가 메인관리자만 통과시킨다
+grant update (price_workers) on public.hub_settings to authenticated;

@@ -152,6 +152,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
     <button data-tab="promo" id="promoNavBtn" class="hide">홍보방<span id="promoBadge" class="badge hide"></span></button>
     <button data-tab="price" id="priceNavBtn" class="hide">단가표</button>
+    <button data-tab="price" data-pm="work" id="pworkNavBtn" class="hide">단가작업</button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
   </nav></div>
@@ -592,6 +593,12 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <p>요청이나 공지를 <b>메일로 보내기</b> 할 때 쓰는 솔바로 대표 메일입니다. 업체에 보내는 메일에는 참조로 들어가고, 업체가 솔바로에 보내는 메일은 이 주소로 옵니다.</p>
     <div class="row"><input id="coMailIn" type="email" autocomplete="off" placeholder="예: company@example.com" style="flex:1 1 260px"><button class="pri" type="button" id="coMailSave">저장</button><span class="note" id="coMailMsg"></span></div>
   </div>
+  <div class="panel hide" id="pwPanel">
+    <h2>단가작업 권한</h2>
+    <p>원가가 들어 있는 <b>단가작업</b> 메뉴를 쓸 본사 계정을 고릅니다. 체크한 계정에만 메뉴가 보이고, 그 계정만 내용을 보고 고칠 수 있습니다. 이 권한은 메인관리자만 바꿀 수 있습니다.</p>
+    <div id="pwList" class="pwlist"></div>
+    <div class="row"><button class="pri" type="button" id="pwSave">권한 저장</button><span class="note" id="pwMsg"></span></div>
+  </div>
   <div class="panel">
     <h2>부서와 자동 배정</h2>
     <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
@@ -953,7 +960,8 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_promo_msgs'},()=>{if(promoOk())loadPromo()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_catalogs'},()=>{if(promoOk())loadCats()})
-    .on('postgres_changes',{event:'*',schema:'public',table:'hub_price_sheet'},()=>{if(promoOk())loadPrice()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_price_sheet'},()=>{if(promoOk()&&pxMode==='pub')loadPrice()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_price_work'},()=>{if(pxWorker&&pxMode==='work')loadPrice()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
@@ -1058,7 +1066,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='price')loadPrice()});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='price')pxSetMode(b.dataset.pm||'pub')});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
@@ -1535,25 +1543,35 @@ let prRoom='notice',prMsgs=[],cats=[],prSeen={};try{prSeen=JSON.parse(localStora
 /* ── 대리점 단가표: 모든 대리점 공통 한 벌. 본사가 엑셀로 올리고 고치며, 공개하면 대리점이 봄 ── */
 const XLSXJS='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 let xlsxP=null,px=null,pxD=null,pxI=0,pxDirty=false;
+/* pxMode: pub = 대리점 공개용 단가표, work = 지정된 담당자만 보는 단가 작업(원가 포함). work 는 칸을 고치는 즉시 저장되어 여럿이 함께 씀 */
+let pxMode='pub',pxWorker=false,pxStale=false;
+const pxTbl=()=>pxMode==='work'?'hub_price_work':'hub_price_sheet',pxLive=()=>pxMode==='work'&&pxWorker&&!pxD,pxEd=()=>!!pxD||pxLive(),pxWho=()=>myName||me.name||'';
+function pxSetMode(m){pxFlush();if(m==='work'&&!pxWorker)m='pub';if(m!==pxMode){pxMode=m;pxD=null;pxDirty=false;px=null;pxI=0;pxStale=false;$('#pxQ').value=''}drawPrice();loadPrice()}
+async function pxPush(r,c,v){const {error}=await sb.rpc('hub_pw_cell',{p_s:pxI,p_r:r,p_c:c,p_v:v,p_who:pxWho()});if(error){toast('저장하지 못했습니다: '+error.message);pxStale=true}
+  if(pxStale&&!$('#pxTable .ed')){pxStale=false;loadPrice()}}
+async function pxRowOp(r,op){const {error}=await sb.rpc('hub_pw_row',{p_s:pxI,p_r:r,p_op:op,p_who:pxWho()});if(error)toast('처리하지 못했습니다: '+error.message);await loadPrice();
+  if(!error&&op==='add'){const n=$(`#pxTable tr[data-r="${r+1}"] [data-c="0"]`);if(n)pxOpen(n)}}
 const xlsxLib=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const t=document.createElement('script');t.src=XLSXJS;t.onload=()=>res(window.XLSX);
   t.onerror=()=>{xlsxP=null;t.remove();rej(new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.append(t)}));
 const pxCur=()=>pxD||px,pxSh=()=>(pxCur()?.sheets||[])[pxI];
 const pxFmt=(v,cm)=>typeof v==='number'?(cm?v.toLocaleString('ko-KR',{maximumFractionDigits:4}):String(v)):String(v??'');
 const pxLen=v=>[...String(v??'')].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?2:1),0)+2;
-async function initPrice(){const ok=promoOk();pxD=null;px=null;pxI=0;$('#priceNavBtn').classList.toggle('hide',!ok);if(ok)await loadPrice()}
-async function loadPrice(){if(pxD||!promoOk())return;const {data,error}=await sb.from('hub_price_sheet').select('*').eq('id',1).maybeSingle();if(error){console.warn(error);return}
-  if(pxD)return;px=data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
-function drawPrice(){const d=pxCur(),ed=!!pxD,shs=d?.sheets||[],has=shs.length>0,sh=shs[pxI],q=$('#pxQ').value.trim().toLowerCase(),H=(id,off)=>$(id).classList.toggle('hide',off);
-  H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has);H('#pxHint',!ed);H('#pxXls',!has);H('#pxQ',!has);
-  $('#pxShared').checked=!!px?.shared;$('#pxTitle').textContent=(has&&d.title)||'대리점 단가표';
-  $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';
+async function initPrice(){const ok=promoOk();pxD=null;px=null;pxI=0;pxMode='pub';pxWorker=false;$('#priceNavBtn').classList.toggle('hide',!ok);$('#pworkNavBtn').classList.add('hide');
+  if(office){const {data}=await sb.rpc('hub_price_worker');pxWorker=data===true;$('#pworkNavBtn').classList.toggle('hide',!pxWorker)}if(ok)await loadPrice()}
+async function loadPrice(){if(pxD||!promoOk())return;if($('#pxTable .ed')){pxStale=true;return}const m=pxMode,{data,error}=await sb.from(pxTbl()).select('*').eq('id',1).maybeSingle();if(error){console.warn(error);return}
+  if(pxD||m!==pxMode)return;if($('#pxTable .ed')){pxStale=true;return}px=data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
+function drawPrice(){const d=pxCur(),ed=!!pxD,wk=pxMode==='work',can=pxEd(),shs=d?.sheets||[],has=shs.length>0,sh=shs[pxI],q=$('#pxQ').value.trim().toLowerCase(),H=(id,off)=>$(id).classList.toggle('hide',off);
+  H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has||wk);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has||wk);H('#pxHint',!can||(!ed&&!has));
+  $('#pxHint').textContent=ed?'아직 저장 전입니다. 칸을 누르면 고칠 수 있고, Enter 는 아래 칸, Tab 은 옆 칸으로 갑니다. 줄 앞의 ＋ 는 아래에 줄 추가, × 는 줄 삭제입니다. 다 본 뒤 [저장]을 눌러야 반영됩니다.':'칸을 눌러 고치면 바로 저장되고, 함께 보는 사람 화면에도 곧 반영됩니다. Enter 는 아래 칸, Tab 은 옆 칸, 줄 앞의 ＋ 는 줄 추가, × 는 줄 삭제입니다.';H('#pxXls',!has);H('#pxQ',!has);
+  $('#pxShared').checked=!!px?.shared;$('#pxTitle').textContent=(wk?'단가 작업 · ':'')+((has&&d.title)||(wk?'비공개':'대리점 단가표'));
+  $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${wk?'':office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';if(wk&&!ed)$('#pxMeta').textContent+=($('#pxMeta').textContent?' · ':'')+'지정된 담당자만 볼 수 있습니다';
   H('#pxSheets',shs.length<2);$('#pxSheets').innerHTML=shs.map((x,i)=>`<button type="button" data-i="${i}" class="${i===pxI?'on':''}">${esc(x.name||'시트'+(i+1))}</button>`).join('');
-  H('#pxWrap',!sh);H('#pxEmpty',!!sh);$('#pxTable').classList.toggle('edit',ed);
-  if(!sh){$('#pxEmpty').textContent=office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';return}
+  H('#pxWrap',!sh);H('#pxEmpty',!!sh);$('#pxTable').classList.toggle('edit',can);
+  if(!sh){$('#pxTable').innerHTML='';$('#pxEmpty').textContent=wk?'아직 올린 작업용 단가표가 없습니다. 위에서 지금 쓰시는 단가 엑셀 파일을 올려 주세요.':office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';return}
   const rows=sh.rows,h=sh.head||0,nc=Math.max(1,...rows.map(r=>r.length));let shown=0;
   $('#pxTable').innerHTML=rows.map((r,i)=>{if(q&&i>h&&!r.some(v=>String(v).toLowerCase().includes(q)))return'';if(i>h)shown++;const tag=i===h?'th':'td';let c='';
     for(let k=0;k<nc;k++){const v=r[k]??'';c+=`<${tag} data-c="${k}"${typeof v==='number'?' class="num"':''}>${esc(pxFmt(v,sh.comma?.[k]))}</${tag}>`}
-    return `<tr data-r="${i}"${i<h?' class="pre"':''}>${ed?`<${tag} class="ops"><button type="button" class="ghost" data-add title="아래에 줄 추가" aria-label="아래에 줄 추가">＋</button>${i===h?'':'<button type="button" class="ghost" data-del title="이 줄 삭제" aria-label="이 줄 삭제">×</button>'}</${tag}>`:''}${c}</tr>`}).join('');
+    return `<tr data-r="${i}"${i<h?' class="pre"':''}>${can?`<${tag} class="ops"><button type="button" class="ghost" data-add title="아래에 줄 추가" aria-label="아래에 줄 추가">＋</button>${i===h?'':'<button type="button" class="ghost" data-del title="이 줄 삭제" aria-label="이 줄 삭제">×</button>'}</${tag}>`:''}${c}</tr>`}).join('');
   $('#pxCount').textContent=(q?'찾은 ':'')+shown.toLocaleString('ko-KR')+'줄'}
 $('#pxQ').addEventListener('input',()=>{pxFlush();clearTimeout(drawPrice.t);drawPrice.t=setTimeout(drawPrice,150)});
 $('#pxSheets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;pxFlush();pxI=+b.dataset.i;drawPrice()});
@@ -1580,8 +1598,9 @@ $('#pxFile').addEventListener('change',async()=>{const f=$('#pxFile').files[0],m
 $('#pxEdit').onclick=()=>{if(!px?.sheets?.length)return;pxD=JSON.parse(JSON.stringify({title:px.title,sheets:px.sheets}));pxDirty=false;drawPrice()};
 $('#pxCancel').onclick=()=>{if(pxDirty&&!confirm('저장하지 않은 내용을 버릴까요?'))return;pxD=null;pxDirty=false;drawPrice();loadPrice()};
 $('#pxSave').onclick=async()=>{if(!pxD)return;pxFlush();
+  if(pxMode==='work'&&px?.sheets?.length&&!confirm('지금 함께 작업 중인 표 전체를 올린 파일로 바꿉니다. 계속할까요?'))return;
   if(JSON.stringify(pxD.sheets).length>6e6){toast('단가표가 너무 커서 저장할 수 없습니다.');return}
-  $('#pxSave').disabled=true;const {data,error}=await sb.from('hub_price_sheet').update({title:pxD.title,sheets:pxD.sheets,updated_name:myName||me.name||'',updated_at:new Date().toISOString()}).eq('id',1).select().maybeSingle();$('#pxSave').disabled=false;
+  $('#pxSave').disabled=true;const {data,error}=await sb.from(pxTbl()).update({title:pxD.title,sheets:pxD.sheets,updated_name:myName||me.name||'',updated_at:new Date().toISOString()}).eq('id',1).select().maybeSingle();$('#pxSave').disabled=false;
   if(error||!data){toast('저장하지 못했습니다: '+(error?.message||'권한이 없습니다.'));return}
   px=data;pxD=null;pxDirty=false;toast('단가표를 저장했습니다.');drawPrice()};
 $('#pxShared').addEventListener('change',async e=>{const on=e.target.checked;
@@ -1590,20 +1609,22 @@ $('#pxShared').addEventListener('change',async e=>{const on=e.target.checked;
   if(error||!data){e.target.checked=!on;toast('바꾸지 못했습니다: '+(error?.message||'권한이 없습니다.'));return}
   px=data;toast(on?'대리점에 공개했습니다.':'대리점에서 볼 수 없게 했습니다.');drawPrice()});
 /* 칸 고치기. 창이 뒤에 있으면 focusout 이 오지 않으므로 열린 칸은 pxFlush 로 직접 반영 */
-function pxFlush(){const td=$('#pxTable .ed');if(td&&pxD)pxCommit(td)}
+function pxFlush(){const td=$('#pxTable .ed');if(td&&pxEd())pxCommit(td)}
 function pxOpen(td){pxFlush();const sh=pxSh(),v=sh.rows[+td.parentNode.dataset.r]?.[+td.dataset.c]??'';td.textContent=String(v);td.contentEditable='true';try{td.contentEditable='plaintext-only'}catch{}
   td.classList.add('ed');td.focus();const g=getSelection();g.selectAllChildren(td)}
 function pxCommit(td){const sh=pxSh(),r=+td.parentNode.dataset.r,c=+td.dataset.c,t=td.textContent.replace(/\u00a0/g,' ').trim();
   const num=/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t)&&!/^-?0\d/.test(t)&&t.replace(/\D/g,'').length<=15,v=num?Number(t.replace(/,/g,'')):t;
-  const row=sh.rows[r]||(sh.rows[r]=[]);while(row.length<c)row.push('');if((row[c]??'')!==v){row[c]=v;pxDirty=true}
+  const row=sh.rows[r]||(sh.rows[r]=[]);while(row.length<c)row.push('');if((row[c]??'')!==v){row[c]=v;if(pxLive())pxPush(r,c,v);else pxDirty=true}else if(pxStale&&pxLive())setTimeout(()=>{if(pxStale&&!$('#pxTable .ed')){pxStale=false;loadPrice()}},0)
   if(num&&t.includes(',')){sh.comma=sh.comma||[];sh.comma[c]=true}
   td.contentEditable='false';td.classList.remove('ed');td.classList.toggle('num',typeof v==='number');td.textContent=pxFmt(v,sh.comma?.[c])}
 function pxMove(td,dr,dc){let tr=td.parentNode,c=+td.dataset.c+dc;if(dr)tr=dr>0?tr.nextElementSibling:tr.previousElementSibling;pxFlush();const n=tr?.querySelector(`[data-c="${c}"]`);if(n)pxOpen(n)}
-$('#pxTable').addEventListener('click',e=>{if(!pxD)return;const sh=pxSh(),tr=e.target.closest('tr');if(!tr)return;if(!e.target.closest('.ed'))pxFlush();const r=+tr.dataset.r;
+$('#pxTable').addEventListener('click',e=>{if(!pxEd())return;const sh=pxSh(),tr=e.target.closest('tr');if(!tr)return;if(!e.target.closest('.ed'))pxFlush();const r=+tr.dataset.r;
+  if(pxLive()&&e.target.closest('[data-add]')){pxRowOp(r,'add');return}
+  if(pxLive()&&e.target.closest('[data-del]')){if(confirm('이 줄을 지울까요? 함께 보는 사람 화면에서도 지워집니다.'))pxRowOp(r,'del');return}
   if(e.target.closest('[data-add]')){sh.rows.splice(r+1,0,[]);sh.merges=[];pxDirty=true;drawPrice();const n=$(`#pxTable tr[data-r="${r+1}"] [data-c="0"]`);if(n)pxOpen(n);return}
   if(e.target.closest('[data-del]')){sh.rows.splice(r,1);if(r<(sh.head||0))sh.head--;sh.merges=[];pxDirty=true;drawPrice();return}
   const td=e.target.closest('[data-c]');if(td&&!td.isContentEditable)pxOpen(td)});
-$('#pxTable').addEventListener('focusout',e=>{const td=e.target.closest?.('[data-c]');if(td&&pxD&&td.isContentEditable)pxCommit(td)});
+$('#pxTable').addEventListener('focusout',e=>{const td=e.target.closest?.('[data-c]');if(td&&pxEd()&&td.isContentEditable)pxCommit(td)});
 $('#pxTable').addEventListener('keydown',e=>{const td=e.target.closest?.('[data-c]');if(!td||!td.isContentEditable||e.isComposing)return;
   if(e.key==='Enter'){e.preventDefault();pxMove(td,e.shiftKey?-1:1,0)}
   else if(e.key==='Tab'){e.preventDefault();pxMove(td,0,e.shiftKey?-1:1)}
@@ -1620,6 +1641,16 @@ $('#pxXls').onclick=async()=>{const d=pxCur();if(!d?.sheets?.length)return;pxFlu
     const name=`${(d.title||'대리점 단가표').replace(/[\\\/:*?"<>|]/g,' ')}_${ymd(new Date()).replace(/-/g,'')}.xlsx`;
     saveBlob(new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name);toast('엑셀로 저장했습니다: '+name)}
   catch(err){toast('엑셀로 저장하지 못했습니다: '+(err.message||err))}};
+
+/* 단가작업 권한: 메인관리자가 본사 계정 중에서 고름 (서버도 메인관리자만 바꾸게 막음) */
+async function loadPw(){const boss=isBoss();$('#pwPanel').classList.toggle('hide',!boss);if(!boss)return;$('#pwMsg').textContent='';
+  const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('price_workers').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
+  const cur=st?.price_workers||[],rows=(ms||[]).map(m=>({id:m.login_id,name:m.name,ok:true}));cur.forEach(id=>{if(!rows.some(r=>r.id===id))rows.push({id,name:'',ok:false})});
+  $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)?' checked':''}><b>${esc(r.name||r.id)}</b><span class="note">${esc(r.id)}${r.id===mainAdmin?' · 메인관리자':''}${r.ok?'':' · 아직 가입 전 (같은 아이디로 가입하면 바로 적용)'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
+$('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.value),m=$('#pwMsg');m.textContent='저장하는 중…';
+  const {data,error}=await sb.from('hub_settings').update({price_workers:ids}).eq('id',1).select('price_workers');
+  if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'.');return}
+  await initPrice();await loadPw();m.textContent=`저장했습니다. 단가작업 담당 ${ids.length}명`};
 
 const promoOk=()=>!!me&&(office||me.kind==='agency');
 const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
@@ -2151,7 +2182,7 @@ function renderStats(){if(!office)return;
 
 /* ---------- admin ---------- */
 let members=[];
-async function loadAdmin(){$('#coMailIn').value=coMail;await loadOrgs();
+async function loadAdmin(){$('#coMailIn').value=coMail;loadPw();await loadOrgs();
   const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();drawBoss();loadSignups()}
 function drawBoss(){const l=members.filter(m=>orgMap[m.org_id]?.kind==='office'),can=!mainAdmin||isBoss();
   $('#bossSel').innerHTML='<option value="">지정 안 함</option>'+l.map(m=>`<option value="${esc(m.login_id)}"${m.login_id===mainAdmin?' selected':''}>${esc(m.name||'')} (${esc(m.login_id)})</option>`).join('')+(mainAdmin&&!l.some(m=>m.login_id===mainAdmin)?`<option value="${esc(mainAdmin)}" selected>${esc(mainAdmin)}</option>`:'');
@@ -2439,7 +2470,9 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 #prList.ro .msg{max-width:100%;width:100%}
 #prList.ro .msg .bub{display:block;border-radius:12px}
 #czDlg,#pvDlg{width:min(880px,100vw - 16px)}
+nav button[data-pm=work]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")!important}
 nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}
+.pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}
 .pxtools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
 .pxtools #pxQ{flex:1 1 200px;min-width:0}
 .pxup{display:flex;flex-direction:column;gap:4px;font-weight:600;flex:1 1 240px;min-width:0}.pxup input{min-width:0;max-width:100%}
