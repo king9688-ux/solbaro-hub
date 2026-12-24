@@ -2954,7 +2954,10 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #prForm:focus-within,#chatForm.composer:focus-within{border-color:var(--ink)}
 #prForm textarea,#chatForm textarea{display:block;width:100%;border:0;background:transparent;box-shadow:none;outline:0;padding:4px 2px;resize:none;min-height:52px}
 #prForm .row,#chatForm .row:last-of-type{margin-top:6px;padding-top:8px;border-top:1px solid var(--line);align-items:center}
-#prForm input[type=file],#chatForm input[type=file]{border:0;background:transparent;padding:0;font-size:13px;color:var(--mute)}
+#prForm input[type=file],#chatForm input[type=file]{border:0!important;box-shadow:none!important;outline:0;background:transparent!important;padding:0!important;margin:0;height:auto;min-height:0;border-radius:0;font-size:13px;line-height:34px;color:var(--mute);overflow:visible}
+#prForm input[type=file]::file-selector-button,#chatForm input[type=file]::file-selector-button{margin:0 10px 0 0;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;line-height:32px;cursor:pointer}
+#prForm input[type=file]::file-selector-button:hover,#chatForm input[type=file]::file-selector-button:hover{background:var(--chip,#eef0f3)}
+#prForm .row,#chatForm .row:last-of-type{gap:10px}
 #prForm #prMsg:empty,#chatForm #chatMsg:empty{display:none}
 #pr-room.galmode #prForm{margin-top:0}
 #prList .pph{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
