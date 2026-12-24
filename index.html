@@ -483,7 +483,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 </dialog>
 
 <dialog id="mkDlg">
-  <div class="dh"><div><h2>카탈로그 만들기</h2><div class="note">왼쪽 자료를 끌어다 놓거나 눌러서 모으고, 대리점 정보 칸은 미리보기에서 원하는 자리로 끌어 놓으세요.</div></div><button class="ghost" id="mkClose" type="button">닫기</button></div>
+  <div class="dh"><div><h2>카탈로그 만들기</h2><div class="note">왼쪽 자료를 끌어다 놓거나 눌러서 모으고, 뺄 때는 밖으로 끌어내거나 × 를 누르세요. 대리점 정보 칸은 미리보기에서 원하는 자리로 끌어 놓으세요.</div></div><button class="ghost" id="mkClose" type="button">닫기</button></div>
   <div class="db">
     <div class="mkgrid">
       <div class="mkcol"><b>자료 <span class="note" id="mkSrcN"></span></b><div id="mkSrc" class="mksrc"></div></div>
@@ -1855,8 +1855,11 @@ $('#mkSrc').addEventListener('click',e=>{const f=e.target.closest('.mks');if(f)m
 $('#mkSrc').addEventListener('dragstart',e=>{const f=e.target.closest('.mks');if(f){e.dataTransfer.setData('text/plain','src:'+f.dataset.id);e.dataTransfer.effectAllowed='copy'}});
 $('#mkTray').addEventListener('click',e=>{const t=e.target.closest('.mkt');if(!t)return;const i=+t.dataset.i,b=e.target.closest('button');
   if(b?.dataset.mv)mkMove(i,i+ +b.dataset.mv);else if(b&&'rm' in b.dataset){mk.items.splice(i,1);mkDrawTray()}else{mk.sel=i;mkDrawTray()}});
-$('#mkTray').addEventListener('dragstart',e=>{const t=e.target.closest('.mkt');if(t){e.dataTransfer.setData('text/plain','tray:'+t.dataset.i);e.dataTransfer.effectAllowed='move';setTimeout(()=>t.classList.add('drag'),0)}});
-$('#mkTray').addEventListener('dragend',()=>$$('#mkTray .drag').forEach(x=>x.classList.remove('drag')));
+$('#mkTray').addEventListener('dragstart',e=>{const t=e.target.closest('.mkt');if(t){e.dataTransfer.setData('text/plain','tray:'+t.dataset.i);e.dataTransfer.effectAllowed='move';mk.dragI=+t.dataset.i;setTimeout(()=>{t.classList.add('drag');$('#mkDlg').classList.add('pulling')},0)}});
+$('#mkTray').addEventListener('dragend',()=>{mk.dragI=null;$('#mkDlg').classList.remove('pulling');$$('#mkTray .drag').forEach(x=>x.classList.remove('drag'))});
+/* 내 카탈로그에서 끌어다 바깥(자료 칸 등)에 놓으면 빠짐 */
+$('#mkDlg').addEventListener('dragover',e=>{if(mk.dragI!=null&&!e.target.closest('#mkTray')){e.preventDefault();e.dataTransfer.dropEffect='move'}});
+$('#mkDlg').addEventListener('drop',e=>{if(mk.dragI==null||e.target.closest('#mkTray'))return;e.preventDefault();const i=mk.dragI;mk.dragI=null;$('#mkDlg').classList.remove('pulling');if(i<mk.items.length){mk.items.splice(i,1);mkDrawTray()}});
 $('#mkTray').addEventListener('dragover',e=>{e.preventDefault();$('#mkTray').classList.add('over')});
 $('#mkTray').addEventListener('dragleave',e=>{if(!$('#mkTray').contains(e.relatedTarget))$('#mkTray').classList.remove('over')});
 $('#mkTray').addEventListener('drop',e=>{e.preventDefault();$('#mkTray').classList.remove('over');const d=e.dataTransfer.getData('text/plain')||'',t=e.target.closest('.mkt');let at=mk.items.length;
@@ -2629,6 +2632,9 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .mks img,.mkt img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;pointer-events:none}
 .mks figcaption{font-size:11.5px;line-height:1.3;padding:4px 5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mks.in::after{content:"담음";position:absolute;top:4px;right:4px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:var(--ink);color:var(--canvas)}
+.mkcol{position:relative}
+#mkDlg.pulling .mksrc{outline:2px dashed #dc2626;outline-offset:-2px}
+#mkDlg.pulling .mksrc::after{content:"여기에 놓으면 카탈로그에서 빠집니다";position:absolute;left:8px;right:8px;top:36px;z-index:2;padding:10px;border-radius:8px;background:#dc2626;color:#fff;font-size:13.5px;font-weight:700;text-align:center;pointer-events:none}
 .mkt.on{outline:2px solid var(--ink);outline-offset:-2px}.mkt.drag{opacity:.4}
 .mkt .no{position:absolute;top:4px;left:4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:rgba(17,24,39,.82);color:#fff;font-size:11.5px;font-weight:700;line-height:20px;text-align:center}
 .mkt .tb{display:flex;border-top:1px solid var(--line)}
