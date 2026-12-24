@@ -251,6 +251,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <section id="tab-office" class="hide">
   <div class="subnav" id="wbNav">
     <button type="button" data-v="req" class="on">요청함 <span class="cnt" id="wbOpenCnt"></span></button>
+    <button type="button" data-v="snt" title="아직 안 읽은 직원 공지 수">직원 공지 <span class="cnt" id="sntCnt"></span></button>
     <button type="button" data-v="stock" title="답변을 기다리는 재고 질문 수">재고 확인 <span class="cnt" id="stockCnt"></span></button>
     <button type="button" data-v="day" title="오늘 등록된 업무 수">일일 요약 <span class="cnt" id="dayCnt"></span></button>
     <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
@@ -307,6 +308,19 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <div class="kpis" id="wbKpis"></div>
       <div id="wbSum" class="sumtxt"></div>
     </div>
+  </div>
+
+  <div id="wv-snt" class="hide">
+    <form class="panel" id="sntForm" autocomplete="off">
+      <h2>직원 공지 <small>솔바로 직원만 볼 수 있습니다</small></h2>
+      <p>본사 직원에게 알릴 내용을 올립니다. 대리점·제조원·물류에는 보이지 않습니다.</p>
+      <label class="f"><span>제목</span><input id="sntTitle" required maxlength="120" placeholder="예) 12/31(목) 오후 3시 종무식"></label>
+      <label class="f" style="margin-top:12px"><span>내용</span><textarea id="sntText" rows="3" placeholder="자세한 안내 내용"></textarea></label>
+      <label class="f" style="margin-top:12px"><span>파일 첨부 (선택 · 30MB까지)</span><input id="sntFiles" type="file" multiple></label>
+      <div class="row"><label class="chk"><input type="checkbox" id="sntPin">맨 위에 고정</label></div>
+      <div class="row"><button class="pri" type="submit" id="sntSend">공지 올리기</button><span class="note" id="sntMsg"></span></div>
+    </form>
+    <div class="panel"><h2>올라온 공지 <small id="sntSub"></small></h2><div id="sntList"></div></div>
   </div>
 
   <div id="wv-chat" class="hide">
@@ -1059,8 +1073,8 @@ async function loadTickets(silent){
 function meAlert(){let parts=[],go='news';
   if(office){const w=myName?wb.filter(b=>b.status==='요청'&&isMine(b.to_name)).length:0,u=myName?tickets.filter(t=>unread(t)&&mineT(t)).length:0;
     if(w)parts.push('나에게 온 업무 '+w+'건');if(chatMention)parts.push('나를 부른 대화 '+chatMention+'건');if(u)parts.push('내 담당 새 소식 '+u+'건');
-    const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
-    go=w?'wb':chatMention?'chat':xn?'exp':'news'}
+    const sn=sntNew().length;if(sn)parts.push('새 직원 공지 '+sn+'건');const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
+    go=w?'wb':chatMention?'chat':xn?'exp':sn&&!u?'snt':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
   const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length);
   const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot,parts.join(' · '))}
@@ -1095,7 +1109,7 @@ if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator
 const sndDraw=()=>{$('#sndBtn').textContent=sndOn?'알림 소리 켜짐':'알림 소리 꺼짐'};sndDraw();
 $('#sndBtn').onclick=()=>{sndOn=!sndOn;try{localStorage.setItem('hub_sound',sndOn?'1':'0')}catch{};sndDraw();if(sndOn)chime(true);toast(sndOn?'알림 소리를 켰습니다.':'알림 소리를 껐습니다.')};
 $('#meAlert').onclick=()=>{const go=$('#meAlert').dataset.go;
-  if(go==='wb'||go==='chat'||go==='exp'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
+  if(go==='wb'||go==='chat'||go==='exp'||go==='snt'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
   $('#tabs [data-tab=board]').click();
   if(go==='notice'){$('#noticeTile').scrollIntoView({behavior:'smooth',block:'center'});return}
   F.quick='새소식';if(office&&myName){F.who='@me';$('#fWho').value='@me'}renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
@@ -1457,12 +1471,32 @@ const tgtName=n=>n.target==='org'?(orgMap[n.target_org]?.name||'업체 한 곳')
 async function loadNotices(){
   const [a,b]=await Promise.all([sb.from('hub_notices').select('*').order('created_at',{ascending:false}).limit(200),
     office?sb.from('hub_notice_reads').select('*'):sb.from('hub_notice_reads').select('*').eq('org_id',me.org)]);
-  notices=(a.data||[]).filter(forMe);reads=b.data||[];
+  const all=a.data||[];sNotices=office?all.filter(n=>n.target==='office'):[];notices=all.filter(n=>n.target!=='office'&&forMe(n));reads=b.data||[];
   const fp=notices.flatMap(n=>n.files||[]).filter(x=>!ntcUrls[x]);
   if(fp.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(fp,3600);(data||[]).forEach(x=>{if(x.signedUrl)ntcUrls[x.path]=x.signedUrl})}
-  renderNoticeTile();if(office)renderNotices();meAlert();
+  renderNoticeTile();if(office){renderNotices();renderSnt()}meAlert();
 }
 let ntcUrls={};
+/* 직원 공지: 업무보드 안에서 본사 직원끼리만 보는 공지 (hub_notices 의 target='office'). 읽음은 이 기기에서 이름별로 기억 */
+let sNotices=[];
+const sntKey=()=>'hub_snt_read_'+(me?.login||'')+'_'+(myName||''),sntWho=()=>me.orgName+(myName?' '+myName:'');
+const sntSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem(sntKey())||'[]'))}catch{return new Set()}};
+const sntNew=()=>{const r=sntSeen(),w=sntWho();return sNotices.filter(n=>!r.has(n.id)&&n.author_name!==w)};
+function renderSnt(){const nw=new Set(sntNew().map(n=>n.id));$('#sntCnt').textContent=nw.size||'';$('#sntCnt').classList.toggle('new',!!nw.size);$('#sntSub').textContent=sNotices.length?sNotices.length+'건':'';
+  const open=new Set($$('#sntList details[open]').map(d=>+d.dataset.n));
+  $('#sntList').innerHTML=[...sNotices].sort((a,b)=>(b.pinned-a.pinned)||(new Date(b.created_at)-new Date(a.created_at))).map(n=>`<details class="ntc ${nw.has(n.id)?'new':''}" data-n="${n.id}"${open.has(n.id)?' open':''}><summary>${n.pinned?'<span class="tag t">고정</span> ':''}${nw.has(n.id)?'<span class="tag u">NEW</span> ':''}<b>${esc(n.title)}</b><span class="note"> · ${esc(n.author_name||'')} · ${tm(n.created_at)}</span></summary>
+    ${n.body?`<p style="white-space:pre-wrap">${esc(n.body)}</p>`:''}${ntcFiles(n)}<div class="row"><button type="button" class="ghost sm" data-spin="${n.id}">${n.pinned?'고정 풀기':'맨 위에 고정'}</button><button type="button" class="ghost sm" data-sdel="${n.id}">삭제</button></div></details>`).join('')||'<p class="note">올라온 직원 공지가 없습니다.</p>'}
+$('#sntList').addEventListener('toggle',e=>{const d=e.target;if(!d.open||!d.dataset.n||VIEW)return;const r=sntSeen(),id=+d.dataset.n;if(r.has(id))return;r.add(id);try{localStorage.setItem(sntKey(),JSON.stringify([...r].slice(-300)))}catch{}
+  d.classList.remove('new');d.querySelector('.tag.u')?.remove();const n=sntNew().length;$('#sntCnt').textContent=n||'';$('#sntCnt').classList.toggle('new',!!n);meAlert()},true);
+$('#sntList').addEventListener('click',async e=>{const pb=e.target.closest('[data-spin]'),db=e.target.closest('[data-sdel]');
+  if(pb){const n=sNotices.find(x=>x.id===+pb.dataset.spin);if(!n)return;const {error}=await sb.from('hub_notices').update({pinned:!n.pinned}).eq('id',n.id);if(error)toast('바꾸지 못했습니다: '+error.message);loadNotices();return}
+  if(!db)return;if(db.dataset.c!=='1'){db.dataset.c='1';db.textContent='한 번 더 누르면 삭제됩니다';return}
+  const {error}=await sb.from('hub_notices').delete().eq('id',+db.dataset.sdel);if(error)toast('삭제하지 못했습니다: '+error.message);loadNotices()});
+$('#sntForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#sntMsg');if(!myName){m.textContent='먼저 위쪽에서 내 이름을 골라주세요.';return}
+  const row={title:$('#sntTitle').value.trim(),body:$('#sntText').value.trim(),target:'office',target_org:null,pinned:$('#sntPin').checked,author_name:sntWho(),files:[]};if(!row.title)return;
+  $('#sntSend').disabled=true;m.textContent='올리는 중…';
+  try{for(const f of $('#sntFiles').files)row.files.push(await putFile('notice/'+today(),f));const {error}=await sb.from('hub_notices').insert(row);if(error)throw error;$('#sntForm').reset();m.textContent='직원 공지를 올렸습니다.';loadNotices()}
+  catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}finally{$('#sntSend').disabled=false}});
 const ntcFiles=n=>(n.files||[]).length?`<div class="photos">${n.files.map(x=>att(x,ntcUrls[x])).join('')}</div>`:'';
 const isRead=n=>reads.some(r=>r.notice_id===n.id&&r.org_id===me.org);
 function renderNoticeTile(){
@@ -2011,7 +2045,7 @@ function wbStaff(){
   const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;$('#wbTo').title='개인을 고르면 그 사람과 나에게만 보입니다. 부서나 누구든을 고르면 모두에게 보입니다.';
   $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
-function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();
+function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','snt','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();
   if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
 $('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
 

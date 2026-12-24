@@ -745,3 +745,7 @@ create or replace function public.hub_price_worker() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select public.hub_my_login() = any(price_workers) or public.hub_my_login() = nullif(main_admin,'') from hub_settings limit 1), false)
 $$;
+
+-- 직원 공지: 업무보드에서 본사 직원끼리만 보는 공지 (target='office'). 읽기 정책상 본사 계정만 볼 수 있음
+alter table hub_notices drop constraint if exists hub_notices_target_check;
+alter table hub_notices add constraint hub_notices_target_check check (target in ('all','agency','factory','logistics','org','office'));
