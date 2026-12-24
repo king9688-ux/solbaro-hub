@@ -434,6 +434,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   </div>
   <div class="panel hide" id="pr-lib">
     <h2>카탈로그·레시피 공유 <small class="note">본사가 올린 자료를 언제든 내려받을 수 있습니다. PDF 카탈로그는 원하는 쪽만 골라 표지에 대리점 정보를 넣어 받을 수 있습니다.</small></h2>
+    <div class="mkentry"><button type="button" class="pri" id="mkOpen">카탈로그 만들기</button><span class="note">올라온 사진 자료를 골라 모으고 대리점명·담당자·전화번호를 넣어, 우리 대리점용 카탈로그(PDF)로 만들어 출력합니다.</span></div>
     <form id="catForm" class="off-only" autocomplete="off">
       <div class="grid">
         <label class="f"><span>구분</span><select id="catKind"><option>카탈로그</option><option>레시피</option></select></label>
@@ -479,6 +480,29 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <dialog id="pvDlg">
   <div class="dh"><div><h2 id="pvTitle">미리보기</h2><div class="note" id="pvMeta"></div></div><span style="display:flex;gap:6px;flex:none"><button class="pri" id="pvDl" type="button">내려받기</button><button class="ghost" id="pvClose" type="button">닫기</button></span></div>
   <div class="db"><div id="pvBody" class="pvbody"></div></div>
+</dialog>
+
+<dialog id="mkDlg">
+  <div class="dh"><div><h2>카탈로그 만들기</h2><div class="note">왼쪽 자료를 끌어다 놓거나 눌러서 모으고, 대리점 정보 칸은 미리보기에서 원하는 자리로 끌어 놓으세요.</div></div><button class="ghost" id="mkClose" type="button">닫기</button></div>
+  <div class="db">
+    <div class="mkgrid">
+      <div class="mkcol"><b>자료 <span class="note" id="mkSrcN"></span></b><div id="mkSrc" class="mksrc"></div></div>
+      <div class="mkcol"><b>내 카탈로그 <span class="note" id="mkN"></span></b><div id="mkTray" class="mktray"></div></div>
+      <div class="mkcol">
+        <b>대리점 정보</b>
+        <div class="mkform">
+          <label class="f"><span>대리점명</span><input id="mkOrg" maxlength="40" placeholder="예) ○○유통"></label>
+          <label class="f"><span>담당자</span><input id="mkWho" maxlength="20" placeholder="예) 홍길동 과장"></label>
+          <label class="f"><span>전화번호</span><input id="mkTel" maxlength="30" inputmode="tel" placeholder="예) 010-1234-5678"></label>
+          <label class="f"><span>넣을 쪽</span><select id="mkScope"><option value="first">첫 쪽(표지)만</option><option value="all">모든 쪽</option></select></label>
+          <label class="f mkwide"><span>크기</span><input id="mkSize" type="range" min="50" max="170" value="100"></label>
+        </div>
+        <div class="mkstage" id="mkStage"><img id="mkPage" alt="쪽 미리보기" draggable="false"><img id="mkStamp" alt="대리점 정보 칸" draggable="false" class="hide"><p class="empty-s" id="mkEmpty">자료를 모으면 여기에 미리보기가 나옵니다.</p></div>
+        <div class="note" id="mkTip"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="pri" type="button" id="mkMake">PDF로 받기</button><button class="ghost" type="button" id="mkPrint">바로 인쇄</button><button class="ghost" type="button" id="mkClear">모두 빼기</button><span class="note" id="mkMsg"></span></div>
+  </div>
 </dialog>
 
 <dialog id="czDlg">
@@ -1804,6 +1828,63 @@ async function openPreview(c){const run=++pvRun,d=$('#pvDlg'),body=$('#pvBody');
 $('#pvClose').onclick=()=>$('#pvDlg').close();
 $('#pvDlg').addEventListener('close',()=>{pvRun++;$('#pvBody').innerHTML=''});
 $('#pvDl').onclick=async()=>{if(!pvCat)return;try{await catDownload(pvCat)}catch(err){toast('내려받지 못했습니다: '+(err.message||err))}};
+/* 카탈로그 만들기: 올라온 사진 자료를 끌어 모아 한 권으로 만들고, 대리점 정보 칸을 원하는 자리에 놓아 PDF 로 받거나 인쇄. 모두 이 기기 안에서 처리 */
+let mk={items:[],sel:0,fx:.5,fy:.9,size:1,urls:{},seq:0};
+const mkSrcCats=()=>cats.filter(c=>IMG_RE.test(c.path)),mkCat=id=>cats.find(c=>c.id===id);
+const mkInfo=()=>({org:$('#mkOrg').value.trim(),who:$('#mkWho').value.trim(),tel:$('#mkTel').value.trim()});
+const mkKeep=()=>{try{localStorage.setItem('hub_promo_me',JSON.stringify({...(JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}),...mkInfo(),fx:mk.fx,fy:mk.fy,size:mk.size,scope:$('#mkScope').value}))}catch{}};
+async function openMaker(){let sv={};try{sv=JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}}catch{}
+  $('#mkOrg').value=sv.org??(office?'':me.orgName||'');$('#mkWho').value=sv.who??(office?'':me.name||'');$('#mkTel').value=sv.tel||'';$('#mkScope').value=sv.scope==='all'?'all':'first';
+  mk.fx=sv.fx>=0&&sv.fx<=1?sv.fx:.5;mk.fy=sv.fy>=0&&sv.fy<=1?sv.fy:.9;mk.size=sv.size>=.5&&sv.size<=1.7?sv.size:1;$('#mkSize').value=Math.round(mk.size*100);$('#mkMsg').textContent='';
+  mk.items=mk.items.filter(x=>mkCat(x.id));$('#mkDlg').showModal();mk.urls=await signMany(mkSrcCats().map(c=>c.path));mkDrawSrc();mkDrawTray()}
+function mkDrawSrc(){const l=mkSrcCats(),inn=new Set(mk.items.map(x=>x.id));$('#mkSrcN').textContent=l.length+'개';
+  $('#mkSrc').innerHTML=l.map(c=>`<figure class="mks${inn.has(c.id)?' in':''}" draggable="true" data-id="${c.id}" title="${esc(c.title)} — 누르면 담깁니다"><img src="${esc(mk.urls[c.path]||'')}" alt="" loading="lazy"><figcaption>${esc(c.title)}</figcaption></figure>`).join('')||'<p class="empty-s" style="grid-column:1/-1">사진으로 올라온 자료가 없습니다.</p>'}
+function mkDrawTray(){if(mk.sel>=mk.items.length)mk.sel=Math.max(0,mk.items.length-1);$('#mkN').textContent=mk.items.length?mk.items.length+'쪽':'';
+  $('#mkTray').innerHTML=mk.items.map((x,i)=>{const c=mkCat(x.id);return `<div class="mkt${i===mk.sel?' on':''}" draggable="true" data-i="${i}" title="${esc(c?.title||'')}"><img src="${esc(mk.urls[c?.path]||'')}" alt="${esc(c?.title||'')}"><span class="no">${i+1}</span><div class="tb"><button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><button type="button" data-rm aria-label="빼기">×</button></div></div>`}).join('');
+  $$('#mkSrc .mks').forEach(f=>f.classList.toggle('in',mk.items.some(x=>x.id===+f.dataset.id)));mkStage()}
+function mkStage(){const it=mk.items[mk.sel],c=it&&mkCat(it.id),pg=$('#mkPage'),st=$('#mkStamp'),has=!!c;pg.classList.toggle('hide',!has);$('#mkEmpty').classList.toggle('hide',has);
+  if(has){const u=mk.urls[c.path]||'';if(pg.getAttribute('src')!==u)pg.src=u}
+  const cv=has&&($('#mkScope').value==='all'||mk.sel===0)?czStamp(mkInfo(),2):null;st.classList.toggle('hide',!cv);
+  if(cv){st.src=cv.toDataURL('image/png');st.style.width=(Math.min(.9,cv.dw/820*mk.size)*100)+'%';st.style.left=mk.fx*100+'%';st.style.top=mk.fy*100+'%'}
+  $('#mkTip').textContent=!has?'':cv?`${mk.sel+1}쪽 미리보기 · 정보 칸을 끌어서 자리를 옮기세요.`:$('#mkScope').value==='first'&&mk.sel>0?`${mk.sel+1}쪽 미리보기 · 정보 칸은 첫 쪽에만 들어갑니다.`:`${mk.sel+1}쪽 미리보기 · 대리점 정보를 입력하면 칸이 나타납니다.`}
+function mkAdd(id,at){if(!mkCat(id))return;if(mk.items.length>=60){toast('한 번에 60쪽까지 모을 수 있습니다.');return}const x={id,k:++mk.seq};at==null||at>mk.items.length?mk.items.push(x):mk.items.splice(at,0,x);mk.sel=mk.items.indexOf(x);mkDrawTray()}
+function mkMove(from,to){if(from===to||from<0||from>=mk.items.length)return;const [x]=mk.items.splice(from,1);to=Math.max(0,Math.min(mk.items.length,to));mk.items.splice(to,0,x);mk.sel=to;mkDrawTray()}
+$('#mkOpen').onclick=openMaker;$('#mkClose').onclick=()=>$('#mkDlg').close();$('#mkDlg').addEventListener('close',mkKeep);
+$('#mkClear').onclick=()=>{mk.items=[];mk.sel=0;mkDrawTray()};
+$('#mkSrc').addEventListener('click',e=>{const f=e.target.closest('.mks');if(f)mkAdd(+f.dataset.id)});
+$('#mkSrc').addEventListener('dragstart',e=>{const f=e.target.closest('.mks');if(f){e.dataTransfer.setData('text/plain','src:'+f.dataset.id);e.dataTransfer.effectAllowed='copy'}});
+$('#mkTray').addEventListener('click',e=>{const t=e.target.closest('.mkt');if(!t)return;const i=+t.dataset.i,b=e.target.closest('button');
+  if(b?.dataset.mv)mkMove(i,i+ +b.dataset.mv);else if(b&&'rm' in b.dataset){mk.items.splice(i,1);mkDrawTray()}else{mk.sel=i;mkDrawTray()}});
+$('#mkTray').addEventListener('dragstart',e=>{const t=e.target.closest('.mkt');if(t){e.dataTransfer.setData('text/plain','tray:'+t.dataset.i);e.dataTransfer.effectAllowed='move';setTimeout(()=>t.classList.add('drag'),0)}});
+$('#mkTray').addEventListener('dragend',()=>$$('#mkTray .drag').forEach(x=>x.classList.remove('drag')));
+$('#mkTray').addEventListener('dragover',e=>{e.preventDefault();$('#mkTray').classList.add('over')});
+$('#mkTray').addEventListener('dragleave',e=>{if(!$('#mkTray').contains(e.relatedTarget))$('#mkTray').classList.remove('over')});
+$('#mkTray').addEventListener('drop',e=>{e.preventDefault();$('#mkTray').classList.remove('over');const d=e.dataTransfer.getData('text/plain')||'',t=e.target.closest('.mkt');let at=mk.items.length;
+  if(t){const r=t.getBoundingClientRect();at=+t.dataset.i+(e.clientX>r.left+r.width/2?1:0)}
+  if(d.startsWith('src:'))mkAdd(+d.slice(4),at);else if(d.startsWith('tray:')){const from=+d.slice(5);mkMove(from,at>from?at-1:at)}});
+['mkOrg','mkWho','mkTel','mkScope'].forEach(id=>$('#'+id).addEventListener('input',mkStage));
+$('#mkSize').addEventListener('input',e=>{mk.size=e.target.value/100;mkStage()});
+/* 정보 칸 끌어 옮기기 (마우스·터치 공통) */
+{const st=$('#mkStamp');let on=false;
+  const mv=e=>{if(!on)return;const r=$('#mkStage').getBoundingClientRect(),hw=st.offsetWidth/2/r.width,hh=st.offsetHeight/2/r.height;
+    mk.fx=Math.min(1-hw,Math.max(hw,(e.clientX-r.left)/r.width));mk.fy=Math.min(1-hh,Math.max(hh,(e.clientY-r.top)/r.height));st.style.left=mk.fx*100+'%';st.style.top=mk.fy*100+'%'};
+  st.addEventListener('pointerdown',e=>{on=true;try{st.setPointerCapture(e.pointerId)}catch{}e.preventDefault()});st.addEventListener('pointermove',mv);
+  ['pointerup','pointercancel'].forEach(n=>st.addEventListener(n,()=>{on=false}))}
+async function mkEmbed(out,bytes){const u=new Uint8Array(bytes);if(u[0]===0xFF&&u[1]===0xD8)return out.embedJpg(bytes);if(u[0]===0x89&&u[1]===0x50)return out.embedPng(bytes);
+  const bm=await createImageBitmap(new Blob([bytes])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0);
+  return out.embedJpg(await (await new Promise(r=>c.toBlob(r,'image/jpeg',.92))).arrayBuffer())}
+async function mkBuild(say){if(!mk.items.length)throw new Error('자료를 한 쪽 이상 모아 주세요.');await pdfTools();const {PDFDocument}=PDFLib,out=await PDFDocument.create(),info=mkInfo(),st=czStamp(info,3),png=st?await out.embedPng(st.toDataURL('image/png')):null,all=$('#mkScope').value==='all',W=595.28;
+  for(let i=0;i<mk.items.length;i++){say(`만드는 중… (${i+1}/${mk.items.length})`);const c=mkCat(mk.items[i].id);if(!c)continue;const r=await fetch(await catUrl(c));if(!r.ok)throw new Error(`'${c.title}' 자료를 받지 못했습니다.`);
+    const img=await mkEmbed(out,await r.arrayBuffer()),H=W*img.height/img.width,pg=out.addPage([W,H]);pg.drawImage(img,{x:0,y:0,width:W,height:H});
+    if(png&&(all||i===0)){const w=W*Math.min(.9,st.dw/820*mk.size),h=w*st.dh/st.dw,x=Math.min(W-w,Math.max(0,mk.fx*W-w/2)),top=Math.min(H-h,Math.max(0,mk.fy*H-h/2));pg.drawImage(png,{x,y:H-top-h,width:w,height:h})}}
+  out.setTitle((info.org?info.org+' ':'')+'카탈로그');mkKeep();return new Blob([await out.save()],{type:'application/pdf'})}
+const mkBusy=on=>{$('#mkMake').disabled=$('#mkPrint').disabled=on};
+$('#mkMake').onclick=async()=>{const m=$('#mkMsg');mkBusy(true);try{const b=await mkBuild(t=>m.textContent=t),name=((mkInfo().org||'솔바로')+' 카탈로그_'+ymd(new Date()).replace(/-/g,'')).replace(/[\\/:*?"<>|]/g,' ')+'.pdf';saveBlob(b,name);m.textContent=`${mk.items.length}쪽짜리 카탈로그를 내려받았습니다: ${name}`}
+  catch(err){m.textContent='만들지 못했습니다: '+(err.message||err)}finally{mkBusy(false)}};
+$('#mkPrint').onclick=async()=>{const m=$('#mkMsg');mkBusy(true);try{const b=await mkBuild(t=>m.textContent=t),u=URL.createObjectURL(b);let f=$('#mkPrintFrame');if(f)f.remove();f=document.createElement('iframe');f.id='mkPrintFrame';f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();m.textContent='인쇄 창을 열었습니다. 안 열리면 "PDF로 받기"로 받아서 인쇄해 주세요.'}catch{m.textContent='이 브라우저에서는 바로 인쇄가 되지 않습니다. "PDF로 받기"로 받아서 인쇄해 주세요.'}};f.src=u;document.body.append(f);setTimeout(()=>URL.revokeObjectURL(u),600000)}
+  catch(err){m.textContent='만들지 못했습니다: '+(err.message||err)}finally{mkBusy(false)}};
+
 /* 맞춤 카탈로그: 원하는 쪽만 골라 새 PDF 로 만들고, 첫 쪽(표지)에 대리점명·전화번호·담당을 넣는다. 모두 이 기기 안에서 처리 */
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
 const loadScript=src=>(loadScript.m[src]||=new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>{delete loadScript.m[src];rej(new Error('PDF 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.append(t)}));loadScript.m={};
@@ -2537,6 +2618,29 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #amX{flex:none;align-self:flex-start;display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:-6px -8px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mute)}
 #amX:hover{background:var(--chip,#eef0f3);color:var(--ink)}
 @media(max-width:700px){#amBanner{flex-wrap:wrap;gap:12px;padding:14px 16px}#amBanner .am-ic{width:38px;height:38px;border-radius:10px}#amBanner .am-b{flex:1 1 0}#amBanner .am-w{order:3;flex:1 1 100%;border-left:0;border-top:1px solid var(--line);padding:10px 0 0;grid-template-columns:auto auto 1fr}#amT{grid-row:auto;font-size:22px}#amWx{justify-self:end}}
+.mkentry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px}
+#mkDlg{width:min(1240px,100vw - 16px)}
+.mkgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(280px,360px);gap:16px;align-items:start}
+.mkcol{min-width:0;display:flex;flex-direction:column;gap:8px}
+.mksrc,.mktray{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;align-content:start;max-height:62vh;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--canvas);min-height:180px}
+.mktray{border-style:dashed;border-width:1.5px}.mktray.over{border-color:var(--ink);background:var(--chip,#eef0f3)}
+.mktray:empty::before{content:"여기로 자료를 끌어다 놓거나, 왼쪽 자료를 누르세요.";grid-column:1/-1;align-self:center;text-align:center;color:var(--mute);font-size:13.5px;padding:24px 8px}
+.mks,.mkt{position:relative;margin:0;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;cursor:grab;user-select:none}
+.mks img,.mkt img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;pointer-events:none}
+.mks figcaption{font-size:11.5px;line-height:1.3;padding:4px 5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mks.in::after{content:"담음";position:absolute;top:4px;right:4px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:var(--ink);color:var(--canvas)}
+.mkt.on{outline:2px solid var(--ink);outline-offset:-2px}.mkt.drag{opacity:.4}
+.mkt .no{position:absolute;top:4px;left:4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:rgba(17,24,39,.82);color:#fff;font-size:11.5px;font-weight:700;line-height:20px;text-align:center}
+.mkt .tb{display:flex;border-top:1px solid var(--line)}
+.mkt .tb button{flex:1;min-height:26px;height:26px;padding:0;border:0;border-radius:0;background:transparent;font-size:13px;color:var(--mute)}
+.mkt .tb button:hover{background:var(--chip,#eef0f3);color:var(--ink)}
+.mkform{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mkform .mkwide{grid-column:1/-1}.mkform input[type=range]{width:100%;padding:0}
+.mkstage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--chip,#eef0f3);min-height:120px;touch-action:none}
+.mkstage #mkPage{display:block;width:100%;height:auto}
+.mkstage #mkStamp{position:absolute;transform:translate(-50%,-50%);cursor:move;box-shadow:0 0 0 1.5px rgba(37,99,235,.55);border-radius:6px}
+.mkstage #mkStamp.hide,.mkstage #mkPage.hide{display:none}
+.mkstage .empty-s{text-align:center;padding:40px 12px;margin:0}
+@media(max-width:900px){.mkgrid{grid-template-columns:1fr}.mksrc,.mktray{max-height:34vh;grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}}
 .pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}
 .pxtools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
 .pxtools #pxQ{flex:1 1 200px;min-width:0}
