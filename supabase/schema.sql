@@ -736,3 +736,6 @@ grant execute on function public.hub_pw_cell(int,int,int,jsonb,text), public.hub
 
 -- 단가작업 권한 열은 로그인한 사용자가 고칠 수 있게 하되, 위 트리거가 메인관리자만 통과시킨다
 grant update (price_workers) on public.hub_settings to authenticated;
+
+-- 개발자 계정: 본사 계정 가운데 '업체 화면으로 보기'를 쓸 수 있는 로그인 아이디 (DB 에서만 바꿈)
+alter table public.hub_settings add column if not exists developers text[] not null default '{}';

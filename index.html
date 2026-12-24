@@ -144,6 +144,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div><h1>솔바로 소통센터</h1><p id="subTitle"></p></div>
     <div class="who"><b id="meLabel"></b><select id="actAs" class="hide" style="width:auto" aria-label="보는 사람"></select><select id="hdName" class="off-only" style="width:auto" aria-label="내 이름"></select><button id="themeBtn" class="sw" role="switch" aria-checked="false" aria-label="다크 모드"><span class="trk"><span class="knob"></span></span><span class="lbl">다크 모드</span></button><button class="ghost" id="reBtn" type="button">새로고침</button><button class="ghost" id="notiBtn">알림 켜기</button><button class="ghost" id="sndBtn" type="button">알림 소리 켜짐</button><button class="ghost inst hide" id="instBtn">앱 설치</button><a class="ghost hide" id="guideLink" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:10px;text-decoration:none;font-size:14px">사용설명서</a><button class="ghost" id="logout">로그아웃</button></div>
   </div>
+  <div class="wrap hide" id="devBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>개발자 보기</b> — <b id="devOrg"></b> 화면을 보고 있습니다. 여기서 올리는 글과 답변은 그 업체가 아니라 본사(내 계정) 이름으로 저장되고, 읽음 표시는 남기지 않습니다. <button type="button" class="ghost sm" id="devBack">내 계정으로 돌아가기</button></div></div>
   <div class="wrap hide" id="testBanner" style="padding-bottom:10px"><div style="background:var(--card);border:2px dashed var(--mag);border-radius:10px;padding:8px 12px;font-size:14px"><b>테스트 모드</b> — 로그인 없이 위에서 '보는 사람'을 바꿔가며 확인합니다. 주소를 아는 누구나 볼 수 있으니 실제 거래 정보는 넣지 마세요. <a href="?login">로그인·회원가입 화면 보기</a></div></div>
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">현황보드<span id="newBadge" class="badge hide"></span></button>
@@ -826,6 +827,14 @@ async function orgsChanged(){
 
 /* ---------- test mode (로그인 없이) ---------- */
 let TEST=false;
+/* ---------- 개발자 보기: 개발자 계정(본사)이 대리점·제조원·물류 화면으로 바꿔 봄. 로그인은 그대로라 권한은 늘지 않고, 화면만 그 업체 것으로 그림 ---------- */
+let VIEW=false,realMe=null;
+function devOpts(){const sel=$('#actAs'),cur=sel.value;sel.innerHTML='<option value="">내 계정 (본사)</option>'+['agency','factory','logistics'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]} 화면으로 보기">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=VIEW?cur:''}
+async function devSetup(){const {data}=await sb.from('hub_settings').select('developers').eq('id',1).maybeSingle();if(!(data?.developers||[]).includes(realMe.login))return;
+  const sel=$('#actAs');devOpts();sel.classList.remove('hide');sel.onchange=()=>devView(sel.value);$('#devBack').onclick=()=>{sel.value='';devView('')}}
+async function devView(id){const o=id&&orgMap[id];VIEW=!!o;me=o?{...realMe,org:o.id,orgName:o.name,kind:o.kind}:{...realMe};office=me.kind==='office';
+  $('#dlg').open&&$('#dlg').close();F.org='';$('#fOrg').value='';lastUnread=-1;$('#devBanner').classList.toggle('hide',!VIEW);$('#devOrg').textContent=o?KINDK[o.kind]+' '+o.name:'';
+  await enterApp();devOpts();if(o)$('#actAs').value=id}
 async function startTest(){
   TEST=true;
   const {data}=await sb.from('hub_orgs').select('id,name,kind').order('kind',{ascending:false}).order('name');
@@ -928,8 +937,8 @@ async function start(){
     const {data:sg}=await sb.from('hub_signups').select('status').eq('user_id',user.id).maybeSingle();
     $('#lMsg').textContent=sg?.status==='pending'?'가입 신청을 솔바로에서 확인하고 있습니다. 승인되면 로그인할 수 있습니다.':'이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';
     await sb.auth.signOut();return}
-  me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';
-  await enterApp();subscribe();
+  me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';realMe={...me};
+  await enterApp();subscribe();if(office)devSetup();
   setInterval(()=>loadTickets(true),60000);
 }
 async function enterApp(){
@@ -983,7 +992,7 @@ let lastUnread=-1;
 async function loadTickets(silent){
   if(!silent)status('불러오는 중…');
   let qy=sb.from('hub_tickets').select('*').order('created_at',{ascending:false}).limit(2000);
-  if(TEST&&!office)qy=qy.eq('org_id',me.org);
+  if((TEST||VIEW)&&!office)qy=qy.eq('org_id',me.org);
   const {data,error}=await qy;
   if(error){status('요청 목록을 불러오지 못했습니다: '+error.message);return}
   status('');tickets=data;
@@ -1210,7 +1219,7 @@ $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
 /* ---------- detail ---------- */
 async function openDetail(id){openId=id;drawDetail();$('#dCm').innerHTML='<p class="note">불러오는 중…</p>';if(!$('#dlg').open)$('#dlg').showModal();
   loadComments();const t=tickets.find(x=>x.id===id);
-  if(t&&unread(t)){if(TEST)await sb.from('hub_tickets').update(office?{unread_office:false}:{unread_partner:false}).eq('id',id);else await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
+  if(t&&unread(t)&&!VIEW){if(TEST)await sb.from('hub_tickets').update(office?{unread_office:false}:{unread_partner:false}).eq('id',id);else await sb.rpc('hub_mark_read',{tid:id});loadTickets(true)}}
 function drawDetail(){
   const t=tickets.find(x=>x.id===openId);if(!t)return;
   $('#dTags').innerHTML=`<span class="${tyc(t.type)}">${esc(t.type)}</span> <span class="tag">${esc(orgName(t))}</span> ${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}`;
@@ -1431,7 +1440,7 @@ function renderNoticeTile(){
 }
 $('#ntcList').addEventListener('toggle',async e=>{const d=e.target;if(!d.open||!d.dataset.n)return;const id=+d.dataset.n;
   if(!reads.some(r=>r.notice_id===id&&r.org_id===me.org)){reads.push({notice_id:id,org_id:me.org,read_at:new Date().toISOString()});
-    await sb.from('hub_notice_reads').upsert({notice_id:id,org_id:me.org},{onConflict:'notice_id,org_id',ignoreDuplicates:true});renderNoticeTile()}},true);
+    if(!VIEW)await sb.from('hub_notice_reads').upsert({notice_id:id,org_id:me.org},{onConflict:'notice_id,org_id',ignoreDuplicates:true});renderNoticeTile()}},true);
 const audience=n=>orgs.filter(o=>o.kind!=='office'&&(n.target==='all'||n.target===o.kind||n.target_org===o.id));
 function renderNotices(){
   if(!office)return;
@@ -1559,7 +1568,7 @@ const pxLen=v=>[...String(v??'')].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?2:1),0)
 async function initPrice(){const ok=promoOk();pxD=null;px=null;pxI=0;pxMode='pub';pxWorker=false;$('#priceNavBtn').classList.toggle('hide',!ok);$('#pworkNavBtn').classList.add('hide');
   if(office){const {data}=await sb.rpc('hub_price_worker');pxWorker=data===true;$('#pworkNavBtn').classList.toggle('hide',!pxWorker)}if(ok)await loadPrice()}
 async function loadPrice(){if(pxD||!promoOk())return;if($('#pxTable .ed')){pxStale=true;return}const m=pxMode,{data,error}=await sb.from(pxTbl()).select('*').eq('id',1).maybeSingle();if(error){console.warn(error);return}
-  if(pxD||m!==pxMode)return;if($('#pxTable .ed')){pxStale=true;return}px=data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
+  if(pxD||m!==pxMode)return;if($('#pxTable .ed')){pxStale=true;return}px=VIEW&&m==='pub'&&data&&!data.shared?null:data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
 function drawPrice(){const d=pxCur(),ed=!!pxD,wk=pxMode==='work',can=pxEd(),shs=d?.sheets||[],has=shs.length>0,sh=shs[pxI],q=$('#pxQ').value.trim().toLowerCase(),H=(id,off)=>$(id).classList.toggle('hide',off);
   H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has||wk);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has||wk);H('#pxHint',!can||(!ed&&!has));
   $('#pxHint').textContent=ed?'아직 저장 전입니다. 칸을 누르면 고칠 수 있고, Enter 는 아래 칸, Tab 은 옆 칸으로 갑니다. 줄 앞의 ＋ 는 아래에 줄 추가, × 는 줄 삭제입니다. 다 본 뒤 [저장]을 눌러야 반영됩니다.':'칸을 눌러 고치면 바로 저장되고, 함께 보는 사람 화면에도 곧 반영됩니다. Enter 는 아래 칸, Tab 은 옆 칸, 줄 앞의 ＋ 는 줄 추가, × 는 줄 삭제입니다.';H('#pxXls',!has);H('#pxQ',!has);
