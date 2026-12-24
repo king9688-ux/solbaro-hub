@@ -1477,9 +1477,11 @@ async function loadNotices(){
   renderNoticeTile();if(office){renderNotices();renderSnt()}meAlert();
 }
 let ntcUrls={};
+/* 공지의 작성자 표시: 메인관리자 계정으로 올리는 공지는 대표이사 이름으로 나감 */
+const BOSS_SIGN='박규형 대표이사',ntcWho=()=>isBoss()?me.orgName+' '+BOSS_SIGN:me.orgName+(myName?' '+myName:'');
 /* 직원 공지: 업무보드 안에서 본사 직원끼리만 보는 공지 (hub_notices 의 target='office'). 읽음은 이 기기에서 이름별로 기억 */
 let sNotices=[];
-const sntKey=()=>'hub_snt_read_'+(me?.login||'')+'_'+(myName||''),sntWho=()=>me.orgName+(myName?' '+myName:'');
+const sntKey=()=>'hub_snt_read_'+(me?.login||'')+'_'+(myName||''),sntWho=()=>ntcWho();
 const sntSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem(sntKey())||'[]'))}catch{return new Set()}};
 const sntNew=()=>{const r=sntSeen(),w=sntWho();return sNotices.filter(n=>!r.has(n.id)&&n.author_name!==w)};
 function renderSnt(){const nw=new Set(sntNew().map(n=>n.id));$('#sntCnt').textContent=nw.size||'';$('#sntCnt').classList.toggle('new',!!nw.size);$('#sntSub').textContent=sNotices.length?sNotices.length+'건':'';
@@ -1492,7 +1494,7 @@ $('#sntList').addEventListener('click',async e=>{const pb=e.target.closest('[dat
   if(pb){const n=sNotices.find(x=>x.id===+pb.dataset.spin);if(!n)return;const {error}=await sb.from('hub_notices').update({pinned:!n.pinned}).eq('id',n.id);if(error)toast('바꾸지 못했습니다: '+error.message);loadNotices();return}
   if(!db)return;if(db.dataset.c!=='1'){db.dataset.c='1';db.textContent='한 번 더 누르면 삭제됩니다';return}
   const {error}=await sb.from('hub_notices').delete().eq('id',+db.dataset.sdel);if(error)toast('삭제하지 못했습니다: '+error.message);loadNotices()});
-$('#sntForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#sntMsg');if(!myName){m.textContent='먼저 위쪽에서 내 이름을 골라주세요.';return}
+$('#sntForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#sntMsg');if(!myName&&!isBoss()){m.textContent='먼저 위쪽에서 내 이름을 골라주세요.';return}
   const row={title:$('#sntTitle').value.trim(),body:$('#sntText').value.trim(),target:'office',target_org:null,pinned:$('#sntPin').checked,author_name:sntWho(),files:[]};if(!row.title)return;
   $('#sntSend').disabled=true;m.textContent='올리는 중…';
   try{for(const f of $('#sntFiles').files)row.files.push(await putFile('notice/'+today(),f));const {error}=await sb.from('hub_notices').insert(row);if(error)throw error;$('#sntForm').reset();m.textContent='직원 공지를 올렸습니다.';loadNotices()}
@@ -1521,7 +1523,7 @@ function renderNotices(){
 }
 $('#nTarget').onchange=e=>$('#nTOrgWrap').classList.toggle('hide',e.target.value!=='org');
 $('#ntcForm').addEventListener('submit',async e=>{e.preventDefault();
-  const target=$('#nTarget').value,row={title:$('#nTitle').value.trim(),body:$('#nText').value.trim(),target,target_org:target==='org'?$('#nTOrg').value:null,pinned:$('#nPin').checked,author_name:me.orgName+(myName?' '+myName:'')};
+  const target=$('#nTarget').value,row={title:$('#nTitle').value.trim(),body:$('#nText').value.trim(),target,target_org:target==='org'?$('#nTOrg').value:null,pinned:$('#nPin').checked,author_name:ntcWho()};
   if(!row.title)return;$('#nSend').disabled=true;$('#nMsg').textContent='보내는 중…';
   try{row.files=[];for(const f of $('#nFiles').files)row.files.push(await putFile('notice/'+today(),f))}
   catch(err){$('#nSend').disabled=false;$('#nMsg').textContent='파일을 올리지 못했습니다: '+(err.message||err);return}
