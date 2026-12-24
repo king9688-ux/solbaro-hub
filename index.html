@@ -1771,7 +1771,7 @@ $('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.va
   await initPrice();await loadPw();m.textContent=`저장했습니다. 단가작업 담당 ${ids.length}명`};
 
 /* ── 아침 인사: 오전 7~9시에 화면이 열려 있으면 인사와 날씨에 맞춘 한마디를 보여 줌. 닫으면 그날은 다시 안 뜸. 주소 뒤에 ?morning 을 붙이면 시간과 상관없이 시험 ── */
-const AM_FORCE=new URLSearchParams(location.search).has('morning'),AM_PLACE={name:'대구',lat:35.87,lon:128.6};
+const AM_FORCE=new URLSearchParams(location.search).has('morning'),AM_DATE=(/^\d{4}-\d{2}-\d{2}$/.exec(new URLSearchParams(location.search).get('morning')||'')||[''])[0],AM_PLACE={name:'대구',lat:35.87,lon:128.6};
 const AM_MSG={
   clear:['날씨가 맑습니다. 오늘도 좋은 하루 보내세요.','햇살 좋은 아침입니다. 기분 좋게 시작하세요.','맑은 날입니다. 오늘 하루도 힘내세요.'],
   cloud:['오늘은 구름이 많습니다. 오늘도 힘내세요.','흐린 날입니다. 오늘 하루도 잘 부탁드립니다.','날이 흐립니다. 오늘도 좋은 하루 보내세요.'],
@@ -1791,15 +1791,45 @@ const AM_ICON={clear:amSvg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 1
   cold:amSvg('<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6l-2-2M12 6l2-2M12 18l-2 2M12 18l2 2"/>'),hot:amSvg('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>')};
 AM_ICON.rainy=AM_ICON.rain;AM_ICON.none=AM_ICON.clear;
 const AM_SKY={clear:'맑음',cloud:'구름',fog:'안개',rain:'비',snow:'눈',storm:'천둥·번개',cold:'맑고 추움',hot:'무더움'};
-async function amCheck(){const el=$('#amBanner'),d=new Date(),day=ymd(d),h=d.getHours();let closed=false;try{closed=localStorage.getItem('hub_am_x')===day}catch{}
-  if(!me||!(AM_FORCE||(h>=7&&h<9&&!closed))||(AM_FORCE&&el.dataset.x)){el.classList.add('hide');return}
-  const who=office?(myName||me.name||''):(me.orgName||'');$('#amHi').textContent=(who?who+' 님, ':'')+'좋은 아침입니다.';
-  $('#amDay').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+/* 특별한 날(명절·기념일)에는 그날에 맞는 인사와 꾸밈으로 바꾸고, 그날은 닫기 전까지 종일 보여 줌. 주소 뒤에 ?morning=2027-02-07 처럼 날짜를 붙이면 그날 모습으로 시험 */
+const AM_SEOL=['2026-02-17','2027-02-07','2028-01-27','2029-02-13','2030-02-03'],AM_CHU=['2026-09-25','2027-09-15','2028-10-03','2029-09-22','2030-09-12'];
+const amLunar=d=>{try{const p=new Intl.DateTimeFormat('en-u-ca-dangi',{month:'numeric',day:'numeric'}).formatToParts(d),m=p.find(x=>x.type==='month')?.value,dd=p.find(x=>x.type==='day')?.value;return /^\d+$/.test(m||'')?(+m)+'/'+(+dd):''}catch{return ''}};
+const amAdd=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const amBig=(d,list,lu)=>{const hit=list.find(x=>x.startsWith(d.getFullYear()+'-'));return hit?ymd(d)===hit:amLunar(d)===lu};
+const AM_FLAG=amSvg('<path d="M5 21V4M5 4.5h12l-2.5 4 2.5 4H5"/>');
+function amEvent(d){const md=(d.getMonth()+1)+'/'+d.getDate(),lu=amLunar(d),seol=o=>amBig(amAdd(d,o),AM_SEOL,'1/1'),chu=o=>amBig(amAdd(d,o),AM_CHU,'8/15');
+  if(seol(0))return ['seol','🪁','설날','새해 복 많이 받으세요!','가족과 함께 따뜻하고 즐거운 설날 보내세요.','🪁 🎍 🌅'];
+  if(seol(1))return ['seol','🎍','설 연휴','설 연휴가 시작됩니다.','고향 가는 길 안전 운전하시고, 즐거운 설 보내세요.','🎍 🪁 🌅'];
+  if(seol(-1))return ['seol','🎍','설 연휴','설 연휴 잘 보내고 계신가요?','돌아오는 길도 안전 운전하세요. 올 한 해도 잘 부탁드립니다.','🎍 🪁 🌅'];
+  if(chu(0))return ['chu','🌕','추석','풍성한 한가위 보내세요!','보름달처럼 넉넉하고 즐거운 추석 되세요.','🌕 🌾 🍂'];
+  if(chu(1))return ['chu','🌾','추석 연휴','추석 연휴가 시작됩니다.','고향 가는 길 안전 운전하시고, 즐거운 추석 보내세요.','🌾 🌕 🍂'];
+  if(chu(-1))return ['chu','🌾','추석 연휴','추석 연휴 잘 보내고 계신가요?','돌아오는 길도 안전 운전하세요. 남은 연휴도 편히 쉬세요.','🌾 🌕 🍂'];
+  if(lu==='1/15')return ['chu','🌕','정월대보름','오늘은 정월대보름입니다.','올 한 해 건강하시고 바라는 일 모두 이루세요.','🌕 ✨ 🌰'];
+  if(lu==='4/8')return ['fam','🏮','부처님오신날','오늘은 부처님오신날입니다.','마음 편안하고 따뜻한 하루 보내세요.','🏮 🏮 🏮'];
+  const E={'1/1':['seol','🌅','새해 첫날','새해 복 많이 받으세요!','올해도 건강하시고 좋은 일만 가득하길 바랍니다.','🌅 ✨ 🎉'],
+    '3/1':['nat',AM_FLAG,'삼일절','오늘은 삼일절입니다.','뜻깊은 날, 편안한 하루 보내세요.',''],
+    '5/1':['fam','💪','근로자의 날','오늘은 근로자의 날입니다.','늘 애써 주셔서 고맙습니다. 오늘 하루는 푹 쉬세요.','💪 👏 🌿'],
+    '5/5':['fam','🎈','어린이날','오늘은 어린이날입니다.','아이들과 함께 즐거운 하루 보내세요.','🎈 🎠 🍭'],
+    '5/8':['fam','💐','어버이날','오늘은 어버이날입니다.','부모님께 전화 한 통 어떠세요? 따뜻한 하루 보내세요.','💐 🌹 💐'],
+    '5/15':['fam','💐','스승의 날','오늘은 스승의 날입니다.','고마운 선생님께 안부 인사 전해 보세요.','💐 📚 ✏️'],
+    '6/6':['calm','🕊️','현충일','오늘은 현충일입니다.','나라를 위해 애쓰신 분들을 기억하는 하루 되세요.',''],
+    '8/15':['nat',AM_FLAG,'광복절','오늘은 광복절입니다.','뜻깊은 날, 편안한 하루 보내세요.',''],
+    '10/3':['nat',AM_FLAG,'개천절','오늘은 개천절입니다.','편안하고 즐거운 휴일 보내세요.',''],
+    '10/9':['nat','✍️','한글날','오늘은 한글날입니다.','고운 우리말로 따뜻한 인사 나누는 하루 되세요.','가 나 다'],
+    '12/24':['xmas','🎁','크리스마스 이브','즐거운 크리스마스 이브입니다!','소중한 분들과 따뜻한 저녁 보내세요.','🎁 🎄 ⭐'],
+    '12/25':['xmas','🎄','크리스마스','메리 크리스마스!','따뜻하고 즐거운 성탄절 보내세요.','🎄 🎁 ⭐'],
+    '12/31':['seol','🎉','올해 마지막 날','올 한 해 고생 많으셨습니다.','새해에도 건강하시고 잘 부탁드립니다.','🎉 ✨ 🌅']};
+  return E[md]||null}
+async function amCheck(){const el=$('#amBanner'),d=AM_DATE?new Date(AM_DATE+'T08:00:00'):new Date(),day=ymd(d),h=d.getHours(),ev=amEvent(d);let closed=false;try{closed=localStorage.getItem('hub_am_x')===day}catch{}
+  if(!me||!(AM_FORCE||((ev||(h>=7&&h<9))&&!closed))||(AM_FORCE&&el.dataset.x)){el.classList.add('hide');return}
+  const who=office?(myName||me.name||''):(me.orgName||'');$('#amHi').textContent=(who?who+' 님, ':'')+(ev?ev[3]:'좋은 아침입니다.');
+  $('#amDay').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`+(ev?' · '+ev[2]:'');
   if(el.dataset.day!==day){el.dataset.day=day;let k='none',wx=null;
     try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${AM_PLACE.lat}&longitude=${AM_PLACE.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`);
       if(r.ok){const j=await r.json(),t=Math.round(j.current.temperature_2m),c=j.current.weather_code,hi=Math.round(j.daily.temperature_2m_max[0]),pp=j.daily.precipitation_probability_max?.[0];k=amKind(c,t);if(pp>=70&&['clear','cloud','fog'].includes(k))k='rainy';
         wx={t:t+'°',sky:`${AM_PLACE.name} · ${AM_SKY[amKind(c,15)]||''}`,sub:`최고 ${hi}°`+(pp>=50&&k!=='rain'&&k!=='snow'&&k!=='storm'?` · 비 ${pp}%`:'')}}}catch{}
     const l=AM_MSG[k],n=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);$('#amTx').textContent=l[n%l.length];el.dataset.k=k;$('#amIc').innerHTML=AM_ICON[k]||AM_ICON.clear;
+    if(ev){el.dataset.ev=ev[0];el.dataset.deco=ev[5];$('#amTx').textContent=ev[4];$('#amIc').innerHTML=ev[1].startsWith('<')?ev[1]:`<span class="am-emo">${ev[1]}</span>`}else{delete el.dataset.ev;delete el.dataset.deco}
     $('#amW').classList.toggle('hide',!wx);if(wx){$('#amT').textContent=wx.t;$('#amSky').textContent=wx.sky;$('#amWx').textContent=wx.sub}}
   el.classList.remove('hide')}
 $('#amX').onclick=()=>{const el=$('#amBanner');el.classList.add('hide');el.dataset.x='1';try{localStorage.setItem('hub_am_x',ymd(new Date()))}catch{}};
@@ -2798,6 +2828,22 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #amBanner.hide{display:none}
 #amBanner .am-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#fff4dc;color:#c77700}
 #amBanner .am-ic svg{width:24px;height:24px}
+/* 특별한 날 꾸밈: 은은한 바탕색과 흐린 그림 장식 */
+#amBanner[data-ev]{position:relative;overflow:hidden;padding-top:22px;padding-bottom:22px}
+#amBanner[data-ev]>*{position:relative;z-index:1}
+#amBanner[data-ev]::after{content:attr(data-deco);position:absolute;z-index:0;right:230px;top:50%;transform:translateY(-50%) rotate(-5deg);font-size:58px;letter-spacing:14px;line-height:1;opacity:.2;white-space:nowrap;pointer-events:none}
+#amBanner[data-ev] .am-ic{width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.75);color:var(--ink)}
+#amBanner[data-ev] .am-emo{font-size:28px;line-height:1}
+#amBanner[data-ev] #amHi{font-size:20px}
+#amBanner[data-ev] .am-w{border-left-color:rgba(17,24,39,.12)}
+#amBanner[data-ev=xmas]{background:linear-gradient(115deg,rgba(22,163,74,.16),rgba(220,38,38,.09) 75%),var(--card);border-color:rgba(22,163,74,.32)}
+#amBanner[data-ev=seol]{background:linear-gradient(115deg,rgba(220,38,38,.12),rgba(245,158,11,.13) 75%),var(--card);border-color:rgba(220,38,38,.26)}
+#amBanner[data-ev=chu]{background:linear-gradient(115deg,rgba(245,158,11,.18),rgba(146,64,14,.07) 75%),var(--card);border-color:rgba(217,119,6,.32)}
+#amBanner[data-ev=nat]{background:linear-gradient(115deg,rgba(37,99,235,.12),rgba(220,38,38,.07) 75%),var(--card);border-color:rgba(37,99,235,.26)}
+#amBanner[data-ev=nat] .am-ic{color:#1d4ed8}
+#amBanner[data-ev=fam]{background:linear-gradient(115deg,rgba(236,72,153,.12),rgba(245,158,11,.09) 75%),var(--card);border-color:rgba(236,72,153,.26)}
+#amBanner[data-ev=calm]{background:linear-gradient(115deg,rgba(100,116,139,.16),rgba(100,116,139,.04) 75%),var(--card);border-color:rgba(100,116,139,.3)}
+@media(max-width:700px){#amBanner[data-ev]::after{right:10px;top:26px;font-size:34px;letter-spacing:6px}#amBanner[data-ev] .am-ic{width:44px;height:44px}#amBanner[data-ev] #amHi{font-size:17px}}
 #amBanner[data-k=cloud] .am-ic,#amBanner[data-k=fog] .am-ic{background:#eef1f5;color:#5b6676}
 #amBanner[data-k=rain] .am-ic,#amBanner[data-k=rainy] .am-ic,#amBanner[data-k=storm] .am-ic{background:#e6f0fd;color:#2b6cd4}
 #amBanner[data-k=snow] .am-ic,#amBanner[data-k=cold] .am-ic{background:#e6f6fb;color:#1787a8}
