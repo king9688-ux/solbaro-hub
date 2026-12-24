@@ -596,7 +596,7 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
   </div>
   <div class="panel hide" id="pwPanel">
     <h2>단가작업 권한</h2>
-    <p>원가가 들어 있는 <b>단가작업</b> 메뉴를 쓸 본사 계정을 고릅니다. 체크한 계정에만 메뉴가 보이고, 그 계정만 내용을 보고 고칠 수 있습니다. 이 권한은 메인관리자만 바꿀 수 있습니다.</p>
+    <p>원가가 들어 있는 <b>단가작업</b> 메뉴를 쓸 본사 계정을 고릅니다. 체크한 계정에만 메뉴가 보이고, 그 계정만 내용을 보고 고칠 수 있습니다. 메인관리자 계정은 지정하지 않아도 항상 볼 수 있고, 이 권한은 메인관리자만 바꿀 수 있습니다.</p>
     <div id="pwList" class="pwlist"></div>
     <div class="row"><button class="pri" type="button" id="pwSave">권한 저장</button><span class="note" id="pwMsg"></span></div>
   </div>
@@ -1573,7 +1573,7 @@ function drawPrice(){const d=pxCur(),ed=!!pxD,wk=pxMode==='work',can=pxEd(),shs=
   H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has||wk);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has||wk);H('#pxHint',!can||(!ed&&!has));
   $('#pxHint').textContent=ed?'아직 저장 전입니다. 칸을 누르면 고칠 수 있고, Enter 는 아래 칸, Tab 은 옆 칸으로 갑니다. 줄 앞의 ＋ 는 아래에 줄 추가, × 는 줄 삭제입니다. 다 본 뒤 [저장]을 눌러야 반영됩니다.':'칸을 눌러 고치면 바로 저장되고, 함께 보는 사람 화면에도 곧 반영됩니다. Enter 는 아래 칸, Tab 은 옆 칸, 줄 앞의 ＋ 는 줄 추가, × 는 줄 삭제입니다.';H('#pxXls',!has);H('#pxQ',!has);
   $('#pxShared').checked=!!px?.shared;$('#pxTitle').textContent=(wk?'단가 작업 · ':'')+((has&&d.title)||(wk?'비공개':'대리점 단가표'));
-  $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${wk?'':office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';if(wk&&!ed)$('#pxMeta').textContent+=($('#pxMeta').textContent?' · ':'')+'지정된 담당자만 볼 수 있습니다';
+  $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${wk?'':office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';if(wk&&!ed)$('#pxMeta').textContent+=($('#pxMeta').textContent?' · ':'')+'메인관리자와 지정된 담당자만 볼 수 있습니다';
   H('#pxSheets',shs.length<2);$('#pxSheets').innerHTML=shs.map((x,i)=>`<button type="button" data-i="${i}" class="${i===pxI?'on':''}">${esc(x.name||'시트'+(i+1))}</button>`).join('');
   H('#pxWrap',!sh);H('#pxEmpty',!!sh);$('#pxTable').classList.toggle('edit',can);
   if(!sh){$('#pxTable').innerHTML='';$('#pxEmpty').textContent=wk?'아직 올린 작업용 단가표가 없습니다. 위에서 지금 쓰시는 단가 엑셀 파일을 올려 주세요.':office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';return}
@@ -1655,8 +1655,8 @@ $('#pxXls').onclick=async()=>{const d=pxCur();if(!d?.sheets?.length)return;pxFlu
 async function loadPw(){const boss=isBoss();$('#pwPanel').classList.toggle('hide',!boss);if(!boss)return;$('#pwMsg').textContent='';
   const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('price_workers').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
   const cur=st?.price_workers||[],rows=(ms||[]).map(m=>({id:m.login_id,name:m.name,ok:true}));cur.forEach(id=>{if(!rows.some(r=>r.id===id))rows.push({id,name:'',ok:false})});
-  $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)?' checked':''}><b>${esc(r.name||r.id)}</b><span class="note">${esc(r.id)}${r.id===mainAdmin?' · 메인관리자':''}${r.ok?'':' · 아직 가입 전 (같은 아이디로 가입하면 바로 적용)'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
-$('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.value),m=$('#pwMsg');m.textContent='저장하는 중…';
+  $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)||r.id===mainAdmin?' checked':''}${r.id===mainAdmin?' disabled':''}><b>${esc(r.name||r.id)}</b><span class="note">${esc(r.id)}${r.id===mainAdmin?' · 메인관리자 (항상 볼 수 있음)':''}${r.ok?'':' · 아직 가입 전 (같은 아이디로 가입하면 바로 적용)'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
+$('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.value).filter(x=>x!==mainAdmin),m=$('#pwMsg');m.textContent='저장하는 중…';
   const {data,error}=await sb.from('hub_settings').update({price_workers:ids}).eq('id',1).select('price_workers');
   if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'.');return}
   await initPrice();await loadPw();m.textContent=`저장했습니다. 단가작업 담당 ${ids.length}명`};

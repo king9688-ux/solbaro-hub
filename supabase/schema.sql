@@ -739,3 +739,9 @@ grant update (price_workers) on public.hub_settings to authenticated;
 
 -- 개발자 계정: 본사 계정 가운데 '업체 화면으로 보기'를 쓸 수 있는 로그인 아이디 (DB 에서만 바꿈)
 alter table public.hub_settings add column if not exists developers text[] not null default '{}';
+
+-- 메인관리자 계정은 지정하지 않아도 단가작업을 보고 고칠 수 있다
+create or replace function public.hub_price_worker() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.hub_my_login() = any(price_workers) or public.hub_my_login() = nullif(main_admin,'') from hub_settings limit 1), false)
+$$;
