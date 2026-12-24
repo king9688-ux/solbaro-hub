@@ -185,6 +185,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 .empty{padding:40px 16px;text-align:center;color:var(--mute);background:var(--card);border:1.5px dashed var(--line);border-radius:14px}
 </style>
 <main class="wrap">
+<div id="amBanner" class="hide" role="status"><span class="am-ic" id="amIc" aria-hidden="true"></span><div class="am-b"><small id="amDay"></small><b id="amHi"></b><span id="amTx"></span></div><div class="am-w hide" id="amW"><b id="amT"></b><span id="amSky"></span><small id="amWx"></small></div><button type="button" id="amX" aria-label="아침 인사 닫기" title="닫기"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="status" class="hide"></div>
 
 <section id="tab-board">
@@ -955,7 +956,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();if(office)await loadStaffTpl();
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();initPromo();initPrice();if(office){loadChat();loadWb();initExp()}
+  await loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadChat();loadWb();initExp()}
 }
 function subscribe(){
   if(chan)return;
@@ -1660,6 +1661,41 @@ $('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.va
   const {data,error}=await sb.from('hub_settings').update({price_workers:ids}).eq('id',1).select('price_workers');
   if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'.');return}
   await initPrice();await loadPw();m.textContent=`저장했습니다. 단가작업 담당 ${ids.length}명`};
+
+/* ── 아침 인사: 오전 7~9시에 화면이 열려 있으면 인사와 날씨에 맞춘 한마디를 보여 줌. 닫으면 그날은 다시 안 뜸. 주소 뒤에 ?morning 을 붙이면 시간과 상관없이 시험 ── */
+const AM_FORCE=new URLSearchParams(location.search).has('morning'),AM_PLACE={name:'대구',lat:35.87,lon:128.6};
+const AM_MSG={
+  clear:['하늘이 맑습니다. 오늘 납품도 맑게 풀리길 바랍니다.','햇살 좋은 아침입니다. 기분 좋게 시작하세요.','맑은 날씨처럼 막힘없는 하루 되세요.'],
+  cloud:['구름이 조금 끼었지만 일하기에는 좋은 날입니다. 오늘도 힘내세요.','흐린 하늘이어도 우리 일은 또렷하게 해 봅시다.','차분한 날씨입니다. 한 건씩 차근차근 처리해요.'],
+  fog:['안개가 있습니다. 배송 길 운전 천천히, 안전이 먼저입니다.','앞이 흐린 아침입니다. 출발 전에 한 번 더 확인하고 움직이세요.','안개 낀 날은 여유 있게 출발하는 것이 제일입니다.'],
+  rain:['비가 옵니다. 상자 젖지 않게 챙기시고 빗길 조심하세요.','우산 챙기셨나요? 빗길 배송 안전하게 다녀오세요.','비 오는 날일수록 서로 한 번 더 확인하면 실수가 줄어듭니다.'],
+  rainy:['오늘 비 소식이 있습니다. 우산 챙기시고 상자 젖지 않게 미리 준비하세요.','낮에 비가 올 수 있습니다. 배송은 조금 서둘러 두면 마음이 편합니다.','비 예보가 있는 날입니다. 나가기 전에 비닐과 덮개 한 번 챙겨 주세요.'],
+  snow:['눈이 옵니다. 길이 미끄러우니 배송은 여유 있게 움직이세요.','눈길 운전 조심하세요. 늦더라도 안전하게 가는 것이 맞습니다.','눈 오는 아침입니다. 따뜻하게 입고 천천히 시작하세요.'],
+  storm:['천둥·번개가 있습니다. 바깥 작업은 무리하지 마세요.','날씨가 거칩니다. 오늘은 안전을 가장 먼저 챙겨 주세요.','궂은 날씨에도 나와 주셔서 고맙습니다. 조심히 다니세요.'],
+  cold:['많이 춥습니다. 따뜻한 차 한 잔으로 몸부터 녹이고 시작하세요.','영하의 아침입니다. 냉동품보다 우리 몸이 먼저 얼지 않게 챙기세요.','추운 날 일찍 나와 주셔서 고맙습니다. 오늘도 든든하게 갑시다.'],
+  hot:['무더운 날입니다. 물 자주 드시고 냉장·냉동품 온도 한 번 더 봐 주세요.','더위에 지치지 않게 쉬어 가며 하세요.','더운 날일수록 제품 온도 관리가 중요합니다. 오늘도 잘 부탁드립니다.'],
+  none:['오늘도 좋은 하루 되세요. 필요한 것은 언제든 여기에 남겨 주세요.','새 아침입니다. 오늘도 함께 잘 해 봅시다.','어제보다 조금 더 가벼운 하루 되길 바랍니다.']};
+const amKind=(c,t)=>c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':(c>=51&&c<=67)||(c>=80&&c<=82)?'rain':t<=0?'cold':t>=30?'hot':c===45||c===48?'fog':c<=1?'clear':'cloud';
+const amSvg=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`,AM_CLOUD='<path d="M7 18h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.6 9.6 4.2 4.2 0 0 0 7 18z"/>',AM_CLOUD_UP='<path d="M7 15h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.6 6.6 4.2 4.2 0 0 0 7 15z"/>';
+const AM_ICON={clear:amSvg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),cloud:amSvg(AM_CLOUD),
+  fog:amSvg(AM_CLOUD_UP+'<path d="M5 18.5h14M8 21.5h8"/>'),rain:amSvg(AM_CLOUD_UP+'<path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>'),
+  snow:amSvg(AM_CLOUD_UP+'<path d="M8.5 19h.01M12 21h.01M15.5 19h.01M12 18h.01"/>'),storm:amSvg(AM_CLOUD_UP+'<path d="M12.5 16.5l-2 3h3l-2 3"/>'),
+  cold:amSvg('<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6l-2-2M12 6l2-2M12 18l-2 2M12 18l2 2"/>'),hot:amSvg('<path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>')};
+AM_ICON.rainy=AM_ICON.rain;AM_ICON.none=AM_ICON.clear;
+const AM_SKY={clear:'맑음',cloud:'구름',fog:'안개',rain:'비',snow:'눈',storm:'천둥·번개',cold:'맑고 추움',hot:'무더움'};
+async function amCheck(){const el=$('#amBanner'),d=new Date(),day=ymd(d),h=d.getHours();let closed=false;try{closed=localStorage.getItem('hub_am_x')===day}catch{}
+  if(!me||!(AM_FORCE||(h>=7&&h<9&&!closed))||(AM_FORCE&&el.dataset.x)){el.classList.add('hide');return}
+  const who=office?(myName||me.name||''):(me.orgName||'');$('#amHi').textContent=(who?who+' 님, ':'')+'좋은 아침입니다.';
+  $('#amDay').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+  if(el.dataset.day!==day){el.dataset.day=day;let k='none',wx=null;
+    try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${AM_PLACE.lat}&longitude=${AM_PLACE.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`);
+      if(r.ok){const j=await r.json(),t=Math.round(j.current.temperature_2m),c=j.current.weather_code,hi=Math.round(j.daily.temperature_2m_max[0]),pp=j.daily.precipitation_probability_max?.[0];k=amKind(c,t);if(pp>=70&&['clear','cloud','fog'].includes(k))k='rainy';
+        wx={t:t+'°',sky:`${AM_PLACE.name} · ${AM_SKY[amKind(c,15)]||''}`,sub:`최고 ${hi}°`+(pp>=50&&k!=='rain'&&k!=='snow'&&k!=='storm'?` · 비 ${pp}%`:'')}}}catch{}
+    const l=AM_MSG[k],n=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);$('#amTx').textContent=l[n%l.length];el.dataset.k=k;$('#amIc').innerHTML=AM_ICON[k]||AM_ICON.clear;
+    $('#amW').classList.toggle('hide',!wx);if(wx){$('#amT').textContent=wx.t;$('#amSky').textContent=wx.sky;$('#amWx').textContent=wx.sub}}
+  el.classList.remove('hide')}
+$('#amX').onclick=()=>{const el=$('#amBanner');el.classList.add('hide');el.dataset.x='1';try{localStorage.setItem('hub_am_x',ymd(new Date()))}catch{}};
+setInterval(amCheck,60000);
 
 const promoOk=()=>!!me&&(office||me.kind==='agency');
 const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
@@ -2481,6 +2517,26 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 #czDlg,#pvDlg{width:min(880px,100vw - 16px)}
 nav button[data-pm=work]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")!important}
 nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}
+#amBanner{display:flex;align-items:center;gap:16px;margin:0 0 16px;padding:18px 20px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+#amBanner.hide{display:none}
+#amBanner .am-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#fff4dc;color:#c77700}
+#amBanner .am-ic svg{width:24px;height:24px}
+#amBanner[data-k=cloud] .am-ic,#amBanner[data-k=fog] .am-ic{background:#eef1f5;color:#5b6676}
+#amBanner[data-k=rain] .am-ic,#amBanner[data-k=rainy] .am-ic,#amBanner[data-k=storm] .am-ic{background:#e6f0fd;color:#2b6cd4}
+#amBanner[data-k=snow] .am-ic,#amBanner[data-k=cold] .am-ic{background:#e6f6fb;color:#1787a8}
+#amBanner[data-k=hot] .am-ic{background:#fde9e4;color:#d2472a}
+#amBanner .am-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+#amDay{color:var(--mute);font-size:12.5px;letter-spacing:.2px}
+#amHi{font-size:17px;font-weight:700;letter-spacing:-.2px}
+#amTx{font-size:14.5px;line-height:1.55;color:var(--mute)}
+#amBanner .am-w{flex:none;display:grid;grid-template-columns:auto auto;column-gap:10px;align-items:center;padding-left:18px;border-left:1px solid var(--line)}
+#amBanner .am-w.hide{display:none}
+#amT{grid-row:span 2;font-size:30px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+#amSky{font-size:13.5px;font-weight:600}
+#amWx{color:var(--mute);font-size:12.5px}
+#amX{flex:none;align-self:flex-start;display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:-6px -8px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mute)}
+#amX:hover{background:var(--chip,#eef0f3);color:var(--ink)}
+@media(max-width:700px){#amBanner{flex-wrap:wrap;gap:12px;padding:14px 16px}#amBanner .am-ic{width:38px;height:38px;border-radius:10px}#amBanner .am-b{flex:1 1 0}#amBanner .am-w{order:3;flex:1 1 100%;border-left:0;border-top:1px solid var(--line);padding:10px 0 0;grid-template-columns:auto auto 1fr}#amT{grid-row:auto;font-size:22px}#amWx{justify-self:end}}
 .pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}
 .pxtools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
 .pxtools #pxQ{flex:1 1 200px;min-width:0}
