@@ -2946,6 +2946,19 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #pr-room.galmode:not(.hide){display:flex;flex-direction:column}
 #pr-room.galmode #prForm,#pr-room.galmode #prRO{order:1;margin-bottom:16px}#pr-room.galmode #prList{order:2}
 @media(max-width:600px){#prList.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+/* 글·대화 카드: PC 에서 옆으로 너무 퍼지지 않게 읽기 좋은 너비로 묶고, 입력 칸을 한 덩어리로 정리 */
+@media(min-width:900px){#pr-room:not(.galmode),#wv-snt,#wv-chat,#tab-notice{max-width:820px}}
+#wv-chat .offgrid{display:block}
+#pr-room:not(.galmode) h2{margin-bottom:14px}
+#prList .empty-s{margin:0;padding:34px 12px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+#prList.gal .empty-s{padding:40px 12px}
+#prForm,#chatForm.composer{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--canvas)}
+#prForm:focus-within,#chatForm.composer:focus-within{border-color:var(--ink)}
+#prForm textarea,#chatForm textarea{display:block;width:100%;border:0;background:transparent;box-shadow:none;outline:0;padding:4px 2px;resize:none;min-height:52px}
+#prForm .row,#chatForm .row:last-of-type{margin-top:6px;padding-top:8px;border-top:1px solid var(--line);align-items:center}
+#prForm input[type=file],#chatForm input[type=file]{border:0;background:transparent;padding:0;font-size:13px;color:var(--mute)}
+#prForm #prMsg:empty,#chatForm #chatMsg:empty{display:none}
+#pr-room.galmode #prForm{margin-top:0}
 #prList .pph{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 #prList .msg.me .pph{justify-content:flex-end}
 #prList .pph a{display:block}
