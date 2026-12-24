@@ -1317,7 +1317,7 @@ async function patch(f){const {error}=await sb.from('hub_tickets').update({...f,
 $('#dSt').onclick=e=>{const b=e.target.closest('button');if(b)patch({status:b.dataset.s})};
 $('#dWho').onchange=e=>patch({assignee:e.target.value.trim()});
 $('#dUrg').onchange=e=>patch({urgent:e.target.checked});
-$('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#cmText').value.trim(),f=$('#cmFile').files[0];if(!x&&!f)return;
+$('#cmForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#cmText').value.trim(),f=$('#cmFile').files[0];if(!x&&!f){$('#dlg').close();toast('보낼 내용이 없어 창만 닫았습니다.');return}
   const t=tickets.find(z=>z.id===openId);$('#cmSend').disabled=true;$('#dMsg').textContent='보내는 중…';
   try{
     const par=office&&t.parent_id&&cmTo==='req'&&!$('#cmInternal').checked?tickets.find(z=>z.id===t.parent_id):null;
