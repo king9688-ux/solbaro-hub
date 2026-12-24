@@ -483,7 +483,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 </dialog>
 
 <dialog id="mkDlg">
-  <div class="dh"><div><h2>카탈로그 만들기</h2><div class="note">왼쪽 자료를 끌어다 놓거나 눌러서 모으고, 뺄 때는 밖으로 끌어내거나 × 를 누르세요. 대리점 정보 칸은 미리보기에서 원하는 자리로 끌어 놓으세요.</div></div><button class="ghost" id="mkClose" type="button">닫기</button></div>
+  <div class="dh"><div><h2>카탈로그 만들기</h2><div class="note">왼쪽 자료를 끌어다 놓거나 눌러서 모으고, 내 카탈로그 안에서 끌면 순서가 바뀝니다. 뺄 때는 밖으로 끌어내거나 × 를 누르세요. 대리점 정보 칸은 미리보기에서 원하는 자리로 끌어 놓으세요.</div></div><button class="ghost" id="mkClose" type="button">닫기</button></div>
   <div class="db">
     <div class="mkgrid">
       <div class="mkcol"><b>자료 <span class="note" id="mkSrcN"></span></b><div id="mkSrc" class="mksrc"></div></div>
@@ -497,7 +497,17 @@ nav button.on{background:var(--bg);color:var(--ink)}
           <label class="f"><span>넣을 쪽</span><select id="mkScope"><option value="first">첫 쪽(표지)만</option><option value="all">모든 쪽</option></select></label>
           <label class="f mkwide"><span>크기</span><input id="mkSize" type="range" min="50" max="170" value="100"></label>
         </div>
-        <div class="mkstage" id="mkStage"><img id="mkPage" alt="쪽 미리보기" draggable="false"><img id="mkStamp" alt="대리점 정보 칸" draggable="false" class="hide"><p class="empty-s" id="mkEmpty">자료를 모으면 여기에 미리보기가 나옵니다.</p></div>
+        <b>이 쪽 단가 <span class="note" id="mkPWho"></span></b>
+        <div class="mkprice">
+          <textarea id="mkPT" rows="2" maxlength="200" placeholder="예) 1kg 12,000원&#10;박스(10입) 110,000원"></textarea>
+          <div class="mkprow">
+            <select id="mkPF" aria-label="글자체"><option value="">기본 고딕</option><option value="Black Han Sans">굵은 제목체</option><option value="Do Hyeon">도현체</option><option value="Jua">둥근체</option><option value="Nanum Myeongjo">명조체</option><option value="Nanum Pen Script">손글씨</option><option value="Gaegu">귀여운 손글씨</option></select>
+            <select id="mkPB" aria-label="바탕"><option value="">바탕 없음</option><option value="w">흰 바탕</option><option value="y">노란 바탕</option><option value="r">빨간 바탕</option><option value="k">검은 바탕</option></select>
+          </div>
+          <div id="mkPC" class="mkpc"></div>
+          <label class="f"><span>글자 크기</span><input id="mkPS" type="range" min="40" max="300" value="100"></label>
+        </div>
+        <div class="mkstage" id="mkStage"><img id="mkPage" alt="쪽 미리보기" draggable="false"><img id="mkStamp" alt="대리점 정보 칸" draggable="false" class="hide"><img id="mkPrc" alt="단가" draggable="false" class="hide"><p class="empty-s" id="mkEmpty">자료를 모으면 여기에 미리보기가 나옵니다.</p></div>
         <div class="note" id="mkTip"></div>
       </div>
     </div>
@@ -1829,20 +1839,47 @@ $('#pvClose').onclick=()=>$('#pvDlg').close();
 $('#pvDlg').addEventListener('close',()=>{pvRun++;$('#pvBody').innerHTML=''});
 $('#pvDl').onclick=async()=>{if(!pvCat)return;try{await catDownload(pvCat)}catch(err){toast('내려받지 못했습니다: '+(err.message||err))}};
 /* 카탈로그 만들기: 올라온 사진 자료를 끌어 모아 한 권으로 만들고, 대리점 정보 칸을 원하는 자리에 놓아 PDF 로 받거나 인쇄. 모두 이 기기 안에서 처리 */
-let mk={items:[],sel:0,fx:.5,fy:.9,size:1,urls:{},seq:0};
+let mk={items:[],sel:0,fx:.5,fy:.9,size:1,urls:{},seq:0,fl:{},pst:{color:'#dc2626',font:'',size:1,bg:''}};
+/* 쪽마다 넣는 단가 글자: 글자체·색·크기·바탕을 고르고 미리보기에서 끌어 놓음 */
+const MK_FONTS=[['',800],['Black Han Sans',400],['Do Hyeon',400],['Jua',400],['Nanum Myeongjo',800],['Nanum Pen Script',400],['Gaegu',700]];
+const MK_COLORS=['#dc2626','#111827','#ffffff','#2563eb','#16a34a','#f59e0b','#facc15','#db2777'],MK_BG={w:'#ffffff',k:'#111827',y:'#fde047',r:'#dc2626'};
+const mkPFont=(p,px)=>{const f=MK_FONTS.find(x=>x[0]===(p.font||''))||MK_FONTS[0];return `${f[1]} ${px}px ${f[0]?`"${f[0]}",`:''}"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`};
+const mkLum=h=>{const n=parseInt(String(h).slice(1),16)||0;return (.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255};
+function mkPrice(p,scale){if(!p||!String(p.text||'').trim())return null;const fs=40*(p.size||1)*scale,lines=String(p.text).split('\n').slice(0,8),c=document.createElement('canvas'),x=c.getContext('2d'),bg=MK_BG[p.bg]||'',col=p.color||'#dc2626';
+  x.font=mkPFont(p,fs);const tw=Math.max(fs,...lines.map(l=>x.measureText(l).width)),pad=fs*(bg?.4:.22),lh=fs*1.22;c.width=Math.ceil(tw+pad*2);c.height=Math.ceil(lines.length*lh+pad*2);
+  if(bg){x.fillStyle=bg;if(x.roundRect){x.beginPath();x.roundRect(0,0,c.width,c.height,fs*.25);x.fill()}else x.fillRect(0,0,c.width,c.height)}
+  x.font=mkPFont(p,fs);x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';
+  lines.forEach((l,i)=>{const y=pad+lh*(i+.5);if(!bg){x.lineWidth=fs*.16;x.strokeStyle=mkLum(col)>.7?'#111827':'#ffffff';x.strokeText(l,c.width/2,y)}x.fillStyle=col;x.fillText(l,c.width/2,y)});
+  c.dw=c.width/scale;c.dh=c.height/scale;return c}
+function mkPrcDraw(){const it=mk.items[mk.sel],im=$('#mkPrc'),cv=it&&mkCat(it.id)?mkPrice(it.p,2):null;im.classList.toggle('hide',!cv);if(!cv)return;
+  im.src=cv.toDataURL('image/png');im.style.width=Math.min(.98,cv.dw/1000)*100+'%';im.style.left=it.p.fx*100+'%';im.style.top=it.p.fy*100+'%';
+  const k=(it.p.font||'')+'|'+it.p.text;if(it.p.font&&!mk.fl[k]&&document.fonts){mk.fl[k]=1;document.fonts.load(mkPFont(it.p,40),it.p.text).then(()=>mkPrcDraw(),()=>{})}}
+const mkP=()=>{const it=mk.items[mk.sel];if(!it)return null;if(!it.p)it.p={text:'',fx:.5,fy:.5,...mk.pst};return it.p};
+function mkPSet(k,v){const p=mkP();if(!p)return;p[k]=v;if(k!=='text')mk.pst[k]=v;else $(`#mkTray .mkt[data-i="${mk.sel}"]`)?.classList.toggle('hasp',!!v.trim());mkPrcDraw();if(k==='color')mkPUI()}
+function mkPUI(){const it=mk.items[mk.sel],p=it?.p||mk.pst;$('#mkPWho').textContent=it?`${mk.sel+1}쪽에 들어갑니다 · 미리보기에서 끌어 자리를 잡으세요`:'자료를 먼저 담아 주세요';
+  ['mkPT','mkPF','mkPB','mkPS'].forEach(id=>$('#'+id).disabled=!it);if(document.activeElement!==$('#mkPT'))$('#mkPT').value=it?.p?.text||'';$('#mkPF').value=p.font||'';$('#mkPB').value=p.bg||'';$('#mkPS').value=Math.round((p.size||1)*100);
+  $$('#mkPC .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===(p.color||'#dc2626')));$('#mkPCx').value=p.color||'#dc2626'}
+$('#mkPC').innerHTML=MK_COLORS.map(c=>`<button type="button" class="sw" data-c="${c}" style="--c:${c}" aria-label="글자색 ${c}"></button>`).join('')+'<input type="color" id="mkPCx" title="다른 색 고르기" aria-label="다른 색 고르기">';
+$('#mkPT').addEventListener('input',e=>mkPSet('text',e.target.value));$('#mkPF').addEventListener('change',e=>mkPSet('font',e.target.value));$('#mkPB').addEventListener('change',e=>mkPSet('bg',e.target.value));
+$('#mkPS').addEventListener('input',e=>mkPSet('size',e.target.value/100));$('#mkPC').addEventListener('click',e=>{const b=e.target.closest('.sw');if(b)mkPSet('color',b.dataset.c)});$('#mkPCx').addEventListener('input',e=>mkPSet('color',e.target.value));
+{const im=$('#mkPrc');let on=false;
+  const mv=e=>{const p=on&&mkP();if(!p)return;const r=$('#mkStage').getBoundingClientRect(),hw=Math.min(.5,im.offsetWidth/2/r.width),hh=Math.min(.5,im.offsetHeight/2/r.height);
+    p.fx=Math.min(1-hw,Math.max(hw,(e.clientX-r.left)/r.width));p.fy=Math.min(1-hh,Math.max(hh,(e.clientY-r.top)/r.height));im.style.left=p.fx*100+'%';im.style.top=p.fy*100+'%'};
+  im.addEventListener('pointerdown',e=>{on=true;try{im.setPointerCapture(e.pointerId)}catch{}e.preventDefault()});im.addEventListener('pointermove',mv);
+  ['pointerup','pointercancel'].forEach(n=>im.addEventListener(n,()=>{on=false}))}
 const mkSrcCats=()=>cats.filter(c=>IMG_RE.test(c.path)),mkCat=id=>cats.find(c=>c.id===id);
 const mkInfo=()=>({org:$('#mkOrg').value.trim(),who:$('#mkWho').value.trim(),tel:$('#mkTel').value.trim()});
 const mkKeep=()=>{try{localStorage.setItem('hub_promo_me',JSON.stringify({...(JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}),...mkInfo(),fx:mk.fx,fy:mk.fy,size:mk.size,scope:$('#mkScope').value}))}catch{}};
-async function openMaker(){let sv={};try{sv=JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}}catch{}
+async function openMaker(){if(!$('#mkFonts')){const l=document.createElement('link');l.id='mkFonts';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@700&family=Jua&family=Nanum+Myeongjo:wght@800&family=Nanum+Pen+Script&display=swap';document.head.append(l)}let sv={};try{sv=JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}}catch{}
   $('#mkOrg').value=sv.org??(office?'':me.orgName||'');$('#mkWho').value=sv.who??(office?'':me.name||'');$('#mkTel').value=sv.tel||'';$('#mkScope').value=sv.scope==='all'?'all':'first';
   mk.fx=sv.fx>=0&&sv.fx<=1?sv.fx:.5;mk.fy=sv.fy>=0&&sv.fy<=1?sv.fy:.9;mk.size=sv.size>=.5&&sv.size<=1.7?sv.size:1;$('#mkSize').value=Math.round(mk.size*100);$('#mkMsg').textContent='';
   mk.items=mk.items.filter(x=>mkCat(x.id));$('#mkDlg').showModal();mk.urls=await signMany(mkSrcCats().map(c=>c.path));mkDrawSrc();mkDrawTray()}
 function mkDrawSrc(){const l=mkSrcCats(),inn=new Set(mk.items.map(x=>x.id));$('#mkSrcN').textContent=l.length+'개';
   $('#mkSrc').innerHTML=l.map(c=>`<figure class="mks${inn.has(c.id)?' in':''}" draggable="true" data-id="${c.id}" title="${esc(c.title)} — 누르면 담깁니다"><img src="${esc(mk.urls[c.path]||'')}" alt="" loading="lazy"><figcaption>${esc(c.title)}</figcaption></figure>`).join('')||'<p class="empty-s" style="grid-column:1/-1">사진으로 올라온 자료가 없습니다.</p>'}
 function mkDrawTray(){if(mk.sel>=mk.items.length)mk.sel=Math.max(0,mk.items.length-1);$('#mkN').textContent=mk.items.length?mk.items.length+'쪽':'';
-  $('#mkTray').innerHTML=mk.items.map((x,i)=>{const c=mkCat(x.id);return `<div class="mkt${i===mk.sel?' on':''}" draggable="true" data-i="${i}" title="${esc(c?.title||'')}"><img src="${esc(mk.urls[c?.path]||'')}" alt="${esc(c?.title||'')}"><span class="no">${i+1}</span><div class="tb"><button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><button type="button" data-rm aria-label="빼기">×</button></div></div>`}).join('');
-  $$('#mkSrc .mks').forEach(f=>f.classList.toggle('in',mk.items.some(x=>x.id===+f.dataset.id)));mkStage()}
-function mkStage(){const it=mk.items[mk.sel],c=it&&mkCat(it.id),pg=$('#mkPage'),st=$('#mkStamp'),has=!!c;pg.classList.toggle('hide',!has);$('#mkEmpty').classList.toggle('hide',has);
+  $('#mkTray').innerHTML=mk.items.map((x,i)=>{const c=mkCat(x.id);return `<div class="mkt${i===mk.sel?' on':''}${x.p?.text?.trim()?' hasp':''}" draggable="true" data-i="${i}" title="${esc(c?.title||'')}"><img src="${esc(mk.urls[c?.path]||'')}" alt="${esc(c?.title||'')}"><span class="no">${i+1}</span><div class="tb"><button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><button type="button" data-rm aria-label="빼기">×</button></div></div>`}).join('');
+  $$('#mkSrc .mks').forEach(f=>f.classList.toggle('in',mk.items.some(x=>x.id===+f.dataset.id)));mkStage();mkPUI()}
+function mkStage(){mkPrcDraw();const it=mk.items[mk.sel],c=it&&mkCat(it.id),pg=$('#mkPage'),st=$('#mkStamp'),has=!!c;pg.classList.toggle('hide',!has);$('#mkEmpty').classList.toggle('hide',has);
   if(has){const u=mk.urls[c.path]||'';if(pg.getAttribute('src')!==u)pg.src=u}
   const cv=has&&($('#mkScope').value==='all'||mk.sel===0)?czStamp(mkInfo(),2):null;st.classList.toggle('hide',!cv);
   if(cv){st.src=cv.toDataURL('image/png');st.style.width=(Math.min(.9,cv.dw/820*mk.size)*100)+'%';st.style.left=mk.fx*100+'%';st.style.top=mk.fy*100+'%'}
@@ -1852,19 +1889,25 @@ function mkMove(from,to){if(from===to||from<0||from>=mk.items.length)return;cons
 $('#mkOpen').onclick=openMaker;$('#mkClose').onclick=()=>$('#mkDlg').close();$('#mkDlg').addEventListener('close',mkKeep);
 $('#mkClear').onclick=()=>{mk.items=[];mk.sel=0;mkDrawTray()};
 $('#mkSrc').addEventListener('click',e=>{const f=e.target.closest('.mks');if(f)mkAdd(+f.dataset.id)});
+$('#mkSrc').addEventListener('dragend',()=>{mkMark(null);$('#mkTray').classList.remove('over')});
 $('#mkSrc').addEventListener('dragstart',e=>{const f=e.target.closest('.mks');if(f){e.dataTransfer.setData('text/plain','src:'+f.dataset.id);e.dataTransfer.effectAllowed='copy'}});
 $('#mkTray').addEventListener('click',e=>{const t=e.target.closest('.mkt');if(!t)return;const i=+t.dataset.i,b=e.target.closest('button');
   if(b?.dataset.mv)mkMove(i,i+ +b.dataset.mv);else if(b&&'rm' in b.dataset){mk.items.splice(i,1);mkDrawTray()}else{mk.sel=i;mkDrawTray()}});
 $('#mkTray').addEventListener('dragstart',e=>{const t=e.target.closest('.mkt');if(t){e.dataTransfer.setData('text/plain','tray:'+t.dataset.i);e.dataTransfer.effectAllowed='move';mk.dragI=+t.dataset.i;setTimeout(()=>{t.classList.add('drag');$('#mkDlg').classList.add('pulling')},0)}});
-$('#mkTray').addEventListener('dragend',()=>{mk.dragI=null;$('#mkDlg').classList.remove('pulling');$$('#mkTray .drag').forEach(x=>x.classList.remove('drag'))});
+$('#mkTray').addEventListener('dragend',()=>{mkMark(null);mk.dragI=null;$('#mkDlg').classList.remove('pulling');$$('#mkTray .drag').forEach(x=>x.classList.remove('drag'))});
 /* 내 카탈로그에서 끌어다 바깥(자료 칸 등)에 놓으면 빠짐 */
 $('#mkDlg').addEventListener('dragover',e=>{if(mk.dragI!=null&&!e.target.closest('#mkTray')){e.preventDefault();e.dataTransfer.dropEffect='move'}});
 $('#mkDlg').addEventListener('drop',e=>{if(mk.dragI==null||e.target.closest('#mkTray'))return;e.preventDefault();const i=mk.dragI;mk.dragI=null;$('#mkDlg').classList.remove('pulling');if(i<mk.items.length){mk.items.splice(i,1);mkDrawTray()}});
-$('#mkTray').addEventListener('dragover',e=>{e.preventDefault();$('#mkTray').classList.add('over')});
-$('#mkTray').addEventListener('dragleave',e=>{if(!$('#mkTray').contains(e.relatedTarget))$('#mkTray').classList.remove('over')});
-$('#mkTray').addEventListener('drop',e=>{e.preventDefault();$('#mkTray').classList.remove('over');const d=e.dataTransfer.getData('text/plain')||'',t=e.target.closest('.mkt');let at=mk.items.length;
-  if(t){const r=t.getBoundingClientRect();at=+t.dataset.i+(e.clientX>r.left+r.width/2?1:0)}
-  if(d.startsWith('src:'))mkAdd(+d.slice(4),at);else if(d.startsWith('tray:')){const from=+d.slice(5);mkMove(from,at>from?at-1:at)}});
+/* 놓을 자리: 가리킨 쪽의 왼쪽 반이면 그 앞, 오른쪽 반이면 그 뒤. 빈 곳이면 가장 가까운 쪽 기준 */
+function mkSpot(e){const l=$$('#mkTray .mkt');if(!l.length)return {at:0,el:null,side:''};let t=e.target.closest?.('.mkt'),best=1e9;
+  if(!t)l.forEach(x=>{const r=x.getBoundingClientRect(),d=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2));if(d<best){best=d;t=x}});
+  const r=t.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;return {at:+t.dataset.i+(after?1:0),el:t,side:after?'ins-r':'ins-l'}}
+const mkMark=sp=>{$$('#mkTray .ins-l,#mkTray .ins-r').forEach(x=>x.classList.remove('ins-l','ins-r'));if(sp?.el)sp.el.classList.add(sp.side)};
+$('#mkTray').addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect=mk.dragI!=null?'move':'copy';$('#mkTray').classList.add('over');mkMark(mkSpot(e))});
+$('#mkTray').addEventListener('dragleave',e=>{if(!$('#mkTray').contains(e.relatedTarget)){$('#mkTray').classList.remove('over');mkMark(null)}});
+$('#mkTray').addEventListener('drop',e=>{e.preventDefault();$('#mkTray').classList.remove('over');const d=e.dataTransfer.getData('text/plain')||'',at=mkSpot(e).at;mkMark(null);
+  if(mk.dragI!=null||d.startsWith('tray:')){const from=mk.dragI!=null?mk.dragI:+d.slice(5);mk.dragI=null;$('#mkDlg').classList.remove('pulling');mkMove(from,at>from?at-1:at)}
+  else if(d.startsWith('src:'))mkAdd(+d.slice(4),at)});
 ['mkOrg','mkWho','mkTel','mkScope'].forEach(id=>$('#'+id).addEventListener('input',mkStage));
 $('#mkSize').addEventListener('input',e=>{mk.size=e.target.value/100;mkStage()});
 /* 정보 칸 끌어 옮기기 (마우스·터치 공통) */
@@ -1877,9 +1920,11 @@ async function mkEmbed(out,bytes){const u=new Uint8Array(bytes);if(u[0]===0xFF&&
   const bm=await createImageBitmap(new Blob([bytes])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0);
   return out.embedJpg(await (await new Promise(r=>c.toBlob(r,'image/jpeg',.92))).arrayBuffer())}
 async function mkBuild(say){if(!mk.items.length)throw new Error('자료를 한 쪽 이상 모아 주세요.');await pdfTools();const {PDFDocument}=PDFLib,out=await PDFDocument.create(),info=mkInfo(),st=czStamp(info,3),png=st?await out.embedPng(st.toDataURL('image/png')):null,all=$('#mkScope').value==='all',W=595.28;
+  if(document.fonts)await Promise.all(mk.items.filter(x=>x.p?.font&&x.p.text).map(x=>document.fonts.load(mkPFont(x.p,40),x.p.text).catch(()=>{})));
   for(let i=0;i<mk.items.length;i++){say(`만드는 중… (${i+1}/${mk.items.length})`);const c=mkCat(mk.items[i].id);if(!c)continue;const r=await fetch(await catUrl(c));if(!r.ok)throw new Error(`'${c.title}' 자료를 받지 못했습니다.`);
     const img=await mkEmbed(out,await r.arrayBuffer()),H=W*img.height/img.width,pg=out.addPage([W,H]);pg.drawImage(img,{x:0,y:0,width:W,height:H});
-    if(png&&(all||i===0)){const w=W*Math.min(.9,st.dw/820*mk.size),h=w*st.dh/st.dw,x=Math.min(W-w,Math.max(0,mk.fx*W-w/2)),top=Math.min(H-h,Math.max(0,mk.fy*H-h/2));pg.drawImage(png,{x,y:H-top-h,width:w,height:h})}}
+    if(png&&(all||i===0)){const w=W*Math.min(.9,st.dw/820*mk.size),h=w*st.dh/st.dw,x=Math.min(W-w,Math.max(0,mk.fx*W-w/2)),top=Math.min(H-h,Math.max(0,mk.fy*H-h/2));pg.drawImage(png,{x,y:H-top-h,width:w,height:h})}
+    const pp=mk.items[i].p,pc=mkPrice(pp,3);if(pc){const pi=await out.embedPng(pc.toDataURL('image/png')),w=W*Math.min(.98,pc.dw/1000),h=w*pc.dh/pc.dw,x=Math.min(W-w,Math.max(0,pp.fx*W-w/2)),top=Math.min(H-h,Math.max(0,pp.fy*H-h/2));pg.drawImage(pi,{x,y:H-top-h,width:w,height:h})}}
   out.setTitle((info.org?info.org+' ':'')+'카탈로그');mkKeep();return new Blob([await out.save()],{type:'application/pdf'})}
 const mkBusy=on=>{$('#mkMake').disabled=$('#mkPrint').disabled=on};
 $('#mkMake').onclick=async()=>{const m=$('#mkMsg');mkBusy(true);try{const b=await mkBuild(t=>m.textContent=t),name=((mkInfo().org||'솔바로')+' 카탈로그_'+ymd(new Date()).replace(/-/g,'')).replace(/[\\/:*?"<>|]/g,' ')+'.pdf';saveBlob(b,name);m.textContent=`${mk.items.length}쪽짜리 카탈로그를 내려받았습니다: ${name}`}
@@ -2635,6 +2680,9 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .mkcol{position:relative}
 #mkDlg.pulling .mksrc{outline:2px dashed #dc2626;outline-offset:-2px}
 #mkDlg.pulling .mksrc::after{content:"여기에 놓으면 카탈로그에서 빠집니다";position:absolute;left:8px;right:8px;top:36px;z-index:2;padding:10px;border-radius:8px;background:#dc2626;color:#fff;font-size:13.5px;font-weight:700;text-align:center;pointer-events:none}
+.mkt{overflow:visible}.mkt img{border-radius:7px 7px 0 0}
+.mkt.ins-l::before,.mkt.ins-r::before{content:"";position:absolute;top:-2px;bottom:-2px;width:4px;border-radius:2px;background:#2563eb;z-index:3}
+.mkt.ins-l::before{left:-7px}.mkt.ins-r::before{right:-7px}
 .mkt.on{outline:2px solid var(--ink);outline-offset:-2px}.mkt.drag{opacity:.4}
 .mkt .no{position:absolute;top:4px;left:4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:rgba(17,24,39,.82);color:#fff;font-size:11.5px;font-weight:700;line-height:20px;text-align:center}
 .mkt .tb{display:flex;border-top:1px solid var(--line)}
@@ -2644,7 +2692,18 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .mkstage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--chip,#eef0f3);min-height:120px;touch-action:none}
 .mkstage #mkPage{display:block;width:100%;height:auto}
 .mkstage #mkStamp{position:absolute;transform:translate(-50%,-50%);cursor:move;box-shadow:0 0 0 1.5px rgba(37,99,235,.55);border-radius:6px}
-.mkstage #mkStamp.hide,.mkstage #mkPage.hide{display:none}
+.mkstage #mkPrc{position:absolute;transform:translate(-50%,-50%);cursor:move;border-radius:4px}
+.mkstage #mkPrc:hover{box-shadow:0 0 0 1.5px rgba(37,99,235,.55)}
+.mkstage #mkStamp.hide,.mkstage #mkPage.hide,.mkstage #mkPrc.hide{display:none}
+.mkprice{display:flex;flex-direction:column;gap:8px}
+.mkprice textarea{width:100%;resize:vertical;min-height:54px}
+.mkprice input[type=range]{width:100%;padding:0}
+.mkprow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mkpc{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.mkpc .sw{background:var(--c)!important;width:26px;height:26px;min-height:26px;padding:0;border-radius:50%;border:1px solid rgba(17,24,39,.25)}
+.mkpc .sw.on{box-shadow:0 0 0 2px var(--canvas),0 0 0 4px var(--ink)}
+.mkpc input[type=color]{width:34px;height:28px;min-height:28px;padding:0 2px;border-radius:6px}
+.mkt.hasp::after{content:"단가";position:absolute;top:4px;right:4px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:#dc2626;color:#fff}
 .mkstage .empty-s{text-align:center;padding:40px 12px;margin:0}
 @media(max-width:900px){.mkgrid{grid-template-columns:1fr}.mksrc,.mktray{max-height:34vh;grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}}
 .pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}
