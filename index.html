@@ -1773,16 +1773,16 @@ $('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.va
 /* ── 아침 인사: 오전 7~9시에 화면이 열려 있으면 인사와 날씨에 맞춘 한마디를 보여 줌. 닫으면 그날은 다시 안 뜸. 주소 뒤에 ?morning 을 붙이면 시간과 상관없이 시험 ── */
 const AM_FORCE=new URLSearchParams(location.search).has('morning'),AM_PLACE={name:'대구',lat:35.87,lon:128.6};
 const AM_MSG={
-  clear:['하늘이 맑습니다. 오늘 납품도 맑게 풀리길 바랍니다.','햇살 좋은 아침입니다. 기분 좋게 시작하세요.','맑은 날씨처럼 막힘없는 하루 되세요.'],
-  cloud:['구름이 조금 끼었지만 일하기에는 좋은 날입니다. 오늘도 힘내세요.','흐린 하늘이어도 우리 일은 또렷하게 해 봅시다.','차분한 날씨입니다. 한 건씩 차근차근 처리해요.'],
-  fog:['안개가 있습니다. 배송 길 운전 천천히, 안전이 먼저입니다.','앞이 흐린 아침입니다. 출발 전에 한 번 더 확인하고 움직이세요.','안개 낀 날은 여유 있게 출발하는 것이 제일입니다.'],
-  rain:['비가 옵니다. 상자 젖지 않게 챙기시고 빗길 조심하세요.','우산 챙기셨나요? 빗길 배송 안전하게 다녀오세요.','비 오는 날일수록 서로 한 번 더 확인하면 실수가 줄어듭니다.'],
-  rainy:['오늘 비 소식이 있습니다. 우산 챙기시고 상자 젖지 않게 미리 준비하세요.','낮에 비가 올 수 있습니다. 배송은 조금 서둘러 두면 마음이 편합니다.','비 예보가 있는 날입니다. 나가기 전에 비닐과 덮개 한 번 챙겨 주세요.'],
-  snow:['눈이 옵니다. 길이 미끄러우니 배송은 여유 있게 움직이세요.','눈길 운전 조심하세요. 늦더라도 안전하게 가는 것이 맞습니다.','눈 오는 아침입니다. 따뜻하게 입고 천천히 시작하세요.'],
-  storm:['천둥·번개가 있습니다. 바깥 작업은 무리하지 마세요.','날씨가 거칩니다. 오늘은 안전을 가장 먼저 챙겨 주세요.','궂은 날씨에도 나와 주셔서 고맙습니다. 조심히 다니세요.'],
-  cold:['많이 춥습니다. 따뜻한 차 한 잔으로 몸부터 녹이고 시작하세요.','영하의 아침입니다. 냉동품보다 우리 몸이 먼저 얼지 않게 챙기세요.','추운 날 일찍 나와 주셔서 고맙습니다. 오늘도 든든하게 갑시다.'],
-  hot:['무더운 날입니다. 물 자주 드시고 냉장·냉동품 온도 한 번 더 봐 주세요.','더위에 지치지 않게 쉬어 가며 하세요.','더운 날일수록 제품 온도 관리가 중요합니다. 오늘도 잘 부탁드립니다.'],
-  none:['오늘도 좋은 하루 되세요. 필요한 것은 언제든 여기에 남겨 주세요.','새 아침입니다. 오늘도 함께 잘 해 봅시다.','어제보다 조금 더 가벼운 하루 되길 바랍니다.']};
+  clear:['날씨가 맑습니다. 오늘도 좋은 하루 보내세요.','햇살 좋은 아침입니다. 기분 좋게 시작하세요.','맑은 날입니다. 오늘 하루도 힘내세요.'],
+  cloud:['오늘은 구름이 많습니다. 오늘도 힘내세요.','흐린 날입니다. 오늘 하루도 잘 부탁드립니다.','날이 흐립니다. 오늘도 좋은 하루 보내세요.'],
+  fog:['안개가 꼈습니다. 운전 조심하세요.','안개가 짙은 아침입니다. 천천히, 안전하게 다니세요.','안개 낀 날입니다. 조금 일찍 출발하시고 운전 조심하세요.'],
+  rain:['비가 옵니다. 우산 챙기시고 빗길 조심하세요.','비 오는 아침입니다. 물건이 젖지 않게 조심하시고 안전 운전하세요.','비가 오고 있습니다. 미끄러우니 운전 조심하세요.'],
+  rainy:['오늘 비 소식이 있습니다. 우산 꼭 챙기세요.','오늘 비가 올 예정입니다. 우산 챙기시고 물건이 젖지 않게 조심하세요.','낮에 비가 온다고 합니다. 우산 챙겨서 나가세요.'],
+  snow:['눈이 옵니다. 길이 미끄러우니 운전 조심하세요.','눈 오는 아침입니다. 천천히, 안전하게 다니세요.','눈이 오고 있습니다. 따뜻하게 입고 길 조심하세요.'],
+  storm:['천둥·번개가 칩니다. 바깥 일은 무리하지 마세요.','날씨가 많이 안 좋습니다. 오늘은 안전이 먼저입니다.','비바람이 심합니다. 조심히 다니세요.'],
+  cold:['오늘 많이 춥습니다. 따뜻하게 입고 나오세요.','영하의 날씨입니다. 감기 조심하세요.','추운 아침입니다. 따뜻한 차 한 잔 하고 시작하세요.'],
+  hot:['오늘 많이 덥습니다. 물 자주 드세요.','무더운 날입니다. 쉬어 가면서 하세요.','날이 덥습니다. 더위 조심하시고 건강 챙기세요.'],
+  none:['오늘도 좋은 하루 보내세요.','좋은 아침입니다. 오늘도 힘내세요.','오늘 하루도 잘 부탁드립니다.']};
 const amKind=(c,t)=>c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':(c>=51&&c<=67)||(c>=80&&c<=82)?'rain':t<=0?'cold':t>=30?'hot':c===45||c===48?'fog':c<=1?'clear':'cloud';
 const amSvg=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`,AM_CLOUD='<path d="M7 18h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.6 9.6 4.2 4.2 0 0 0 7 18z"/>',AM_CLOUD_UP='<path d="M7 15h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.6 6.6 4.2 4.2 0 0 0 7 15z"/>';
 const AM_ICON={clear:amSvg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),cloud:amSvg(AM_CLOUD),
@@ -1810,6 +1810,12 @@ const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
 async function initPromo(){const ok=promoOk();$('#promoNavBtn').classList.toggle('hide',!ok);if(!ok)return;await Promise.all([loadPromo(),loadCats()])}
 async function loadPromo(){const {data,error}=await sb.from('hub_promo_msgs').select('*').order('created_at',{ascending:false}).limit(600);if(error)return;prMsgs=(data||[]).reverse();drawPromo()}
 async function loadCats(){const {data,error}=await sb.from('hub_catalogs').select('*').order('created_at',{ascending:false});if(error)return;cats=data||[];drawCats()}
+/* 식판 공유는 대화 줄 대신 사진 카드 모음으로 보여줌 (최근 글부터, 사진 한 장이 카드 한 장) */
+function prGallery(l,u){if(!l.length)return '<p class="empty-s">아직 올라온 식판 사진이 없습니다. 첫 사진을 올려보세요.</p>';
+  return [...l].reverse().map(c=>{const dt=new Date(c.created_at),can=c.user_id===me.id||office,ps=prPaths(c),imgs=ps.filter(x=>IMG_RE.test(x)&&u[x]),etc=ps.filter(x=>!IMG_RE.test(x)&&u[x]);
+    const del=can?`<button type="button" class="pdel" data-pdel="${c.id}">${ps.length>1?`글 삭제 (${ps.length}장)`:'삭제'}</button>`:'';
+    const cap=first=>`<div class="gc">${c.body?`<b>${esc(c.body)}</b>`:''}<span class="note">${esc(c.author_name||'')}${c.is_office?' · 본사':c.org_name?' · '+esc(c.org_name):''} · ${md(ymd(dt))}</span>${first?etc.map(x=>att(x,u[x])).join('')+del:''}</div>`;
+    return imgs.length?imgs.map((x,i)=>`<figure class="gcard"><a href="${esc(u[x])}" target="_blank" rel="noopener"><img src="${esc(u[x])}" alt="${esc(c.body||'식판 사진')}" loading="lazy"></a>${imgs.length>1?`<span class="gn">${i+1}/${imgs.length}</span>`:''}${cap(i===0)}</figure>`).join(''):`<figure class="gcard">${cap(true)}</figure>`}).join('')}
 const prPaths=m=>m.photos?.length?m.photos:m.photo_path?[m.photo_path]:[];
 /* 파일 주소는 한 번 받아 두고 50분 동안 다시 씀 */
 const sigC={};
@@ -1830,12 +1836,13 @@ async function drawPromo(){
   $('#prForm').classList.toggle('hide',ro&&!office);$('#prRO').classList.toggle('hide',!(ro&&!office));
   const room=prRoom,l=prMsgs.filter(m=>m.room===room),u=await signMany(l.flatMap(prPaths));if(room!==prRoom)return;let lastDay='';
   const el=$('#prList');el.classList.toggle('ro',ro);
-  el.innerHTML=l.length?l.map(c=>{const dt=new Date(c.created_at),d=ymd(dt);const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
+  const gal=room==='tray';el.classList.toggle('gal',gal);$('#pr-room').classList.toggle('galmode',gal);
+  el.innerHTML=gal?prGallery(l,u):l.length?l.map(c=>{const dt=new Date(c.created_at),d=ymd(dt);const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
     const mine=!ro&&c.user_id===me.id,can=c.user_id===me.id||office;
     return day+`<div class="msg ${mine?'me':''}"><div class="who">${esc(c.author_name||'')}${c.is_office?' <span class="hq">본사</span>':c.org_name?' · '+esc(c.org_name):''} <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>${can?` <button type="button" class="pdel" data-pdel="${c.id}">삭제</button>`:''}</div>
       ${c.body?`<div class="bub">${esc(c.body)}</div>`:''}
       ${(ps=>ps.length?`<div class="pph${ps.length>1?' multi':''}">${ps.map(x=>att(x,u[x])).join('')}</div>`:'')(prPaths(c))}</div>`}).join(''):`<p class="empty-s">${ro?'아직 공지가 없습니다.':'아직 올라온 글이 없습니다. 첫 글을 남겨보세요.'}</p>`;
-  const key=room+':'+l.length+':'+(l[l.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=ro?0:el.scrollHeight}
+  const key=room+':'+l.length+':'+(l[l.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=ro||gal?0:el.scrollHeight}
 }
 $('#prNav').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;prRoom=b.dataset.r;$('#prMsg').textContent='';drawPromo();if(prRoom==='lib')drawCats()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&promoOk()&&promoVisible())drawPromo()});
@@ -1856,9 +1863,9 @@ const isPdf=c=>/\.pdf$/i.test(c.path);
 const canPv=c=>isPdf(c)||IMG_RE.test(c.path);
 async function drawCats(){$('#prc-lib').textContent=cats.length;const u=await signMany(cats.map(c=>c.thumb).filter(Boolean));
   $('#catList').innerHTML=cats.length?['카탈로그','레시피'].map(k=>{const l=cats.filter(c=>c.kind===k);if(!l.length)return'';
-    return `<div class="catsec">${k} ${l.length}건</div>`+l.map(c=>{const ext=(c.path.split('.').pop()||'').toUpperCase().slice(0,4);
+    return `<div class="catsec">${k} ${l.length}건</div><div class="catgrid">`+l.map(c=>{const ext=(c.path.split('.').pop()||'').toUpperCase().slice(0,4);
       return `<div class="catcard" data-cat="${c.id}">${c.thumb&&u[c.thumb]?`<img class="cth" src="${esc(u[c.thumb])}" alt="${esc(c.title)} 미리보기" loading="lazy" data-cpv>`:`<span class="ci ${isPdf(c)?'':'etc'}">${esc(ext)}</span>`}<span class="cm"><b>${esc(c.title)}</b><span class="note">${esc([ext,mb(c.size),c.pages?c.pages+'쪽':'',md(ymd(new Date(c.created_at)))+' 등록',c.created_name].filter(Boolean).join(' · '))}</span></span>
-        <span class="cb">${canPv(c)?'<button type="button" class="ghost sm" data-cpv>미리보기</button>':''}<button type="button" class="pri sm" data-cdl>내려받기</button>${isPdf(c)?'<button type="button" class="ghost sm" data-ccz>맞춤 카탈로그 만들기</button>':''}${office?'<button type="button" class="ghost sm" data-cdel>삭제</button>':''}</span></div>`}).join('')}).join(''):'<p class="empty-s">아직 올라온 자료가 없습니다.</p>'}
+        <span class="cb">${canPv(c)?'<button type="button" class="ghost sm" data-cpv>미리보기</button>':''}<button type="button" class="pri sm" data-cdl>내려받기</button>${isPdf(c)?'<button type="button" class="ghost sm" data-ccz>맞춤 카탈로그 만들기</button>':''}${office?'<button type="button" class="ghost sm" data-cdel>삭제</button>':''}</span></div>`}).join('')+'</div>'}).join(''):'<p class="empty-s">아직 올라온 자료가 없습니다.</p>'}
 const catUrl=async c=>{const {data,error}=await sb.storage.from('hub-photos').createSignedUrl(c.path,3600);if(error)throw error;return data.signedUrl};
 const catName=c=>c.title.replace(/[\\/:*?"<>|]/g,' ').trim()+'.'+(c.path.split('.').pop()||'pdf');
 function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -2868,8 +2875,31 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .catprev img,.catprev canvas,.catprev .ci{display:block;width:96px;height:120px;object-fit:cover;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:3px}
 .catprev .ci{display:grid;place-items:center;font-weight:800;color:#fff;background:#64748b}
 .catcard .cth{flex:none;width:56px;height:72px;object-fit:cover;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+/* 자료 목록을 그림 카드로 모아 보기 */
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:0 0 20px}
+.catgrid .catcard,.catgrid .catcard:last-child{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--canvas)}
+.catgrid .cth{width:100%;height:auto;aspect-ratio:3/4;object-position:top;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.catgrid .ci{width:100%;height:auto;aspect-ratio:3/4;border-radius:0;font-size:22px}
+.catgrid .cm{flex:0 0 auto;padding:10px 12px 0}
+.catgrid .cm b{font-size:14px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.7em}
+.catgrid .cm .note{display:block;margin-top:3px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.catgrid .cb{margin-top:auto;padding:10px 12px 12px;gap:6px}
+.catgrid .cb button{flex:1 1 auto;padding-left:8px;padding-right:8px}
+@media(max-width:600px){.catgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.catgrid .cm{padding:8px 10px 0}.catgrid .cb{padding:8px 10px 10px}}
 .pvbody{display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--soft,#f3f4f6);border-radius:10px;padding:10px;min-height:120px}
 .pvbody img,.pvbody canvas{max-width:100%;height:auto;border-radius:4px;box-shadow:0 1px 6px rgba(0,0,0,.15);background:#fff}
+#prList.gal{height:auto;max-height:none;overflow:visible;display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;padding:4px 0 0;align-items:start}
+#prList.gal .empty-s{grid-column:1/-1}
+#prList.gal .gcard{position:relative;margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--canvas)}
+#prList.gal .gcard a{display:block}
+#prList.gal .gcard img{display:block;width:100%;max-width:none;max-height:none;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0;margin:0}
+#prList.gal .gn{position:absolute;top:6px;right:6px;padding:1px 7px;border-radius:99px;background:rgba(17,24,39,.78);color:#fff;font-size:11px;font-weight:700}
+#prList.gal .gc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px 10px}
+#prList.gal .gc b{font-size:13.5px;font-weight:600;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#prList.gal .gc .note{font-size:11.5px}
+#pr-room.galmode:not(.hide){display:flex;flex-direction:column}
+#pr-room.galmode #prForm,#pr-room.galmode #prRO{order:1;margin-bottom:16px}#pr-room.galmode #prList{order:2}
+@media(max-width:600px){#prList.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 #prList .pph{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 #prList .msg.me .pph{justify-content:flex-end}
 #prList .pph a{display:block}
