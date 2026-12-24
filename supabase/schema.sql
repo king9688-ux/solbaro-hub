@@ -632,3 +632,26 @@ create policy hub_photos_ins on storage.objects for insert to authenticated with
     else (public.hub_is_office() or (storage.foldername(name))[1] = (public.hub_my_org())::text)
   end);
 update storage.buckets set file_size_limit = 52428800 where id = 'hub-photos';
+
+-- 홍보방: 자료 미리보기 그림, 글 하나에 여러 장 사진
+alter table public.hub_catalogs add column if not exists thumb text;
+alter table public.hub_promo_msgs add column if not exists photos text[] not null default '{}';
+
+-- 대리점 공통 단가표 (한 벌). 본사가 엑셀로 올리고 고치며, 공개하면 대리점이 본다. 제조원·물류는 볼 수 없다
+create table if not exists public.hub_price_sheet(
+  id int primary key default 1 check (id = 1),
+  title text not null default '',
+  sheets jsonb not null default '[]'::jsonb,
+  shared boolean not null default false,
+  updated_name text not null default '',
+  updated_at timestamptz not null default now()
+);
+insert into public.hub_price_sheet(id) values (1) on conflict do nothing;
+alter table public.hub_price_sheet enable row level security;
+create policy hub_price_read on public.hub_price_sheet for select to authenticated
+  using (public.hub_is_office() or (shared and public.hub_is_promo()));
+create policy hub_price_upd on public.hub_price_sheet for update to authenticated
+  using (public.hub_is_office()) with check (public.hub_is_office());
+revoke all on public.hub_price_sheet from anon;
+grant select, update on public.hub_price_sheet to authenticated;
+alter publication supabase_realtime add table public.hub_price_sheet;

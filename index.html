@@ -151,6 +151,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button data-tab="office" class="off-only">업무보드<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
     <button data-tab="promo" id="promoNavBtn" class="hide">홍보방<span id="promoBadge" class="badge hide"></span></button>
+    <button data-tab="price" id="priceNavBtn" class="hide">단가표</button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
   </nav></div>
@@ -433,9 +434,10 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <form id="catForm" class="off-only" autocomplete="off">
       <div class="grid">
         <label class="f"><span>구분</span><select id="catKind"><option>카탈로그</option><option>레시피</option></select></label>
-        <label class="f"><span>자료 이름</span><input id="catTitle" required maxlength="80" placeholder="예) 2027 솔바로 종합 카탈로그"></label>
-        <label class="f"><span>파일 (50MB까지)</span><input id="catFile" type="file" required></label>
+        <label class="f"><span>자료 이름 <small class="note">비우면 파일 이름</small></span><input id="catTitle" maxlength="80" placeholder="예) 2027 솔바로 종합 카탈로그"></label>
+        <label class="f"><span>파일 (여러 개 가능 · 하나에 50MB까지)</span><input id="catFile" type="file" multiple required></label>
       </div>
+      <div id="catPrev" class="catprev"></div>
       <div class="row"><button class="pri" type="submit" id="catSend">자료 올리기</button><span class="note" id="catMsg"></span></div>
     </form>
     <div id="catList"></div>
@@ -445,12 +447,36 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div class="chat" id="prList"></div>
     <form id="prForm" autocomplete="off">
       <textarea id="prText" rows="2" maxlength="2000" placeholder="메시지 입력"></textarea>
-      <div class="row" style="margin-top:8px"><input id="prFile" type="file" style="flex:1 1 180px;min-width:0"><button class="pri" type="submit" id="prSend">올리기</button></div>
+      <div class="row" style="margin-top:8px"><input id="prFile" type="file" multiple style="flex:1 1 180px;min-width:0"><button class="pri" type="submit" id="prSend">올리기</button></div>
       <span class="note" id="prMsg"></span>
     </form>
     <p class="note hide" id="prRO">전체공지는 본사만 올릴 수 있습니다.</p>
   </div>
 </section>
+
+<section id="tab-price" class="hide">
+  <div class="panel">
+    <h2><span id="pxTitle">대리점 단가표</span> <small class="note" id="pxMeta"></small></h2>
+    <div class="pxtools hide" id="pxAdmin">
+      <label class="pxup" id="pxUp"><span>단가 엑셀 올리기 <small class="note">올리면 기존 표를 바꿉니다</small></span><input id="pxFile" type="file" accept=".xlsx,.xls,.csv"></label>
+      <button type="button" class="ghost sm" id="pxEdit">표에서 직접 수정</button>
+      <button type="button" class="pri sm hide" id="pxSave">저장</button>
+      <button type="button" class="ghost sm hide" id="pxCancel">취소</button>
+      <label class="pxsh" id="pxShL"><input type="checkbox" id="pxShared"> 대리점에 공개</label>
+      <span class="note" id="pxMsg"></span>
+    </div>
+    <p class="note hide" id="pxHint">아직 저장 전입니다. 칸을 누르면 고칠 수 있고, Enter 는 아래 칸, Tab 은 옆 칸으로 갑니다. 줄 앞의 ＋ 는 아래에 줄 추가, × 는 줄 삭제입니다. 다 본 뒤 [저장]을 눌러야 반영됩니다.</p>
+    <div class="pxtools"><input id="pxQ" type="search" placeholder="품명·규격으로 찾기" aria-label="단가표에서 찾기"><span class="note" id="pxCount"></span><button type="button" class="pri sm" id="pxXls">엑셀로 저장</button></div>
+    <div class="subnav hide" id="pxSheets"></div>
+    <div class="pxwrap hide" id="pxWrap"><table id="pxTable"></table></div>
+    <p class="empty-s hide" id="pxEmpty"></p>
+  </div>
+</section>
+
+<dialog id="pvDlg">
+  <div class="dh"><div><h2 id="pvTitle">미리보기</h2><div class="note" id="pvMeta"></div></div><span style="display:flex;gap:6px;flex:none"><button class="pri" id="pvDl" type="button">내려받기</button><button class="ghost" id="pvClose" type="button">닫기</button></span></div>
+  <div class="db"><div id="pvBody" class="pvbody"></div></div>
+</dialog>
 
 <dialog id="czDlg">
   <div class="dh"><div><h2>맞춤 카탈로그 만들기</h2><div class="note" id="czMeta"></div></div><button class="ghost" id="czClose" type="button">닫기</button></div>
@@ -913,7 +939,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();if(office)await loadStaffTpl();
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();initPromo();if(office){loadChat();loadWb();initExp()}
+  await loadTickets();loadNotices();initPromo();initPrice();if(office){loadChat();loadWb();initExp()}
 }
 function subscribe(){
   if(chan)return;
@@ -927,6 +953,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_promo_msgs'},()=>{if(promoOk())loadPromo()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_catalogs'},()=>{if(promoOk())loadCats()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_price_sheet'},()=>{if(promoOk())loadPrice()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
@@ -1031,7 +1058,7 @@ if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').t
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo()});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='price')loadPrice()});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));
@@ -1505,15 +1532,111 @@ const PR={notice:['홍보샘 전체공지','본사가 올리는 공지입니다.
   idea:['제품 개발요청 아이디어','대리점에서 필요한 제품이나 개선 아이디어를 올려 주세요.','아이디어 입력']};
 const CAT_MAX=50*1024*1024;
 let prRoom='notice',prMsgs=[],cats=[],prSeen={};try{prSeen=JSON.parse(localStorage.getItem('hub_promo_seen')||'{}')||{}}catch{}
+/* ── 대리점 단가표: 모든 대리점 공통 한 벌. 본사가 엑셀로 올리고 고치며, 공개하면 대리점이 봄 ── */
+const XLSXJS='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+let xlsxP=null,px=null,pxD=null,pxI=0,pxDirty=false;
+const xlsxLib=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const t=document.createElement('script');t.src=XLSXJS;t.onload=()=>res(window.XLSX);
+  t.onerror=()=>{xlsxP=null;t.remove();rej(new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.append(t)}));
+const pxCur=()=>pxD||px,pxSh=()=>(pxCur()?.sheets||[])[pxI];
+const pxFmt=(v,cm)=>typeof v==='number'?(cm?v.toLocaleString('ko-KR',{maximumFractionDigits:4}):String(v)):String(v??'');
+const pxLen=v=>[...String(v??'')].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?2:1),0)+2;
+async function initPrice(){const ok=promoOk();pxD=null;px=null;pxI=0;$('#priceNavBtn').classList.toggle('hide',!ok);if(ok)await loadPrice()}
+async function loadPrice(){if(pxD||!promoOk())return;const {data,error}=await sb.from('hub_price_sheet').select('*').eq('id',1).maybeSingle();if(error){console.warn(error);return}
+  if(pxD)return;px=data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
+function drawPrice(){const d=pxCur(),ed=!!pxD,shs=d?.sheets||[],has=shs.length>0,sh=shs[pxI],q=$('#pxQ').value.trim().toLowerCase(),H=(id,off)=>$(id).classList.toggle('hide',off);
+  H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has);H('#pxHint',!ed);H('#pxXls',!has);H('#pxQ',!has);
+  $('#pxShared').checked=!!px?.shared;$('#pxTitle').textContent=(has&&d.title)||'대리점 단가표';
+  $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';
+  H('#pxSheets',shs.length<2);$('#pxSheets').innerHTML=shs.map((x,i)=>`<button type="button" data-i="${i}" class="${i===pxI?'on':''}">${esc(x.name||'시트'+(i+1))}</button>`).join('');
+  H('#pxWrap',!sh);H('#pxEmpty',!!sh);$('#pxTable').classList.toggle('edit',ed);
+  if(!sh){$('#pxEmpty').textContent=office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';return}
+  const rows=sh.rows,h=sh.head||0,nc=Math.max(1,...rows.map(r=>r.length));let shown=0;
+  $('#pxTable').innerHTML=rows.map((r,i)=>{if(q&&i>h&&!r.some(v=>String(v).toLowerCase().includes(q)))return'';if(i>h)shown++;const tag=i===h?'th':'td';let c='';
+    for(let k=0;k<nc;k++){const v=r[k]??'';c+=`<${tag} data-c="${k}"${typeof v==='number'?' class="num"':''}>${esc(pxFmt(v,sh.comma?.[k]))}</${tag}>`}
+    return `<tr data-r="${i}"${i<h?' class="pre"':''}>${ed?`<${tag} class="ops"><button type="button" class="ghost" data-add title="아래에 줄 추가" aria-label="아래에 줄 추가">＋</button>${i===h?'':'<button type="button" class="ghost" data-del title="이 줄 삭제" aria-label="이 줄 삭제">×</button>'}</${tag}>`:''}${c}</tr>`}).join('');
+  $('#pxCount').textContent=(q?'찾은 ':'')+shown.toLocaleString('ko-KR')+'줄'}
+$('#pxQ').addEventListener('input',()=>{pxFlush();clearTimeout(drawPrice.t);drawPrice.t=setTimeout(drawPrice,150)});
+$('#pxSheets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;pxFlush();pxI=+b.dataset.i;drawPrice()});
+/* 엑셀 한 시트 → {name, head(제목 줄), rows, comma(천 단위 쉼표를 쓰는 열), merges, cols} */
+function pxParse(X,ws,name){const cells=[];let mr=-1,mc=-1;
+  for(const k in ws){if(k[0]==='!')continue;const cl=ws[k];if(!cl||cl.v==null||cl.t==='e'||cl.t==='z')continue;const a=X.utils.decode_cell(k);let v=cl.v;
+    if(v instanceof Date)v=cl.w||new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+    else if(cl.t==='n')v=/%\s*$/.test(cl.w||'')?cl.w.trim():Math.round(v*1e6)/1e6;
+    else if(cl.t==='b')v=v?'TRUE':'FALSE';else v=String(v).trim();
+    if(v==='')continue;cells.push([a.r,a.c,v,cl.t==='n'&&/,/.test(cl.w||'')]);if(a.r>mr)mr=a.r;if(a.c>mc)mc=a.c}
+  if(mr<0)return null;if(mr>20000||mc>200)throw new Error(`'${name}' 시트가 너무 큽니다 (2만 줄, 200열까지).`);
+  const rows=Array.from({length:mr+1},()=>[]),comma=Array(mc+1).fill(false);
+  cells.forEach(([r,c,v,cm])=>{const row=rows[r];while(row.length<c)row.push('');row[c]=v;if(cm)comma[c]=true});
+  const top=rows.slice(0,20),mx=Math.max(...top.map(r=>r.filter(v=>v!=='').length));
+  let head=top.findIndex(r=>{const n=r.filter(v=>typeof v==='string'&&v!=='').length;return n>=2&&n>=mx*.6&&!r.some(v=>typeof v==='number')});if(head<0)head=0;
+  return {name,head,rows,comma,merges:(ws['!merges']||[]).filter(m=>m.e.r<=mr&&m.e.c<=mc).slice(0,3000),
+    cols:(ws['!cols']||[]).slice(0,mc+1).map(c=>c?.wch?Math.round(c.wch):c?.wpx?Math.round(c.wpx/7):null)}}
+$('#pxFile').addEventListener('change',async()=>{const f=$('#pxFile').files[0],m=$('#pxMsg');if(!f)return;m.textContent='엑셀을 읽는 중…';
+  try{const X=await xlsxLib(),wb=X.read(await f.arrayBuffer(),{cellDates:true}),sheets=[];
+    wb.SheetNames.forEach((n,i)=>{if(wb.Workbook?.Sheets?.[i]?.Hidden)return;const x=pxParse(X,wb.Sheets[n],n);if(x)sheets.push(x)});
+    if(!sheets.length)throw new Error('내용이 있는 시트가 없습니다.');
+    pxD={title:f.name.replace(/\.[^.]+$/,'').slice(0,80),sheets};pxI=0;pxDirty=true;$('#pxQ').value='';m.textContent='';drawPrice()}
+  catch(err){m.textContent='읽지 못했습니다: '+(err.message||err)}finally{$('#pxFile').value=''}});
+$('#pxEdit').onclick=()=>{if(!px?.sheets?.length)return;pxD=JSON.parse(JSON.stringify({title:px.title,sheets:px.sheets}));pxDirty=false;drawPrice()};
+$('#pxCancel').onclick=()=>{if(pxDirty&&!confirm('저장하지 않은 내용을 버릴까요?'))return;pxD=null;pxDirty=false;drawPrice();loadPrice()};
+$('#pxSave').onclick=async()=>{if(!pxD)return;pxFlush();
+  if(JSON.stringify(pxD.sheets).length>6e6){toast('단가표가 너무 커서 저장할 수 없습니다.');return}
+  $('#pxSave').disabled=true;const {data,error}=await sb.from('hub_price_sheet').update({title:pxD.title,sheets:pxD.sheets,updated_name:myName||me.name||'',updated_at:new Date().toISOString()}).eq('id',1).select().maybeSingle();$('#pxSave').disabled=false;
+  if(error||!data){toast('저장하지 못했습니다: '+(error?.message||'권한이 없습니다.'));return}
+  px=data;pxD=null;pxDirty=false;toast('단가표를 저장했습니다.');drawPrice()};
+$('#pxShared').addEventListener('change',async e=>{const on=e.target.checked;
+  if(on&&!confirm('모든 대리점이 이 단가표를 볼 수 있게 공개할까요?')){e.target.checked=false;return}
+  const {data,error}=await sb.from('hub_price_sheet').update({shared:on}).eq('id',1).select().maybeSingle();
+  if(error||!data){e.target.checked=!on;toast('바꾸지 못했습니다: '+(error?.message||'권한이 없습니다.'));return}
+  px=data;toast(on?'대리점에 공개했습니다.':'대리점에서 볼 수 없게 했습니다.');drawPrice()});
+/* 칸 고치기. 창이 뒤에 있으면 focusout 이 오지 않으므로 열린 칸은 pxFlush 로 직접 반영 */
+function pxFlush(){const td=$('#pxTable .ed');if(td&&pxD)pxCommit(td)}
+function pxOpen(td){pxFlush();const sh=pxSh(),v=sh.rows[+td.parentNode.dataset.r]?.[+td.dataset.c]??'';td.textContent=String(v);td.contentEditable='true';try{td.contentEditable='plaintext-only'}catch{}
+  td.classList.add('ed');td.focus();const g=getSelection();g.selectAllChildren(td)}
+function pxCommit(td){const sh=pxSh(),r=+td.parentNode.dataset.r,c=+td.dataset.c,t=td.textContent.replace(/\u00a0/g,' ').trim();
+  const num=/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t)&&!/^-?0\d/.test(t)&&t.replace(/\D/g,'').length<=15,v=num?Number(t.replace(/,/g,'')):t;
+  const row=sh.rows[r]||(sh.rows[r]=[]);while(row.length<c)row.push('');if((row[c]??'')!==v){row[c]=v;pxDirty=true}
+  if(num&&t.includes(',')){sh.comma=sh.comma||[];sh.comma[c]=true}
+  td.contentEditable='false';td.classList.remove('ed');td.classList.toggle('num',typeof v==='number');td.textContent=pxFmt(v,sh.comma?.[c])}
+function pxMove(td,dr,dc){let tr=td.parentNode,c=+td.dataset.c+dc;if(dr)tr=dr>0?tr.nextElementSibling:tr.previousElementSibling;pxFlush();const n=tr?.querySelector(`[data-c="${c}"]`);if(n)pxOpen(n)}
+$('#pxTable').addEventListener('click',e=>{if(!pxD)return;const sh=pxSh(),tr=e.target.closest('tr');if(!tr)return;if(!e.target.closest('.ed'))pxFlush();const r=+tr.dataset.r;
+  if(e.target.closest('[data-add]')){sh.rows.splice(r+1,0,[]);sh.merges=[];pxDirty=true;drawPrice();const n=$(`#pxTable tr[data-r="${r+1}"] [data-c="0"]`);if(n)pxOpen(n);return}
+  if(e.target.closest('[data-del]')){sh.rows.splice(r,1);if(r<(sh.head||0))sh.head--;sh.merges=[];pxDirty=true;drawPrice();return}
+  const td=e.target.closest('[data-c]');if(td&&!td.isContentEditable)pxOpen(td)});
+$('#pxTable').addEventListener('focusout',e=>{const td=e.target.closest?.('[data-c]');if(td&&pxD&&td.isContentEditable)pxCommit(td)});
+$('#pxTable').addEventListener('keydown',e=>{const td=e.target.closest?.('[data-c]');if(!td||!td.isContentEditable||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();pxMove(td,e.shiftKey?-1:1,0)}
+  else if(e.key==='Tab'){e.preventDefault();pxMove(td,0,e.shiftKey?-1:1)}
+  else if(e.key==='Escape'){e.preventDefault();td.textContent=String(pxSh().rows[+td.parentNode.dataset.r]?.[+td.dataset.c]??'');pxFlush()}});
+/* 엑셀로 저장 (메일 첨부용) */
+$('#pxXls').onclick=async()=>{const d=pxCur();if(!d?.sheets?.length)return;pxFlush();
+  try{const X=await xlsxLib(),wb=X.utils.book_new(),used=new Set();
+    d.sheets.forEach((x,i)=>{const nc=Math.max(1,...x.rows.map(r=>r.length)),ws=X.utils.aoa_to_sheet(x.rows.map(r=>Array.from({length:nc},(_,c)=>r[c]===''||r[c]==null?null:r[c])));
+      x.rows.forEach((r,ri)=>r.forEach((v,c)=>{if(typeof v!=='number')return;const cl=ws[X.utils.encode_cell({r:ri,c})];if(!cl)return;if(x.comma?.[c])cl.z=Number.isInteger(v)?'#,##0':'#,##0.##';else if(Number.isInteger(v)&&Math.abs(v)>=1e11)cl.z='0'}));
+      ws['!cols']=Array.from({length:nc},(_,c)=>({wch:x.cols?.[c]||Math.min(40,Math.max(6,...x.rows.slice(0,300).map(r=>pxLen(r[c]))))}));
+      if(x.merges?.length)ws['!merges']=x.merges;
+      let nm=(x.name||'시트'+(i+1)).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31)||'시트'+(i+1);while(used.has(nm))nm=nm.slice(0,28)+'_'+(i+1);used.add(nm);
+      X.utils.book_append_sheet(wb,ws,nm)});
+    const name=`${(d.title||'대리점 단가표').replace(/[\\\/:*?"<>|]/g,' ')}_${ymd(new Date()).replace(/-/g,'')}.xlsx`;
+    saveBlob(new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name);toast('엑셀로 저장했습니다: '+name)}
+  catch(err){toast('엑셀로 저장하지 못했습니다: '+(err.message||err))}};
+
 const promoOk=()=>!!me&&(office||me.kind==='agency');
 const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
 async function initPromo(){const ok=promoOk();$('#promoNavBtn').classList.toggle('hide',!ok);if(!ok)return;await Promise.all([loadPromo(),loadCats()])}
 async function loadPromo(){const {data,error}=await sb.from('hub_promo_msgs').select('*').order('created_at',{ascending:false}).limit(600);if(error)return;prMsgs=(data||[]).reverse();drawPromo()}
 async function loadCats(){const {data,error}=await sb.from('hub_catalogs').select('*').order('created_at',{ascending:false});if(error)return;cats=data||[];drawCats()}
+const prPaths=m=>m.photos?.length?m.photos:m.photo_path?[m.photo_path]:[];
+/* 파일 주소는 한 번 받아 두고 50분 동안 다시 씀 */
+const sigC={};
+async function signMany(paths){const now=Date.now(),need=[...new Set(paths)].filter(x=>x&&!(sigC[x]&&now-sigC[x].t<3e6));
+  if(need.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(need,3600);(data||[]).forEach(x=>{if(x.signedUrl)sigC[x.path]={u:x.signedUrl,t:now}})}
+  const o={};paths.forEach(x=>{if(sigC[x])o[x]=sigC[x].u});return o}
 const prUnread=r=>{const t=prSeen[r]||0;return prMsgs.filter(m=>m.room===r&&+new Date(m.created_at)>t&&m.user_id!==me.id).length};
 async function drawPromo(){
   if(promoVisible()&&prRoom!=='lib'&&!document.hidden){prSeen[prRoom]=Date.now();try{localStorage.setItem('hub_promo_seen',JSON.stringify(prSeen))}catch{}}
-  let tot=0;Object.keys(PR).forEach(r=>{const n=prUnread(r);tot+=n;$('#prc-'+r).textContent=n});
+  let tot=0;Object.keys(PR).forEach(r=>{const n=prUnread(r),l=prMsgs.filter(m=>m.room===r),e=$('#prc-'+r);tot+=n;
+    e.textContent=r==='tray'?l.reduce((a,m)=>a+prPaths(m).filter(x=>IMG_RE.test(x)).length,0):l.length;e.classList.toggle('new',n>0);e.title=n?'새 글 '+n+'건':''});
   $('#promoBadge').textContent=tot;$('#promoBadge').classList.toggle('hide',!tot);
   $$('#prNav button').forEach(b=>b.classList.toggle('on',b.dataset.r===prRoom));
   $('#pr-lib').classList.toggle('hide',prRoom!=='lib');$('#pr-room').classList.toggle('hide',prRoom==='lib');
@@ -1521,23 +1644,24 @@ async function drawPromo(){
   const [title,help,ph]=PR[prRoom],ro=prRoom==='notice';
   $('#prTitle').textContent=title;$('#prHelp').textContent=help;$('#prText').placeholder=ph;
   $('#prForm').classList.toggle('hide',ro&&!office);$('#prRO').classList.toggle('hide',!(ro&&!office));
-  const room=prRoom,l=prMsgs.filter(m=>m.room===room),u=await photoUrls(l);if(room!==prRoom)return;let lastDay='';
+  const room=prRoom,l=prMsgs.filter(m=>m.room===room),u=await signMany(l.flatMap(prPaths));if(room!==prRoom)return;let lastDay='';
   const el=$('#prList');el.classList.toggle('ro',ro);
   el.innerHTML=l.length?l.map(c=>{const dt=new Date(c.created_at),d=ymd(dt);const day=d!==lastDay?(lastDay=d,`<div class="day">${md(d)}${d===today()?' 오늘':''}</div>`):'';
     const mine=!ro&&c.user_id===me.id,can=c.user_id===me.id||office;
     return day+`<div class="msg ${mine?'me':''}"><div class="who">${esc(c.author_name||'')}${c.is_office?' <span class="hq">본사</span>':c.org_name?' · '+esc(c.org_name):''} <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>${can?` <button type="button" class="pdel" data-pdel="${c.id}">삭제</button>`:''}</div>
       ${c.body?`<div class="bub">${esc(c.body)}</div>`:''}
-      ${att(c.photo_path,u[c.photo_path])}</div>`}).join(''):`<p class="empty-s">${ro?'아직 공지가 없습니다.':'아직 올라온 글이 없습니다. 첫 글을 남겨보세요.'}</p>`;
+      ${(ps=>ps.length?`<div class="pph${ps.length>1?' multi':''}">${ps.map(x=>att(x,u[x])).join('')}</div>`:'')(prPaths(c))}</div>`}).join(''):`<p class="empty-s">${ro?'아직 공지가 없습니다.':'아직 올라온 글이 없습니다. 첫 글을 남겨보세요.'}</p>`;
   const key=room+':'+l.length+':'+(l[l.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=ro?0:el.scrollHeight}
 }
 $('#prNav').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;prRoom=b.dataset.r;$('#prMsg').textContent='';drawPromo();if(prRoom==='lib')drawCats()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&promoOk()&&promoVisible())drawPromo()});
 $('#prText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#prForm').requestSubmit()}});
-$('#prForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#prText').value.trim(),f=$('#prFile').files[0],m=$('#prMsg');if(!x&&!f)return;
+$('#prForm').addEventListener('submit',async e=>{e.preventDefault();const x=$('#prText').value.trim(),fs=[...$('#prFile').files],m=$('#prMsg');if(!x&&!fs.length)return;
   const who=office?(myName||me.name||''):(me.name||me.login||'');if(office&&!who){m.textContent='먼저 내 이름을 골라주세요.';return}
-  $('#prSend').disabled=true;m.textContent=f?'올리는 중…':'';
-  try{let path=null;if(f)path=await putFile('promo/chat',f);
-    const {error}=await sb.from('hub_promo_msgs').insert({room:prRoom,body:x,photo_path:path,author_name:who});if(error)throw error;
+  if(fs.length>20){m.textContent='한 번에 20개까지 올릴 수 있습니다.';return}
+  $('#prSend').disabled=true;m.textContent='';
+  try{const photos=[];for(const f of fs){m.textContent=`올리는 중… (${photos.length+1}/${fs.length})`;photos.push(await putFile('promo/chat',f))}
+    const {error}=await sb.from('hub_promo_msgs').insert({room:prRoom,body:x,photo_path:photos[0]||null,photos,author_name:who});if(error)throw error;
     $('#prText').value='';$('#prFile').value='';m.textContent='';await loadPromo()}
   catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}finally{$('#prSend').disabled=false}});
 $('#prList').addEventListener('click',async e=>{const b=e.target.closest('[data-pdel]');if(!b||!confirm('이 글을 지울까요?'))return;
@@ -1545,30 +1669,65 @@ $('#prList').addEventListener('click',async e=>{const b=e.target.closest('[data-
 /* 자료실 */
 const mb=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
 const isPdf=c=>/\.pdf$/i.test(c.path);
-function drawCats(){$('#prc-lib').textContent=cats.length;
+const canPv=c=>isPdf(c)||IMG_RE.test(c.path);
+async function drawCats(){$('#prc-lib').textContent=cats.length;const u=await signMany(cats.map(c=>c.thumb).filter(Boolean));
   $('#catList').innerHTML=cats.length?['카탈로그','레시피'].map(k=>{const l=cats.filter(c=>c.kind===k);if(!l.length)return'';
     return `<div class="catsec">${k} ${l.length}건</div>`+l.map(c=>{const ext=(c.path.split('.').pop()||'').toUpperCase().slice(0,4);
-      return `<div class="catcard" data-cat="${c.id}"><span class="ci ${isPdf(c)?'':'etc'}">${esc(ext)}</span><span class="cm"><b>${esc(c.title)}</b><span class="note">${esc([mb(c.size),c.pages?c.pages+'쪽':'',md(ymd(new Date(c.created_at)))+' 등록',c.created_name].filter(Boolean).join(' · '))}</span></span>
-        <span class="cb"><button type="button" class="pri sm" data-cdl>내려받기</button>${isPdf(c)?'<button type="button" class="ghost sm" data-ccz>맞춤 카탈로그 만들기</button>':''}${office?'<button type="button" class="ghost sm" data-cdel>삭제</button>':''}</span></div>`}).join('')}).join(''):'<p class="empty-s">아직 올라온 자료가 없습니다.</p>'}
+      return `<div class="catcard" data-cat="${c.id}">${c.thumb&&u[c.thumb]?`<img class="cth" src="${esc(u[c.thumb])}" alt="${esc(c.title)} 미리보기" loading="lazy" data-cpv>`:`<span class="ci ${isPdf(c)?'':'etc'}">${esc(ext)}</span>`}<span class="cm"><b>${esc(c.title)}</b><span class="note">${esc([ext,mb(c.size),c.pages?c.pages+'쪽':'',md(ymd(new Date(c.created_at)))+' 등록',c.created_name].filter(Boolean).join(' · '))}</span></span>
+        <span class="cb">${canPv(c)?'<button type="button" class="ghost sm" data-cpv>미리보기</button>':''}<button type="button" class="pri sm" data-cdl>내려받기</button>${isPdf(c)?'<button type="button" class="ghost sm" data-ccz>맞춤 카탈로그 만들기</button>':''}${office?'<button type="button" class="ghost sm" data-cdel>삭제</button>':''}</span></div>`}).join('')}).join(''):'<p class="empty-s">아직 올라온 자료가 없습니다.</p>'}
 const catUrl=async c=>{const {data,error}=await sb.storage.from('hub-photos').createSignedUrl(c.path,3600);if(error)throw error;return data.signedUrl};
 const catName=c=>c.title.replace(/[\\/:*?"<>|]/g,' ').trim()+'.'+(c.path.split('.').pop()||'pdf');
 function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+/* 내려받기: 새 창을 열지 않고 이 화면에서 바로 파일로 저장 */
+async function catDownload(c){toast('내려받는 중… 큰 파일은 시간이 걸립니다.');const r=await fetch(await catUrl(c));if(!r.ok)throw new Error('파일을 받지 못했습니다 ('+r.status+')');
+  saveBlob(await r.blob(),catName(c));toast('내려받았습니다: '+catName(c))}
 $('#catList').addEventListener('click',async e=>{const card=e.target.closest('[data-cat]');if(!card)return;const c=cats.find(x=>x.id===+card.dataset.cat);if(!c)return;
   try{
-    if(e.target.closest('[data-cdl]')){const u=await catUrl(c);const a=document.createElement('a');a.href=u+'&download='+encodeURIComponent(catName(c));a.target='_blank';a.rel='noopener';document.body.append(a);a.click();a.remove()}
+    if(e.target.closest('[data-cdl]'))await catDownload(c);
+    else if(e.target.closest('[data-cpv]'))openPreview(c);
     else if(e.target.closest('[data-ccz]'))openCustom(c);
     else if(e.target.closest('[data-cdel]')){if(!confirm(`"${c.title}" 자료를 지울까요?\n지우면 대리점에서도 더 이상 받을 수 없습니다.`))return;
-      const {error}=await sb.from('hub_catalogs').delete().eq('id',c.id);if(error)throw error;sb.storage.from('hub-photos').remove([c.path]).then(()=>{});toast('자료를 지웠습니다.');loadCats()}
+      const {error}=await sb.from('hub_catalogs').delete().eq('id',c.id);if(error)throw error;sb.storage.from('hub-photos').remove([c.path,c.thumb].filter((x,i,a)=>x&&a.indexOf(x)===i)).then(()=>{});toast('자료를 지웠습니다.');loadCats()}
   }catch(err){toast('처리하지 못했습니다: '+(err.message||err))}});
-$('#catForm').addEventListener('submit',async e=>{e.preventDefault();const f=$('#catFile').files[0],m=$('#catMsg');if(!f)return;
-  if(f.size>CAT_MAX){m.textContent='파일이 너무 큽니다 (50MB까지).';return}
-  $('#catSend').disabled=true;m.textContent='올리는 중… 큰 파일은 시간이 걸립니다.';
-  try{let pages=0;if(/\.pdf$/i.test(f.name)){try{await pdfTools();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;pages=d.numPages;d.destroy()}catch{}}
-    const path='promo/catalog/'+fileKey(f);
-    const up=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
-    const {error}=await sb.from('hub_catalogs').insert({kind:$('#catKind').value,title:$('#catTitle').value.trim(),path,size:f.size,pages,created_name:myName||me.name||''});if(error)throw error;
-    $('#catForm').reset();m.textContent='';toast('자료를 올렸습니다.');await loadCats()}
-  catch(err){m.textContent='올리지 못했습니다: '+(err.message||err)}finally{$('#catSend').disabled=false}});
+/* PDF 첫 쪽 그림과 쪽수 */
+async function pdfThumb(buf,width){await pdfTools();const doc=await pdfjsLib.getDocument({data:buf,cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+  try{const cv=await pgCanvas(doc,1,width||360);return {pages:doc.numPages,canvas:cv}}finally{doc.destroy()}}
+/* 고른 파일 미리보기 (올리기 전) */
+let catPrevRun=0;
+$('#catFile').addEventListener('change',async()=>{const run=++catPrevRun,box=$('#catPrev'),fs=[...$('#catFile').files];box.innerHTML='';
+  for(const f of fs.slice(0,24)){if(run!==catPrevRun)return;const fig=document.createElement('figure');let el;
+    if(IMG_RE.test(f.name)){el=document.createElement('img');el.src=URL.createObjectURL(f);el.onload=()=>URL.revokeObjectURL(el.src);el.alt=''}
+    else if(/\.pdf$/i.test(f.name)){try{const r=await pdfThumb(await f.arrayBuffer(),240);el=r.canvas;fig.dataset.pages=r.pages}catch{}}
+    if(!el){el=document.createElement('span');el.className='ci';el.textContent=(f.name.split('.').pop()||'').toUpperCase().slice(0,4)}
+    if(run!==catPrevRun)return;const cap=document.createElement('figcaption');cap.textContent=f.name+(fig.dataset.pages?' · '+fig.dataset.pages+'쪽':'')+' · '+mb(f.size);fig.append(el,cap);box.append(fig)}
+  if(fs.length>24){const n=document.createElement('p');n.className='note';n.textContent='외 '+(fs.length-24)+'개';box.append(n)}});
+$('#catForm').addEventListener('reset',()=>{catPrevRun++;$('#catPrev').innerHTML=''});
+$('#catForm').addEventListener('submit',async e=>{e.preventDefault();const fs=[...$('#catFile').files],m=$('#catMsg'),t0=$('#catTitle').value.trim(),kind=$('#catKind').value;if(!fs.length)return;
+  const big=fs.find(f=>f.size>CAT_MAX);if(big){m.textContent=`'${big.name}' 파일이 너무 큽니다 (50MB까지).`;return}
+  $('#catSend').disabled=true;let done=0;
+  try{for(let i=0;i<fs.length;i++){const f=fs[i];m.textContent=`올리는 중… (${i+1}/${fs.length}) 큰 파일은 시간이 걸립니다.`;
+      const base=f.name.replace(/\.[^.]+$/,''),title=((fs.length>1?(t0?t0+' '+(i+1):base):(t0||base))||'자료').slice(0,80);
+      const path='promo/catalog/'+fileKey(f);let pages=0,thumb=null;
+      if(/\.pdf$/i.test(f.name)){try{const r=await pdfThumb(await f.arrayBuffer(),360);pages=r.pages;const bl=await new Promise(res=>r.canvas.toBlob(res,'image/jpeg',.82));
+          if(bl){const tp='promo/catalog/thumb-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.jpg';const tu=await sb.storage.from('hub-photos').upload(tp,bl,{contentType:'image/jpeg'});if(!tu.error)thumb=tp}}catch{}}
+      else if(IMG_RE.test(path))thumb=path;
+      const up=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
+      const {error}=await sb.from('hub_catalogs').insert({kind,title,path,size:f.size,pages,thumb,created_name:myName||me.name||''});if(error)throw error;done++}
+    $('#catForm').reset();m.textContent='';toast(`자료 ${done}개를 올렸습니다.`)}
+  catch(err){m.textContent=(done?done+'개는 올렸고, 그다음에서 ':'')+'올리지 못했습니다: '+(err.message||err)}finally{$('#catSend').disabled=false;await loadCats()}});
+/* 자료 미리보기: 사진은 그대로, PDF 는 쪽마다 그려서 보여 줌 */
+let pvRun=0,pvCat=null;
+async function openPreview(c){const run=++pvRun,d=$('#pvDlg'),body=$('#pvBody');pvCat=c;$('#pvTitle').textContent=c.title;$('#pvMeta').textContent='불러오는 중…';body.innerHTML='';d.showModal();
+  try{const url=await catUrl(c);if(run!==pvRun)return;
+    if(!isPdf(c)){const im=document.createElement('img');im.src=url;im.alt=c.title;body.append(im);$('#pvMeta').textContent=mb(c.size);return}
+    await pdfTools();const doc=await pdfjsLib.getDocument({url,cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+    try{const w=Math.min(1100,Math.max(600,body.clientWidth*(Math.min(devicePixelRatio||1,2))));
+      for(let i=1;i<=doc.numPages;i++){if(run!==pvRun||!d.open)return;$('#pvMeta').textContent=`${doc.numPages}쪽 · ${mb(c.size)}`+(i<doc.numPages?` · ${i}쪽까지 불러옴`:'');body.append(await pgCanvas(doc,i,w))}
+      if(run===pvRun)$('#pvMeta').textContent=`${doc.numPages}쪽 · ${mb(c.size)}`}finally{doc.destroy()}
+  }catch(err){if(run===pvRun)$('#pvMeta').textContent='미리보기를 열지 못했습니다: '+(err.message||err)}}
+$('#pvClose').onclick=()=>$('#pvDlg').close();
+$('#pvDlg').addEventListener('close',()=>{pvRun++;$('#pvBody').innerHTML=''});
+$('#pvDl').onclick=async()=>{if(!pvCat)return;try{await catDownload(pvCat)}catch(err){toast('내려받지 못했습니다: '+(err.message||err))}};
 /* 맞춤 카탈로그: 원하는 쪽만 골라 새 PDF 로 만들고, 첫 쪽(표지)에 대리점명·전화번호·담당을 넣는다. 모두 이 기기 안에서 처리 */
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
 const loadScript=src=>(loadScript.m[src]||=new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>{delete loadScript.m[src];rej(new Error('PDF 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.append(t)}));loadScript.m={};
@@ -1586,8 +1745,9 @@ function czStamp(info,scale){const l1=info.org,l2=[info.who&&'담당 '+info.who,
   if(l1){x.font=f1;x.fillText(l1,dw/2,y,dw-40);y+=40+14}
   if(l2){x.font=f2;x.fillStyle='#374151';x.fillText(l2,dw/2,y,dw-40)}
   c.dw=dw;c.dh=dh;return c}
-async function czPage(n,width){const pg=await cz.doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:width/v0.width});
+async function pgCanvas(doc,n,width){const pg=await doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:width/v0.width});
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
+const czPage=(n,width)=>pgCanvas(cz.doc,n,width);
 async function czCover(){if(!cz)return;const first=[...cz.sel].sort((a,b)=>a-b)[0],cv=$('#czCover'),x=cv.getContext('2d');
   $('#czCnt').textContent=`${cz.sel.size} / ${cz.n}쪽 선택`;
   if(!first){cv.width=cv.height=10;return}
@@ -2278,7 +2438,34 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 #prList.ro{height:auto;max-height:min(70vh,720px)}
 #prList.ro .msg{max-width:100%;width:100%}
 #prList.ro .msg .bub{display:block;border-radius:12px}
-#czDlg{width:min(880px,100vw - 16px)}
+#czDlg,#pvDlg{width:min(880px,100vw - 16px)}
+nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}
+.pxtools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
+.pxtools #pxQ{flex:1 1 200px;min-width:0}
+.pxup{display:flex;flex-direction:column;gap:4px;font-weight:600;flex:1 1 240px;min-width:0}.pxup input{min-width:0;max-width:100%}
+.pxsh{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer}.pxsh input{width:18px;height:18px}
+.pxwrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:10px;background:var(--canvas)}
+#pxTable{width:max-content;min-width:100%;font-size:13.5px}
+#pxTable td,#pxTable th{padding:6px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+#pxTable th{position:sticky;top:0;z-index:1;background:var(--chip,#eef0f3);font-weight:700}
+#pxTable td.num{text-align:right;font-variant-numeric:tabular-nums}
+#pxTable tr.pre td{font-weight:700;border-right-color:transparent}
+#pxTable.edit [data-c]{cursor:text}
+#pxTable .ed{outline:2px solid var(--orange,#f97316);outline-offset:-2px;white-space:normal;overflow:visible;text-overflow:clip;min-width:60px}
+#pxTable .ops{padding:2px 4px}#pxTable .ops button{min-height:26px;height:26px;width:26px;padding:0;font-size:14px;line-height:1;margin-right:2px}
+.catprev{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.catprev:empty{display:none}
+.catprev figure{margin:0;width:96px;text-align:center;font-size:11.5px;color:var(--mute,#6b7280);word-break:break-all}
+.catprev img,.catprev canvas,.catprev .ci{display:block;width:96px;height:120px;object-fit:cover;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:3px}
+.catprev .ci{display:grid;place-items:center;font-weight:800;color:#fff;background:#64748b}
+.catcard .cth{flex:none;width:56px;height:72px;object-fit:cover;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+.pvbody{display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--soft,#f3f4f6);border-radius:10px;padding:10px;min-height:120px}
+.pvbody img,.pvbody canvas{max-width:100%;height:auto;border-radius:4px;box-shadow:0 1px 6px rgba(0,0,0,.15);background:#fff}
+#prList .pph{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+#prList .msg.me .pph{justify-content:flex-end}
+#prList .pph a{display:block}
+#prList .pph img{display:block;margin:0;max-width:min(260px,100%);max-height:260px;border-radius:12px}
+#prList .pph.multi img{width:132px;height:132px;object-fit:cover}
+#prNav .cnt.new::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#e11d48;margin-left:3px;vertical-align:top}
 .czgrid{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;align-items:start}
 .czcover{text-align:center}.czcover canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
 .czpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;max-height:46vh;overflow:auto;padding:4px}
