@@ -252,6 +252,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div class="subnav" id="wbNav">
     <button type="button" data-v="req" class="on">요청함 <span class="cnt" id="wbOpenCnt"></span></button>
     <button type="button" data-v="snt" title="아직 안 읽은 직원 공지 수">직원 공지 <span class="cnt" id="sntCnt"></span></button>
+    <button type="button" data-v="lv" id="lvNavBtn" class="hide" title="결재하거나 다시 볼 근태 신청서 수">근태 신청 <span class="cnt" id="lvCnt"></span></button>
     <button type="button" data-v="stock" title="답변을 기다리는 재고 질문 수">재고 확인 <span class="cnt" id="stockCnt"></span></button>
     <button type="button" data-v="day" title="오늘 등록된 업무 수">일일 요약 <span class="cnt" id="dayCnt"></span></button>
     <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
@@ -337,6 +338,31 @@ nav button.on{background:var(--bg);color:var(--ink)}
         </form>
       </div>
     </div>
+  </div>
+
+  <div id="wv-lv" class="hide">
+    <div class="panel">
+      <h2>근태 신청서 <small id="lvHint" class="note"></small></h2>
+      <p class="note hide" id="lvWarn" style="color:#b45309"></p>
+      <div class="row" style="margin:0 0 4px"><button type="button" class="pri" id="lvNew">근태 신청서 작성</button></div>
+      <form id="lvForm" class="hide" autocomplete="off" style="margin-top:14px">
+        <div class="grid">
+          <label class="f"><span>성명</span><input id="lvName" readonly></label>
+          <label class="f"><span>소속 / 직위</span><input id="lvDept" maxlength="40" placeholder="예) 관리팀 / 부장"></label>
+          <label class="f"><span>종류</span><select id="lvKind"><option>연차</option><option>반차</option><option>조퇴</option><option>외출</option><option>출장</option><option>병가</option><option>결근</option><option>기타</option></select></label>
+          <label class="f"><span>연락처</span><input id="lvTel" maxlength="30" inputmode="tel" placeholder="예) 010-1234-5678"></label>
+          <label class="f"><span>시작일</span><input id="lvFrom" type="date" required></label>
+          <label class="f"><span>종료일</span><input id="lvTo" type="date" required></label>
+          <label class="f"><span>일수</span><input id="lvDays" type="number" min="0" max="365" step="0.5"></label>
+          <label class="f"><span>시간 <small class="note">조퇴·외출·반차일 때</small></span><input id="lvTime" maxlength="40" placeholder="예) 14:00~18:00"></label>
+        </div>
+        <label class="f" style="margin-top:12px"><span>사유 (자세히 기록)</span><textarea id="lvReason" rows="3" maxlength="1000" required placeholder="예) 개인적인 사정으로 연차를 신청하오니 재가 부탁드립니다."></textarea></label>
+        <p class="note" style="margin:8px 0 0">신청서는 결근 전일까지 올려 주세요. 결근 일수가 1주일 이상이면 의사의 진단서나 기타 증명서를 따로 제출해 주세요.</p>
+        <div class="row" style="margin-top:12px"><button class="pri" type="submit" id="lvSend">결재 올리기</button><button type="button" class="ghost" id="lvCancel">닫기</button><span class="note" id="lvMsg"></span></div>
+      </form>
+    </div>
+    <div class="row" id="lvChips" style="margin:14px 0 10px"></div>
+    <div id="lvList"></div>
   </div>
 
   <div id="wv-exp" class="hide">
@@ -649,6 +675,15 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <div id="pwList" class="pwlist"></div>
     <div class="row"><button class="pri" type="button" id="pwSave">권한 저장</button><span class="note" id="pwMsg"></span></div>
   </div>
+  <div class="panel hide" id="lvSetPanel">
+    <h2>근태 결재자</h2>
+    <p>근태 신청서를 결재할 계정의 아이디를 적습니다. 직원이 신청하면 <b>관리이사</b>가 먼저 승인하고, <b>대표이사</b>가 최종 승인합니다. 아직 가입하지 않은 아이디도 미리 적어 둘 수 있고, 메인관리자만 바꿀 수 있습니다.</p>
+    <div class="grid">
+      <label class="f"><span>관리이사 아이디 (1차 결재)</span><input id="lvSetDir" list="lvAcc" maxlength="40" autocomplete="off"></label>
+      <label class="f"><span>대표이사 아이디 (최종 결재)</span><input id="lvSetCeo" list="lvAcc" maxlength="40" autocomplete="off"></label>
+    </div><datalist id="lvAcc"></datalist>
+    <div class="row"><button class="pri" type="button" id="lvSetSave">결재자 저장</button><span class="note" id="lvSetMsg"></span></div>
+  </div>
   <div class="panel">
     <h2>부서와 자동 배정</h2>
     <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
@@ -879,7 +914,7 @@ let TEST=false;
 /* ---------- 개발자 보기: 개발자 계정(본사)이 대리점·제조원·물류 화면으로 바꿔 봄. 로그인은 그대로라 권한은 늘지 않고, 화면만 그 업체 것으로 그림 ---------- */
 let VIEW=false,realMe=null;
 function devOpts(){const sel=$('#actAs'),cur=sel.value;sel.innerHTML='<option value="">내 계정 (본사)</option>'+['agency','factory','logistics'].map(k=>{const l=orgs.filter(o=>o.kind===k);return l.length?`<optgroup label="${KINDK[k]} 화면으로 보기">${l.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=VIEW?cur:''}
-async function devSetup(){const {data}=await sb.from('hub_settings').select('developers').eq('id',1).maybeSingle();if(!(data?.developers||[]).includes(realMe.login))return;
+async function devSetup(){const {data}=await sb.from('hub_settings').select('developers').eq('id',1).maybeSingle();if(!(data?.developers||[]).includes(realMe.login))return;isDevAcc=true;if(office){loadChat();loadWb()}
   const sel=$('#actAs');devOpts();sel.classList.remove('hide');sel.onchange=()=>devView(sel.value);$('#devBack').onclick=()=>{sel.value='';devView('')}}
 async function devView(id){const o=id&&orgMap[id];VIEW=!!o;me=o?{...realMe,org:o.id,orgName:o.name,kind:o.kind}:{...realMe};office=me.kind==='office';
   $('#dlg').open&&$('#dlg').close();F.org='';$('#fOrg').value='';lastUnread=-1;$('#devBanner').classList.toggle('hide',!VIEW);$('#devOrg').textContent=o?KINDK[o.kind]+' '+o.name:'';
@@ -919,9 +954,11 @@ $('#tAdd').onclick=async()=>{
 
 /* ---------- login ---------- */
 const FORCE_LOGIN=new URLSearchParams(location.search).has('login');
-let coMail='',mainAdmin='',exps=[],expRole='';
+let coMail='',mainAdmin='',exps=[],expRole='',lvs=[],lvRole='',isDevAcc=false;
 /* 메인관리자: 로그인한 계정(아이디)으로 정함. 개인 지정으로 가려진 업무까지 모두 보고 처리 */
 const isBoss=()=>!!me&&!!me.login&&me.login===mainAdmin;
+/* 개발자 계정은 메인관리자처럼 본사 화면의 모든 내용을 봄 (설정을 바꾸는 권한은 메인관리자만) */
+const seeAll=()=>isBoss()||(isDevAcc&&office);
 sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
   coMail=data?.company_email||'';mainAdmin=data?.main_admin||'';
   if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
@@ -1004,7 +1041,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await loadOrgs();if(office)await loadStaffTpl();
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadChat();loadWb();initExp()}
+  await loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadChat();loadWb();initExp();initLv()}
 }
 function subscribe(){
   if(chan)return;
@@ -1016,6 +1053,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_leave'},()=>{if(lvRole)loadLv()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_promo_msgs'},()=>{if(promoOk())loadPromo()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_catalogs'},()=>{if(promoOk())loadCats()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_price_sheet'},()=>{if(promoOk()&&pxMode==='pub')loadPrice()})
@@ -1073,8 +1111,8 @@ async function loadTickets(silent){
 function meAlert(){let parts=[],go='news';
   if(office){const w=myName?wb.filter(b=>b.status==='요청'&&isMine(b.to_name)).length:0,u=myName?tickets.filter(t=>unread(t)&&mineT(t)).length:0;
     if(w)parts.push('나에게 온 업무 '+w+'건');if(chatMention)parts.push('나를 부른 대화 '+chatMention+'건');if(u)parts.push('내 담당 새 소식 '+u+'건');
-    const sn=sntNew().length;if(sn)parts.push('새 직원 공지 '+sn+'건');const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
-    go=w?'wb':chatMention?'chat':xn?'exp':sn&&!u?'snt':'news'}
+    const sn=sntNew().length;if(sn)parts.push('새 직원 공지 '+sn+'건');const lg=lvSign(),lb=lvBack();if(lg)parts.push('결재할 근태 신청서 '+lg+'건');if(lb)parts.push('반려된 근태 신청서 '+lb+'건');const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
+    go=w?'wb':chatMention?'chat':xn?'exp':lg||lb?'lv':sn&&!u?'snt':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
   const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length);
   const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot,parts.join(' · '))}
@@ -1109,7 +1147,7 @@ if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator
 const sndDraw=()=>{$('#sndBtn').textContent=sndOn?'알림 소리 켜짐':'알림 소리 꺼짐'};sndDraw();
 $('#sndBtn').onclick=()=>{sndOn=!sndOn;try{localStorage.setItem('hub_sound',sndOn?'1':'0')}catch{};sndDraw();if(sndOn)chime(true);toast(sndOn?'알림 소리를 켰습니다.':'알림 소리를 껐습니다.')};
 $('#meAlert').onclick=()=>{const go=$('#meAlert').dataset.go;
-  if(go==='wb'||go==='chat'||go==='exp'||go==='snt'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
+  if(go==='wb'||go==='chat'||go==='exp'||go==='snt'||go==='lv'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else if(go==='lv')wbShow('lv');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
   $('#tabs [data-tab=board]').click();
   if(go==='notice'){$('#noticeTile').scrollIntoView({behavior:'smooth',block:'center'});return}
   F.quick='새소식';if(office&&myName){F.who='@me';$('#fWho').value='@me'}renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
@@ -1552,7 +1590,7 @@ async function loadChat(){
 }
 /* 지정 대화: 누군가를 @로 부른 글은 부른 사람·불린 사람(그리고 메인관리자)에게만 보인다. @전체 이거나 아무도 부르지 않은 글은 모두에게 보인다 */
 const chatToAll=c=>!(c.mentions||[]).length||String(c.body||'').includes('@전체');
-const chatSee=c=>chatToAll(c)||isBoss()||(!!myName&&(c.mentions.includes(myName)||String(c.author_name||'').endsWith(myName)));
+const chatSee=c=>chatToAll(c)||seeAll()||(!!myName&&(c.mentions.includes(myName)||String(c.author_name||'').endsWith(myName)));
 const chatForMe=c=>!!myName&&((c.mentions||[]).includes(myName)||(String(c.body||'').includes('@전체')&&!String(c.author_name||'').endsWith(myName)));
 /* 읽음 표시: 직원마다 어디까지 읽었는지(마지막으로 본 메시지 시각)를 남기고, 내가 쓴 글 아래에 읽은 사람을 보여 줌 */
 let chatReads={},chatPeople=[];
@@ -1723,7 +1761,7 @@ $('#pxXls').onclick=async()=>{const d=pxCur();if(!d?.sheets?.length)return;pxFlu
   catch(err){toast('엑셀로 저장하지 못했습니다: '+(err.message||err))}};
 
 /* 단가작업 권한: 메인관리자가 본사 계정 중에서 고름 (서버도 메인관리자만 바꾸게 막음) */
-async function loadPw(){const boss=isBoss();$('#pwPanel').classList.toggle('hide',!boss);if(!boss)return;$('#pwMsg').textContent='';
+async function loadPw(){loadLvSet();const boss=isBoss();$('#pwPanel').classList.toggle('hide',!boss);if(!boss)return;$('#pwMsg').textContent='';
   const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('price_workers').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
   const cur=st?.price_workers||[],rows=(ms||[]).map(m=>({id:m.login_id,name:m.name,ok:true}));cur.forEach(id=>{if(!rows.some(r=>r.id===id))rows.push({id,name:'',ok:false})});
   $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)||r.id===mainAdmin?' checked':''}${r.id===mainAdmin?' disabled':''}><b>${esc(r.name||r.id)}</b><span class="note">${esc(r.id)}${r.id===mainAdmin?' · 메인관리자 (항상 볼 수 있음)':''}${r.ok?'':' · 아직 가입 전 (같은 아이디로 가입하면 바로 적용)'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
@@ -2047,7 +2085,7 @@ function wbStaff(){
   const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;$('#wbTo').title='개인을 고르면 그 사람과 나에게만 보입니다. 부서나 누구든을 고르면 모두에게 보입니다.';
   $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
-function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','snt','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();
+function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','snt','lv','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();if(v==='lv')drawLv();
   if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
 $('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
 
@@ -2150,7 +2188,7 @@ function expDoc(x){const st=x.status,ok=st==='승인'||st==='지급완료';
   ${x.memo?`<table class="xinfo" style="margin-top:10px"><tr><th>비고</th><td class="xmemo">${esc(x.memo)}</td></tr></table>`:''}
   ${st==='반려'&&x.reason?`<div class="xrej"><b>반려 사유</b> ${esc(x.reason)}</div>`:''}
   <div class="xfoot">위와 같이 지출하고자 하오니 결재하여 주시기 바랍니다.${st==='지급완료'?`<br><b>지급 완료</b> ${esc(x.paid_name||'')} ${xTime(x.paid_at)}`:''}</div></div>`}
-async function openExp(id){const x=exps.find(v=>v.id===id);if(!x)return;expOpen=id;
+async function openExp(id){const x=exps.find(v=>v.id===id);if(!x)return;expOpen=id;lvOpen=null;$('#xdTitle').textContent='지출결의서';
   $('#xdMeta').textContent=x.no+' · '+x.status;$('#xDoc').innerHTML=expDoc(x);$('#xdFiles').innerHTML='';$('#xdMsg').textContent='';$('#xdReason').classList.add('hide');$('#xdReason').value='';
   const mine=x.created_by===me.id,a=[];
   if(expRole==='approver'&&x.status==='결재대기')a.push('<button type="button" class="pri" data-a="ok">승인</button><button type="button" class="ghost" data-a="no">반려</button>');
@@ -2176,10 +2214,77 @@ $('#xdAct').addEventListener('click',async e=>{const b=e.target.closest('[data-a
   b.disabled=false;if(r.error){m.textContent=r.error.message;return}
   await loadExp();if(k==='del'){$('#xdlg').close();toast('삭제했습니다.');return}
   toast(k==='ok'?'승인했습니다.':k==='no'?'반려했습니다.':'지급 완료로 표시했습니다.');openExp(x.id)});
+/* ---------- 근태 신청서: 직원 신청 → 관리이사 승인 → 대표이사 최종 승인 (결재는 서버 함수로만 바뀜) ---------- */
+const LV_ST=['결재대기','이사승인','승인','반려'],LV_STN={결재대기:'관리이사 결재대기',이사승인:'대표이사 결재대기',승인:'최종 승인',반려:'반려'},LV_KINDS=['연차','반차','조퇴','외출','출장','병가','결근','기타'];
+let lvSt='',lvEdit=null,lvOpen=null,lvAp={};
+function lvMine(x){return x.created_by===me.id}
+function lvSign(){return lvs.filter(x=>(lvRole==='director'&&x.status==='결재대기')||(lvRole==='ceo'&&x.status==='이사승인')).length}
+function lvBack(){return lvs.filter(x=>x.status==='반려'&&lvMine(x)).length}
+async function initLv(){const [{data:r},{data:st}]=await Promise.all([sb.rpc('hub_leave_role'),sb.from('hub_settings').select('leave_director,leave_ceo').eq('id',1).maybeSingle()]);lvRole=VIEW?'':(r||'');lvAp=st||{};
+  $('#lvNavBtn').classList.toggle('hide',!lvRole);if(lvRole)loadLv()}
+async function loadLv(){if(!lvRole)return;const {data,error}=await sb.from('hub_leave').select('*').order('created_at',{ascending:false}).limit(300);if(error)return;lvs=data||[];drawLv();meAlert();if(lvOpen&&$('#xdlg').open&&lvs.some(x=>x.id===lvOpen))openLv(lvOpen)}
+const lvPeriod=x=>xDay(x.date_from)+(x.date_to&&x.date_to!==x.date_from?' ~ '+xDay(x.date_to):'')+(+x.days?` (${+x.days}일간)`:'')+(x.time_note?' '+x.time_note:'');
+function drawLv(){$('#lvCnt').textContent=lvSign()+lvBack();if($('#wv-lv').classList.contains('hide'))return;
+  $('#lvHint').textContent=lvRole==='director'?'올라온 신청서를 열어 승인하거나 반려합니다. 승인하면 대표이사에게 넘어갑니다.':lvRole==='ceo'?'관리이사가 승인한 신청서를 최종 승인하거나 반려합니다.':lvRole==='admin'?'관리이사 → 대표이사 순서로 결재됩니다. 이 계정은 모든 신청서를 볼 수 있습니다.':'관리이사 → 대표이사 순서로 결재됩니다. 내가 올린 신청서만 보입니다.';
+  const miss=[!lvAp.leave_director&&'관리이사',!lvAp.leave_ceo&&'대표이사'].filter(Boolean);$('#lvWarn').textContent=miss.length?miss.join('·')+' 결재 계정이 아직 정해지지 않았습니다. 메인관리자가 관리 탭의 "근태 결재자"에서 정해야 결재가 진행됩니다.':'';$('#lvWarn').classList.toggle('hide',!miss.length);
+  $('#lvChips').innerHTML=['',...LV_ST].map(k=>`<button type="button" class="${k===lvSt?'pri':'ghost'} sm" data-s="${k}">${k?LV_STN[k]:'전체'} ${k?lvs.filter(x=>x.status===k).length:lvs.length}</button>`).join('');
+  $('#lvList').innerHTML=lvs.filter(x=>!lvSt||x.status===lvSt).map(x=>`<button type="button" class="lvc" data-id="${x.id}"><span class="tag ${x.status==='승인'?'ok':x.status==='반려'?'u':'t'}">${LV_STN[x.status]}</span><b>${esc(x.writer_name)} · ${esc(x.kind)}</b><span>${esc(lvPeriod(x))}</span><span class="note">${esc(x.no)} · ${tm(x.created_at)}</span></button>`).join('')||'<p class="empty-s">근태 신청서가 없습니다.</p>'}
+$('#lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){lvSt=b.dataset.s;drawLv()}});
+$('#lvList').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openLv(+b.dataset.id)});
+function lvDaysCalc(){const k=$('#lvKind').value,a=$('#lvFrom').value,b=$('#lvTo').value||a;if(!a)return;if(k==='반차'){$('#lvDays').value=.5;return}if(k==='조퇴'||k==='외출'){$('#lvDays').value=0;return}
+  const d=Math.round((new Date(b)-new Date(a))/864e5)+1;$('#lvDays').value=d>0?d:1}
+['lvKind','lvFrom','lvTo'].forEach(id=>$('#'+id).addEventListener('change',()=>{if(id==='lvFrom'&&$('#lvTo').value<$('#lvFrom').value)$('#lvTo').value=$('#lvFrom').value;lvDaysCalc()}));
+function lvFormOpen(x){lvEdit=x?x.id:null;let dept='',tel='';try{dept=localStorage.getItem('hub_lv_dept')||'';tel=localStorage.getItem('hub_lv_tel')||''}catch{}
+  $('#lvName').value=x?x.writer_name:(myName||me.name||'');$('#lvDept').value=x?x.dept:dept;$('#lvTel').value=x?x.contact:tel;$('#lvFrom').value=x?x.date_from:today();$('#lvTo').value=x?x.date_to:today();
+  $('#lvKind').value=x?x.kind:'연차';$('#lvKind').dispatchEvent(new Event('change',{bubbles:true}));if(x)$('#lvDays').value=+x.days;$('#lvTime').value=x?x.time_note:'';$('#lvReason').value=x?x.reason:'';
+  $('#lvSend').textContent=x?'고쳐서 다시 올리기':'결재 올리기';$('#lvMsg').textContent='';$('#lvForm').classList.remove('hide')}
+$('#lvNew').onclick=()=>lvFormOpen(null);$('#lvCancel').onclick=()=>{$('#lvForm').classList.add('hide');lvEdit=null};
+$('#lvForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#lvMsg'),who=$('#lvName').value.trim();if(!who){m.textContent='먼저 위쪽에서 내 이름을 골라주세요.';return}
+  const row={writer_name:who,dept:$('#lvDept').value.trim(),kind:$('#lvKind').value,contact:$('#lvTel').value.trim(),date_from:$('#lvFrom').value,date_to:$('#lvTo').value||$('#lvFrom').value,days:+$('#lvDays').value||0,time_note:$('#lvTime').value.trim(),reason:$('#lvReason').value.trim()};
+  if(!row.date_from||!row.reason){m.textContent='기간과 사유를 적어주세요.';return}if(row.date_to<row.date_from){m.textContent='종료일이 시작일보다 빠릅니다.';return}
+  try{localStorage.setItem('hub_lv_dept',row.dept);localStorage.setItem('hub_lv_tel',row.contact)}catch{}
+  $('#lvSend').disabled=true;m.textContent='올리는 중…';const was=lvEdit;
+  const {error}=was?await sb.from('hub_leave').update(row).eq('id',was):await sb.from('hub_leave').insert(row);$('#lvSend').disabled=false;
+  if(error){m.textContent='올리지 못했습니다: '+error.message;return}$('#lvForm').classList.add('hide');lvEdit=null;toast(was?'고쳐서 다시 올렸습니다.':'근태 신청서를 올렸습니다.');loadLv()});
+function lvDoc(x){const ok=(n,at)=>`<span class="xstamp">승인</span><small>${esc(n)}</small><small>${xTime(at)}</small>`,no='<span class="xstamp no">반려</span>',rej=x.status==='반려';
+  return `<div class="xdoc"><div class="xhead"><h3 style="margin:0;flex:1 1 200px">근태 신청서</h3><table class="xsign"><tr><th>담당</th><th>이사</th><th>대표이사</th></tr><tr><td><span class="xstamp">신청</span><small>${esc(x.writer_name)}</small></td><td>${x.dir_name?ok(x.dir_name,x.dir_at):rej&&x.rejected_by==='관리이사'?no:''}</td><td>${x.ceo_name?ok(x.ceo_name,x.ceo_at):rej&&x.rejected_by==='대표이사'?no:''}</td></tr></table></div>
+  <table class="xinfo"><tr><th>신청일</th><td>${xTime(x.created_at).slice(0,10)}</td><th>승인일</th><td>${x.status==='승인'?xTime(x.ceo_at).slice(0,10):''}</td></tr>
+    <tr><th>소속 / 직위</th><td>${esc(x.dept)}</td><th>종류</th><td>${LV_KINDS.map(k=>k===x.kind?`<b>${k}(○)</b>`:`<span style="color:#888">${k}( )</span>`).join(' ')}</td></tr>
+    <tr><th>성명</th><td>${esc(x.writer_name)}</td><th>연락처</th><td>${esc(x.contact)}</td></tr>
+    <tr><th>기간</th><td colspan="3" style="text-align:center;padding:12px 8px">${esc(lvPeriod(x))}</td></tr>
+    <tr><th>사유</th><td colspan="3"><div class="xmemo" style="min-height:150px">${esc(x.reason)}</div><div style="text-align:right;margin:14px 8px 4px">위 본인 &nbsp; <b>${esc(x.writer_name)}</b> &nbsp; (서명)</div></td></tr>
+    <tr><th>주의사항</th><td colspan="3">1. 신고서는 결근 전일까지 제출하여 주십시오.<br>2. 결근 일수가 1주일 이상일 경우에는 의사의 진단서나 기타 증명서를 첨부하여 주십시오.</td></tr></table>
+  ${rej&&x.reject_reason?`<div class="xrej"><b>반려 사유</b> (${esc(x.rejected_by)}) ${esc(x.reject_reason)}</div>`:''}</div>`}
+function openLv(id){const x=lvs.find(v=>v.id===id);if(!x)return;lvOpen=id;expOpen=null;$('#xdTitle').textContent='근태 신청서';$('#xdMeta').textContent=x.no+' · '+LV_STN[x.status];$('#xDoc').innerHTML=lvDoc(x);$('#xdFiles').innerHTML='';$('#xdMsg').textContent='';$('#xdReason').classList.add('hide');$('#xdReason').value='';
+  const a=[];if((lvRole==='director'&&x.status==='결재대기')||(lvRole==='ceo'&&x.status==='이사승인'))a.push('<button type="button" class="pri" data-l="ok">승인</button><button type="button" class="ghost" data-l="no">반려</button>');
+  if(lvMine(x)&&(x.status==='결재대기'||x.status==='반려'))a.push('<button type="button" class="ghost" data-l="edit">수정</button><button type="button" class="ghost" data-l="del">삭제</button>');
+  a.push('<button type="button" class="ghost" data-l="print">인쇄</button>');$('#xdAct').innerHTML=a.join('');if(!$('#xdlg').open)$('#xdlg').showModal()}
+$('#xdAct').addEventListener('click',async e=>{const b=e.target.closest('[data-l]');if(!b)return;const x=lvs.find(v=>v.id===lvOpen),k=b.dataset.l,m=$('#xdMsg');if(!x)return;
+  if(k==='print'){const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0';document.body.append(f);
+    f.contentDocument.write('<!doctype html><meta charset="utf-8"><title>'+esc(x.no)+'</title><style>body{margin:12mm;font-family:"Malgun Gothic",sans-serif}'+XCSS+'.xdoc{border:0;padding:0}</style>'+lvDoc(x));f.contentDocument.close();
+    setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),2000)},200);return}
+  if(k==='edit'){$('#xdlg').close();lvFormOpen(x);$('#lvForm').scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(k==='no'&&$('#xdReason').classList.contains('hide')){$('#xdReason').classList.remove('hide');$('#xdReason').focus();b.textContent='반려 확정';return}
+  if(k==='del'&&!b.dataset.c){b.dataset.c=1;b.textContent='한 번 더 누르면 삭제됩니다';return}
+  if(k==='ok'&&!b.dataset.c){b.dataset.c=1;b.textContent='한 번 더 누르면 승인됩니다';return}
+  b.disabled=true;m.textContent='처리하는 중…';
+  const r=k==='del'?await sb.from('hub_leave').delete().eq('id',x.id):await sb.rpc('hub_leave_decide',{p_id:x.id,p_ok:k==='ok',p_reason:k==='ok'?'':$('#xdReason').value});
+  b.disabled=false;if(r.error){m.textContent=r.error.message;return}
+  if(k==='del'){lvOpen=null;$('#xdlg').close();toast('삭제했습니다.');loadLv();return}
+  toast(k==='ok'?'승인했습니다.':'반려했습니다.');await loadLv()});
+/* 근태 결재자 지정 (메인관리자만) */
+async function loadLvSet(){const boss=isBoss();$('#lvSetPanel').classList.toggle('hide',!boss);if(!boss)return;
+  const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('leave_director,leave_ceo').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
+  $('#lvAcc').innerHTML=(ms||[]).map(m=>`<option value="${esc(m.login_id)}">${esc(m.name)}</option>`).join('');$('#lvSetDir').value=st?.leave_director||'';$('#lvSetCeo').value=st?.leave_ceo||'';
+  const nm=id=>!id?'정해지지 않음':((ms||[]).find(m=>m.login_id===id)?.name||id+' (아직 가입 전)');$('#lvSetMsg').textContent=`지금: 관리이사 ${nm(st?.leave_director)} · 대표이사 ${nm(st?.leave_ceo)}`}
+$('#lvSetSave').onclick=async()=>{const m=$('#lvSetMsg'),row={leave_director:$('#lvSetDir').value.trim(),leave_ceo:$('#lvSetCeo').value.trim()};
+  if(row.leave_director&&row.leave_director===row.leave_ceo){m.textContent='관리이사와 대표이사는 서로 다른 계정이어야 합니다.';return}m.textContent='저장하는 중…';
+  const {data,error}=await sb.from('hub_settings').update(row).eq('id',1).select('id');if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'.');return}
+  await loadLvSet();await initLv();toast('근태 결재자를 저장했습니다.')};
 let wbAll=[];
 /* 받는 사람을 개인으로 지정한 업무는 그 사람, 보낸 사람, 처리한 사람에게만 보임 (부서·전체 지정과 현황보드 자동 등록분은 모두에게) */
-const wbSee=b=>isBoss()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
-function wbPick2(){wb=wbAll.filter(wbSee);$('#bossTag').classList.toggle('hide',!isBoss())}
+const wbSee=b=>seeAll()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
+function wbPick2(){wb=wbAll.filter(wbSee);$('#bossTag').classList.toggle('hide',!seeAll())}
 async function loadWb(){const {data}=await sb.from('hub_board').select('*').order('created_at',{ascending:false}).limit(800);wbAll=data||[];wbPick2();await loadWbCounts()}
 async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   if(ids.length){const {data}=await sb.from('hub_board_replies').select('board_id').in('board_id',ids.slice(0,800));(data||[]).forEach(r=>replyCnt[r.board_id]=(replyCnt[r.board_id]||0)+1)}
@@ -2702,6 +2807,8 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #amX{flex:none;align-self:flex-start;display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:-6px -8px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mute)}
 #amX:hover{background:var(--chip,#eef0f3);color:var(--ink)}
 @media(max-width:700px){#amBanner{flex-wrap:wrap;gap:12px;padding:14px 16px}#amBanner .am-ic{width:38px;height:38px;border-radius:10px}#amBanner .am-b{flex:1 1 0}#amBanner .am-w{order:3;flex:1 1 100%;border-left:0;border-top:1px solid var(--line);padding:10px 0 0;grid-template-columns:auto auto 1fr}#amT{grid-row:auto;font-size:22px}#amWx{justify-self:end}}
+.lvc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:100%;height:auto;min-height:0;text-align:left;padding:12px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:12px;font-weight:400}
+.lvc b{font-weight:700}.lvc .note{margin-left:auto}
 .mkentry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px}
 #mkDlg{width:min(1240px,100vw - 16px)}
 .mkgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(280px,360px);gap:16px;align-items:start}

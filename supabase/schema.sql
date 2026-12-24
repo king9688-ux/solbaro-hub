@@ -749,3 +749,155 @@ $$;
 -- 직원 공지: 업무보드에서 본사 직원끼리만 보는 공지 (target='office'). 읽기 정책상 본사 계정만 볼 수 있음
 alter table hub_notices drop constraint if exists hub_notices_target_check;
 alter table hub_notices add constraint hub_notices_target_check check (target in ('all','agency','factory','logistics','org','office'));
+
+-- 근태 신청서: 본사 직원이 신청 → 관리이사(leave_director) 승인 → 대표이사(leave_ceo) 최종 승인
+alter table public.hub_settings add column if not exists leave_director text not null default '';
+alter table public.hub_settings add column if not exists leave_ceo text not null default '';
+update public.hub_settings set leave_ceo = expense_approver where id = 1 and leave_ceo = '';
+grant update (leave_director, leave_ceo) on public.hub_settings to authenticated;
+
+create or replace function public.hub_settings_guard_pw() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if auth.uid() is not null and not coalesce(public.hub_my_login() = nullif(old.main_admin,''), false) then
+    if new.price_workers is distinct from old.price_workers then raise exception '단가작업 권한은 메인관리자만 바꿀 수 있습니다.'; end if;
+    if new.leave_director is distinct from old.leave_director or new.leave_ceo is distinct from old.leave_ceo then raise exception '근태 결재자는 메인관리자만 바꿀 수 있습니다.'; end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.hub_leave_role() returns text
+language sql stable security definer set search_path to 'public' as $$
+  select case when not hub_is_office() then ''
+              when hub_my_login() = nullif(s.leave_ceo,'') then 'ceo'
+              when hub_my_login() = nullif(s.leave_director,'') then 'director'
+              when hub_my_login() = nullif(s.main_admin,'') then 'admin'
+              else 'staff' end
+    from hub_settings s where s.id = 1
+$$;
+revoke all on function public.hub_leave_role() from public, anon;
+grant execute on function public.hub_leave_role() to authenticated;
+
+create table if not exists public.hub_leave (
+  id bigserial primary key,
+  no text not null default '',
+  created_by uuid not null default auth.uid(),
+  writer_name text not null default '',
+  dept text not null default '',
+  kind text not null default '연차' check (kind in ('연차','반차','조퇴','외출','출장','병가','결근','기타')),
+  contact text not null default '',
+  date_from date not null,
+  date_to date not null,
+  days numeric not null default 1,
+  time_note text not null default '',
+  reason text not null default '',
+  status text not null default '결재대기' check (status in ('결재대기','이사승인','승인','반려')),
+  dir_name text not null default '', dir_at timestamptz,
+  ceo_name text not null default '', ceo_at timestamptz,
+  reject_reason text not null default '', rejected_by text not null default '',
+  created_at timestamptz not null default now(),
+  check (date_to >= date_from)
+);
+alter table public.hub_leave enable row level security;
+revoke all on public.hub_leave from anon;
+grant select, insert, update, delete on public.hub_leave to authenticated;
+grant usage, select on sequence public.hub_leave_id_seq to authenticated;
+drop policy if exists hub_leave_read on public.hub_leave;
+create policy hub_leave_read on public.hub_leave for select to authenticated
+  using (hub_leave_role() in ('ceo','director','admin') or (hub_leave_role() = 'staff' and created_by = auth.uid()));
+drop policy if exists hub_leave_ins on public.hub_leave;
+create policy hub_leave_ins on public.hub_leave for insert to authenticated
+  with check (hub_leave_role() <> '' and created_by = auth.uid());
+drop policy if exists hub_leave_upd on public.hub_leave;
+create policy hub_leave_upd on public.hub_leave for update to authenticated
+  using (hub_leave_role() <> '' and created_by = auth.uid() and (status in ('결재대기','반려') or (status = '이사승인' and hub_leave_role() = 'director')))
+  with check (created_by = auth.uid());
+drop policy if exists hub_leave_del on public.hub_leave;
+create policy hub_leave_del on public.hub_leave for delete to authenticated
+  using (hub_leave_role() <> '' and created_by = auth.uid() and (status in ('결재대기','반려') or (status = '이사승인' and hub_leave_role() = 'director')));
+
+-- 문서번호를 매기고, 결재 함수를 거치지 않은 저장은 결재 칸을 비워 처음 단계로 돌림 (직접 승인 상태로 바꿀 수 없게)
+create or replace function public.hub_leave_biu() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+declare d text; n int;
+begin
+  if tg_op = 'INSERT' then
+    d := to_char(now() at time zone 'Asia/Seoul','YYMMDD');
+    perform pg_advisory_xact_lock(hashtext('hub_leave_no'));
+    select coalesce(max(split_part(no,'-',3)::int),0)+1 into n from hub_leave where no like '근태-'||d||'-%';
+    new.no := '근태-'||d||'-'||n; new.created_at := now();
+  else
+    new.no := old.no; new.created_by := old.created_by; new.created_at := old.created_at;
+  end if;
+  if coalesce(current_setting('hub.leave_fn', true),'') <> '1' and auth.uid() is not null then
+    new.status := '결재대기'; new.dir_name := ''; new.dir_at := null; new.ceo_name := ''; new.ceo_at := null; new.reject_reason := ''; new.rejected_by := '';
+    if hub_leave_role() = 'director' then
+      new.status := '이사승인'; new.dir_at := now();
+      select coalesce(name,'') into new.dir_name from hub_members where user_id = auth.uid();
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.hub_leave_biu() from public, anon, authenticated;
+drop trigger if exists hub_leave_biu on public.hub_leave;
+create trigger hub_leave_biu before insert or update on public.hub_leave for each row execute function public.hub_leave_biu();
+
+create or replace function public.hub_leave_decide(p_id bigint, p_ok boolean, p_reason text default '') returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare r text := hub_leave_role(); nm text; s text;
+begin
+  if r not in ('director','ceo') then raise exception '결재 권한이 없습니다.'; end if;
+  if not p_ok and coalesce(trim(p_reason),'') = '' then raise exception '반려 사유를 적어주세요.'; end if;
+  select status into s from hub_leave where id = p_id for update;
+  if s is null then raise exception '없는 문서입니다.'; end if;
+  if not ((r = 'director' and s = '결재대기') or (r = 'ceo' and s = '이사승인')) then
+    raise exception '지금 결재할 차례가 아니거나 이미 결재한 문서입니다.';
+  end if;
+  select coalesce(name,'') into nm from hub_members where user_id = auth.uid();
+  perform set_config('hub.leave_fn','1',true);
+  if r = 'director' then
+    update hub_leave set status = case when p_ok then '이사승인' else '반려' end, dir_name = case when p_ok then nm else '' end, dir_at = case when p_ok then now() end,
+           reject_reason = case when p_ok then '' else trim(p_reason) end, rejected_by = case when p_ok then '' else '관리이사' end where id = p_id;
+  else
+    update hub_leave set status = case when p_ok then '승인' else '반려' end, ceo_name = case when p_ok then nm else '' end, ceo_at = case when p_ok then now() end,
+           reject_reason = case when p_ok then '' else trim(p_reason) end, rejected_by = case when p_ok then '' else '대표이사' end where id = p_id;
+  end if;
+  perform set_config('hub.leave_fn','',true);
+end $$;
+revoke all on function public.hub_leave_decide(bigint, boolean, text) from public, anon;
+grant execute on function public.hub_leave_decide(bigint, boolean, text) to authenticated;
+alter publication supabase_realtime add table public.hub_leave;
+
+-- 개발자 계정(hub_settings.developers)은 메인관리자처럼 본사의 모든 내용을 봄. 설정(권한·결재자·개발자 목록)은 메인관리자만 바꿈
+create or replace function public.hub_leave_role() returns text
+language sql stable security definer set search_path to 'public' as $$
+  select case when not hub_is_office() then ''
+              when hub_my_login() = nullif(s.leave_ceo,'') then 'ceo'
+              when hub_my_login() = nullif(s.leave_director,'') then 'director'
+              when hub_my_login() = nullif(s.main_admin,'') or hub_my_login() = any(s.developers) then 'admin'
+              else 'staff' end
+    from hub_settings s where s.id = 1
+$$;
+create or replace function public.hub_exp_role() returns text
+language sql stable security definer set search_path to 'public' as $$
+  select case when l is null or not hub_is_office() then ''
+              when l = s.expense_approver then 'approver'
+              when l = s.main_admin and l = any(s.expense_writers) then 'admin'
+              when l = any(s.developers) then 'admin'
+              when l = any(s.expense_writers) then 'writer' else '' end
+  from hub_settings s, (select hub_my_login() l) x where s.id = 1
+$$;
+create or replace function public.hub_price_worker() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select coalesce((select public.hub_my_login() = any(price_workers) or public.hub_my_login() = nullif(main_admin,'') or (public.hub_is_office() and public.hub_my_login() = any(developers)) from hub_settings limit 1), false)
+$$;
+create or replace function public.hub_settings_guard_pw() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if auth.uid() is not null and not coalesce(public.hub_my_login() = nullif(old.main_admin,''), false) then
+    if new.price_workers is distinct from old.price_workers then raise exception '단가작업 권한은 메인관리자만 바꿀 수 있습니다.'; end if;
+    if new.leave_director is distinct from old.leave_director or new.leave_ceo is distinct from old.leave_ceo then raise exception '근태 결재자는 메인관리자만 바꿀 수 있습니다.'; end if;
+    if new.developers is distinct from old.developers then raise exception '개발자 계정은 메인관리자만 바꿀 수 있습니다.'; end if;
+  end if;
+  return new;
+end $$;
