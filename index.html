@@ -1853,11 +1853,27 @@ function prGallery(l,u){if(!l.length)return '<p class="empty-s">아직 올라온
     const del=can?`<button type="button" class="pdel" data-pdel="${c.id}">${ps.length>1?`글 삭제 (${ps.length}장)`:'삭제'}</button>`:'';
     const cap=first=>`<div class="gc">${c.body?`<b>${esc(c.body)}</b>`:''}<span class="note">${esc(c.author_name||'')}${c.is_office?' · 본사':c.org_name?' · '+esc(c.org_name):''} · ${md(ymd(dt))}</span>${first?etc.map(x=>att(x,u[x])).join('')+del:''}</div>`;
     const who=`${c.author_name||''}${c.is_office?' · 본사':c.org_name?' · '+c.org_name:''} · ${md(ymd(dt))}`;
-    return imgs.length?imgs.map((x,i)=>`<figure class="gcard"><img class="gph${TRAY_FX.test(x)?'':' raw'}" src="${esc(u[x])}" alt="${esc(c.body||'식판 사진')}" loading="lazy" tabindex="0" role="button" title="크게 보기" data-ph data-cap="${esc((c.body?c.body+' — ':'')+who)}">${imgs.length>1?`<span class="gn">${i+1}/${imgs.length}</span>`:''}${cap(i===0)}</figure>`).join(''):`<figure class="gcard">${cap(true)}</figure>`}).join('')}
+    return imgs.length?imgs.map((x,i)=>`<figure class="gcard"><img class="gph${TRAY_FX.test(x)?'':' raw'+(trayAsp[x]?' sq':'')}" src="${esc(u[x])}" alt="${esc(c.body||'식판 사진')}" loading="lazy" tabindex="0" role="button" title="크게 보기" data-ph data-p="${esc(x)}"${trayAsp[x]&&!TRAY_FX.test(x)?` data-asp="${trayAsp[x]}"`:''} data-cap="${esc((c.body?c.body+' — ':'')+who)}">${imgs.length>1?`<span class="gn">${i+1}/${imgs.length}</span>`:''}${cap(i===0)}</figure>`).join(''):`<figure class="gcard">${cap(true)}</figure>`}).join('')}
 /* 식판 사진 보정: 올릴 때 밝기·색감·선명도를 맞춰서 저장. 보정해서 올린 사진은 promo/chat/fx/ 아래에 두고, 그 전에 올라온 사진은 화면에서만 색을 살려 보여 줌 */
 const TRAY_FX=/\/chat\/fx\//;
+/* 눌린 사진 바로잡기: 식판이 화면에 꽉 찬 사진인데 가로·세로 비율이 보통 식판 사진(약 1.34:1)과 많이 다르면, 늘어나거나 눌린 것으로 보고 그 비율로 되돌림.
+   식판 테두리(은색)가 네 변에 다 닿아 있고, 길쭉한 쪽 양 끝까지 음식이 차 있을 때만 고침. 식판 둘레에 책상이 넓게 보이는 사진은 그대로 둠. 고칠 필요가 없으면 0 */
+const TRAY_R=1.34;
+function trayAspect(bmp){const r=bmp.width/bmp.height,land=r>=1,rr=land?r:1/r;if(!(r>0)||Math.abs(rr/TRAY_R-1)<.18)return 0;
+  const W=96,H=72,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0,W,H);const d=g.getImageData(0,0,W,H).data;
+  const st=(x0,x1,y0,y1)=>{let m=0,col=0,n=0;for(let y=Math.floor(y0*H);y<Math.ceil(y1*H);y++)for(let x=Math.floor(x0*W);x<Math.ceil(x1*W);x++){const i=(y*W+x)*4,mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]),sa=mx?(mx-mn)/mx:0;n++;if(sa<.25&&mx>60&&mx<252)m++;if(sa>.35&&mx>60)col++}return [m/n,col/n]};
+  if([st(0,.05,0,1),st(.95,1,0,1),st(0,1,0,.06),st(0,1,.94,1)].some(x=>x[0]<.7))return 0;
+  const wide=(rr>TRAY_R)===land,ends=wide?[st(.05,.2,.1,.9),st(.8,.95,.1,.9)]:[st(.1,.9,.05,.2),st(.1,.9,.8,.95)];
+  if(ends.some(x=>x[1]<.15))return 0;return land?TRAY_R:1/TRAY_R}
+/* 보정 기능 전에 올라온 사진은 파일을 그대로 두고, 눌린 사진인지만 한 번 살펴서(기기에 기억) 화면에서 비율을 맞춰 보여 줌 */
+let trayAsp={};try{trayAsp=JSON.parse(localStorage.getItem('hub_tray_asp')||'{}')||{}}catch{}
+const trayAspSet=(im,a)=>{im.classList.toggle('sq',!!a);if(a)im.dataset.asp=a;else delete im.dataset.asp};
+async function trayAspScan(){for(const im of $$('#prList img.gph.raw')){const k=im.dataset.p;if(!k)continue;
+  if(!(k in trayAsp)){try{const bmp=await createImageBitmap(await (await fetch(im.src)).blob());trayAsp[k]=trayAspect(bmp);try{localStorage.setItem('hub_tray_asp',JSON.stringify(trayAsp))}catch{}}catch{continue}}
+  trayAspSet(im,trayAsp[k])}}
 async function trayFix(file){if(!/^image\/(jpeg|png|webp)$/.test(file.type||'')&&!/\.(jpe?g|png|webp)$/i.test(file.name||''))return file;
-  try{const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);
+  try{const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}),asp=trayAspect(bmp);let w0=bmp.width,h0=bmp.height;if(asp){if(asp<w0/h0)h0=w0/asp;else w0=h0*asp}
+    const k=Math.min(1,1600/Math.max(w0,h0)),w=Math.round(w0*k),h=Math.round(h0*k);
     const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0,w,h);
     const im=g.getImageData(0,0,w,h),d=im.data,n=w*h,hist=new Uint32Array(256);let sr=0,sg=0,sb2=0;
     for(let i=0;i<d.length;i+=4){hist[(d[i]*77+d[i+1]*150+d[i+2]*29)>>8]++;sr+=d[i];sg+=d[i+1];sb2+=d[i+2]}
@@ -1878,9 +1894,9 @@ async function trayFix(file){if(!/^image\/(jpeg|png|webp)$/.test(file.type||'')&
     return new File([bl],(file.name||'식판').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'})}catch(e){return file}}
 /* 사진 크게 보기: 지금 화면 위에 띄우고, 좌우 화살표·화살표 키로 넘김 */
 let phL=[],phI=0;
-function phShow(){const x=phL[phI];if(!x)return;const im=$('#phImg');im.src=x.src;im.alt=x.alt;im.classList.toggle('raw',x.raw);$('#phCap').textContent=x.cap+(phL.length>1?`  (${phI+1}/${phL.length})`:'');
+function phShow(){const x=phL[phI];if(!x)return;const im=$('#phImg');im.src=x.src;im.alt=x.alt;im.classList.toggle('raw',x.raw);im.style.aspectRatio=x.asp||'';im.style.objectFit=x.asp?'fill':'';$('#phCap').textContent=x.cap+(phL.length>1?`  (${phI+1}/${phL.length})`:'');
   const one=phL.length<2;$('#phPrev').classList.toggle('hide',one);$('#phNext').classList.toggle('hide',one)}
-function phOpen(img){const all=[...$$('#prList img[data-ph]')];phL=all.map(e=>({src:e.currentSrc||e.src,alt:e.alt,cap:e.dataset.cap||'',raw:e.classList.contains('raw')}));phI=Math.max(0,all.indexOf(img));phShow();const d=$('#phDlg');if(!d.open)d.showModal()}
+function phOpen(img){const all=[...$$('#prList img[data-ph]')];phL=all.map(e=>({src:e.currentSrc||e.src,alt:e.alt,cap:e.dataset.cap||'',raw:e.classList.contains('raw'),asp:e.dataset.asp||''}));phI=Math.max(0,all.indexOf(img));phShow();const d=$('#phDlg');if(!d.open)d.showModal()}
 const phStep=n=>{if(phL.length<2)return;phI=(phI+n+phL.length)%phL.length;phShow()};
 $('#phPrev').onclick=()=>phStep(-1);$('#phNext').onclick=()=>phStep(1);$('#phClose').onclick=()=>$('#phDlg').close();
 $('#phDlg').addEventListener('click',e=>{if(e.target.id==='phDlg'||e.target.id==='phFig')$('#phDlg').close()});
@@ -1913,6 +1929,7 @@ async function drawPromo(){
     return day+`<div class="msg ${mine?'me':''}"><div class="who">${esc(c.author_name||'')}${c.is_office?' <span class="hq">본사</span>':c.org_name?' · '+esc(c.org_name):''} <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>${can?` <button type="button" class="pdel" data-pdel="${c.id}">삭제</button>`:''}</div>
       ${c.body?`<div class="bub">${esc(c.body)}</div>`:''}
       ${(ps=>ps.length?`<div class="pph${ps.length>1?' multi':''}">${ps.map(x=>att(x,u[x])).join('')}</div>`:'')(prPaths(c))}</div>`}).join(''):`<p class="empty-s">${ro?'아직 공지가 없습니다.':'아직 올라온 글이 없습니다. 첫 글을 남겨보세요.'}</p>`;
+  if(gal)trayAspScan();
   const key=room+':'+l.length+':'+(l[l.length-1]?.id||0);if(el.dataset.key!==key){el.dataset.key=key;el.scrollTop=ro||gal?0:el.scrollHeight}
 }
 $('#prNav').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;prRoom=b.dataset.r;$('#prMsg').textContent='';drawPromo();if(prRoom==='lib')drawCats()});
@@ -2980,6 +2997,7 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #prList.gal{height:auto;max-height:none;overflow:visible;display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;padding:4px 0 0;align-items:start}
 #prList.gal .empty-s{grid-column:1/-1}
 #prList.gal .gcard{position:relative;margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--canvas)}
+#prList.gal .gcard img.gph.sq{object-fit:fill}
 #prList.gal .gcard img.gph{cursor:zoom-in;transition:transform .25s}
 #prList.gal .gcard:hover img.gph{transform:scale(1.03)}
 #prList.gal .gcard img.gph:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
