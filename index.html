@@ -1771,7 +1771,7 @@ $('#pxXls').onclick=async()=>{const d=pxCur();if(!d?.sheets?.length)return;pxFlu
 async function loadPw(){loadLvSet();const boss=isBoss();$('#pwPanel').classList.toggle('hide',!boss);if(!boss)return;$('#pwMsg').textContent='';
   const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('price_workers').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
   const cur=st?.price_workers||[],rows=(ms||[]).map(m=>({id:m.login_id,name:m.name,ok:true}));cur.forEach(id=>{if(!rows.some(r=>r.id===id))rows.push({id,name:'',ok:false})});
-  $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)||r.id===mainAdmin?' checked':''}${r.id===mainAdmin?' disabled':''}><b>${esc(r.name||r.id)}</b><span class="note">${esc(r.id)}${r.id===mainAdmin?' · 메인관리자 (항상 볼 수 있음)':''}${r.ok?'':' · 아직 가입 전 (같은 아이디로 가입하면 바로 적용)'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
+  $('#pwList').innerHTML=rows.map(r=>`<label class="pwi"><input type="checkbox" value="${esc(r.id)}"${cur.includes(r.id)||r.id===mainAdmin?' checked':''}${r.id===mainAdmin?' disabled':''}><b>${esc(r.name||r.id)}</b><span class="note">${r.ok?esc(r.id):''}${r.id===mainAdmin?' · 메인관리자 (항상 볼 수 있음)':''}${r.ok?'':'<span class="pww">가입 기다리는 중</span> 이 아이디로 회원가입하고 승인되면 바로 쓸 수 있습니다. 필요 없으면 체크를 풀고 저장하세요.'}</span></label>`).join('')||'<p class="empty-s">본사 계정이 없습니다.</p>'}
 $('#pwSave').onclick=async()=>{const ids=$$('#pwList input:checked').map(x=>x.value).filter(x=>x!==mainAdmin),m=$('#pwMsg');m.textContent='저장하는 중…';
   const {data,error}=await sb.from('hub_settings').update({price_workers:ids}).eq('id',1).select('price_workers');
   if(error||!data?.length){m.textContent='저장하지 못했습니다'+(error?': '+error.message:'.');return}
@@ -2962,7 +2962,7 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .mkt.hasp::after{content:"단가";position:absolute;top:4px;right:4px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:#dc2626;color:#fff}
 .mkstage .empty-s{text-align:center;padding:40px 12px;margin:0}
 @media(max-width:900px){.mkgrid{grid-template-columns:1fr}.mksrc,.mktray{max-height:34vh;grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}}
-.pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}
+.pwlist{display:grid;gap:8px;margin:12px 0}.pwi{display:flex;align-items:center;gap:8px;cursor:pointer}.pwi input{width:18px;height:18px;flex:none}.pwi b{flex:none}.pwi .note{flex:1;min-width:0;line-height:1.5}.pww{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#fff4dc;color:#9a5b00;font-weight:600;font-size:12px}
 .pxtools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
 .pxtools #pxQ{flex:1 1 200px;min-width:0}
 .pxup{display:flex;flex-direction:column;gap:4px;font-weight:600;flex:1 1 240px;min-width:0}.pxup input{min-width:0;max-width:100%}
