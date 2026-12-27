@@ -1115,13 +1115,15 @@ async function loadTickets(silent){
 
 /* ---------- notifications ---------- */
 /* 화면 위에 계속 떠 있는 빨간 알림: 확인해서 처리할 때까지 사라지지 않음 */
+let meGos=[],meGoLast='';
 function meAlert(){let parts=[],go='news';
   if(office){const w=myName?wb.filter(b=>b.status==='요청'&&isMine(b.to_name)).length:0,u=myName?tickets.filter(t=>unread(t)&&mineT(t)).length:0;
-    if(w)parts.push('나에게 온 업무 '+w+'건');if(chatMention)parts.push('나를 부른 대화 '+chatMention+'건');if(u)parts.push('내 담당 새 소식 '+u+'건');
-    const sn=sntNew().length;if(sn)parts.push('새 직원 공지 '+sn+'건');const lg=lvSign(),lb=lvBack();if(lg)parts.push('결재할 근태 신청서 '+lg+'건');if(lb)parts.push('반려된 근태 신청서 '+lb+'건');const xn=expRole?expTodo():0;if(xn)parts.push((expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건');
+    if(w)parts.push(['나에게 온 업무 '+w+'건','wb']);if(chatMention)parts.push(['나를 부른 대화 '+chatMention+'건','chat']);if(u)parts.push(['내 담당 새 소식 '+u+'건','news']);
+    const sn=sntNew().length;if(sn)parts.push(['새 직원 공지 '+sn+'건','snt']);const lg=lvSign(),lb=lvBack();if(lg)parts.push(['결재할 근태 신청서 '+lg+'건','lv']);if(lb)parts.push(['반려된 근태 신청서 '+lb+'건','lv']);const xn=expRole?expTodo():0;if(xn)parts.push([(expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건','exp']);
     go=w?'wb':chatMention?'chat':xn?'exp':lg||lb?'lv':sn&&!u?'snt':'news'}
-  else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push('솔바로의 새 답변 '+u+'건');if(nn)parts.push('새 공지 '+nn+'건');go=u?'news':'notice'}
-  const e=$('#meAlert');e.dataset.go=go;$('#meAlertTx').textContent=parts.join(' · ');e.classList.toggle('hide',!parts.length);
+  else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push(['솔바로의 새 답변 '+u+'건','news']);if(nn)parts.push(['새 공지 '+nn+'건','notice']);go=u?'news':'notice'}
+  /* 알림 글마다 누르면 그 화면으로 감. '확인하기'는 맨 앞 것부터, 다시 누르면 다음 것으로 차례로 감 */
+  const e=$('#meAlert');meGos=[...new Set(parts.map(x=>x[1]))];e.dataset.go=go;$('#meAlertTx').innerHTML=parts.map(x=>'<span class="mego" data-go="'+x[1]+'">'+esc(x[0])+'</span>').join(' · ');parts=parts.map(x=>x[0]);e.classList.toggle('hide',!parts.length);
   const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot,parts.join(' · '))}
 /* 설치한 앱 아이콘 위의 숫자: 빨간 알림과 같은 건수. 지원하지 않는 기기에서는 아무 일도 하지 않음 */
 function appBadge(n,tx){try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
@@ -1153,7 +1155,7 @@ if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator
     b.onclick=e=>{e.preventDefault();e.stopPropagation();camFor=inp;cam.click()};inp.after(b)})}
 const sndDraw=()=>{$('#sndBtn').textContent=sndOn?'알림 소리 켜짐':'알림 소리 꺼짐'};sndDraw();
 $('#sndBtn').onclick=()=>{sndOn=!sndOn;try{localStorage.setItem('hub_sound',sndOn?'1':'0')}catch{};sndDraw();if(sndOn)chime(true);toast(sndOn?'알림 소리를 켰습니다.':'알림 소리를 껐습니다.')};
-$('#meAlert').onclick=()=>{const go=$('#meAlert').dataset.go;
+$('#meAlert').onclick=ev=>{const hit=ev.target.closest('.mego'),i=meGos.indexOf(meGoLast),go=hit?hit.dataset.go:(meGos[(i+1)%Math.max(1,meGos.length)]||$('#meAlert').dataset.go);meGoLast=go;scrollTo({top:0});
   if(go==='wb'||go==='chat'||go==='exp'||go==='snt'||go==='lv'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else if(go==='lv')wbShow('lv');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
   $('#tabs [data-tab=board]').click();
   if(go==='notice'){$('#noticeTile').scrollIntoView({behavior:'smooth',block:'center'});return}
@@ -3039,6 +3041,7 @@ img.raw{filter:saturate(1.28) contrast(1.07) brightness(1.04)}
 #prForm .row,#chatForm .row:last-of-type{gap:10px}
 #prForm #prMsg:empty,#chatForm #chatMsg:empty{display:none}
 #pr-room.galmode #prForm{margin-top:0}
+#meAlert .mego{cursor:pointer}#meAlert .mego:hover{text-decoration:underline}
 #prList .pph{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 #prList .msg.me .pph{justify-content:flex-end}
 #prList .pph a{display:block}
