@@ -1921,9 +1921,9 @@ const capOk=()=>office&&(isDevAcc||staffDept[realMe?.name]==='영업팀');
 function prVideos(l,u){const ok=capOk();if(!l.length)return '<p class="empty-s">아직 올라온 동영상이 없습니다. 동영상 파일을 올리거나 유튜브 주소를 적어 보세요.</p>';
   return [...l].reverse().map(c=>{const dt=new Date(c.created_at),can=c.user_id===me.id||office,ps=prPaths(c),vs=ps.filter(x=>VID_RE.test(x)&&u[x]),ims=ps.filter(x=>IMG_RE.test(x)&&u[x]),etc=ps.filter(x=>!VID_RE.test(x)&&!IMG_RE.test(x)&&u[x]),yt=ytIds(c.body);
     const who=`${c.author_name||''}${c.is_office?' · 본사':c.org_name?' · '+c.org_name:''} · ${md(ymd(dt))}`,caps=c.caps||{},tx=k=>k&&k in caps?caps[k]:(c.body||''),capTx=k=>(tx(k)?tx(k)+' — ':'')+who,tot=vs.length+yt.length+ims.length;
-    const del=can?`<button type="button" class="pdel" data-pdel="${c.id}">${tot>1?`글 삭제 (${tot}개)`:'삭제'}</button>`:'';
-    const cap=(first,k)=>{const t=tx(k),ed=ok&&k?`<button type="button" class="pdel" data-pcap="${c.id}" data-k="${esc(k)}" data-tx="${esc(t)}">${t?'글 고치기':'글 쓰기'}</button>`:'',dl=VID_RE.test(k)&&u[k]?`<button type="button" class="pdel" data-dl="${esc(u[k])}" data-fn="${esc(fileName(k))}">내려받기</button>`:'',bt=dl+ed+(first?del:'');
-      return `<div class="gc">${t?`<b>${linkify(t)}</b>`:''}<span class="note">${esc(who)}</span>${first?etc.map(x=>att(x,u[x])).join(''):''}${bt?`<div class="gb">${bt}</div>`:''}</div>`};
+    const cap=(first,k)=>{const t=tx(k),ed=ok&&k?`<button type="button" data-pcap="${c.id}" data-k="${esc(k)}" data-tx="${esc(t)}">${t?'글 수정':'글 쓰기'}</button>`:'',dl=VID_RE.test(k)&&u[k]?`<button type="button" data-dl="${esc(u[k])}" data-fn="${esc(fileName(k))}">받기</button>`:'',
+        del=!can?'':k&&tot>1?`<button type="button" class="dx" data-pone="${c.id}" data-k="${esc(k)}">삭제</button>`:`<button type="button" class="dx" data-pdel="${c.id}">삭제</button>`,bt=dl+ed+del;
+      return `<div class="gc">${t?`<b>${linkify(t)}</b>`:''}<span class="note">${esc(who)}</span>${first?etc.map(x=>att(x,u[x])).join(''):''}</div>${bt?`<div class="ga">${bt}</div>`:''}`};
     const cards=[...vs.map(x=>[`<button type="button" class="gyt" data-vid="${esc(u[x])}" data-cap="${esc(capTx(x))}" title="크게 재생"><video class="gvid" src="${esc(u[x])}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video><span class="gplay" aria-hidden="true"></span></button>`,x]),
       ...yt.map(id=>[`<button type="button" class="gyt" data-yt="${id}" data-cap="${esc(capTx('yt:'+id))}" title="재생"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="유튜브 동영상" loading="lazy"><span class="gplay" aria-hidden="true"></span></button>`,'yt:'+id]),
       ...ims.map(x=>[`<img class="gph" src="${esc(u[x])}" alt="${esc(tx(x)||'사진')}" loading="lazy" tabindex="0" role="button" title="크게 보기" data-ph data-p="${esc(x)}" data-cap="${esc(capTx(x))}">`,x])];
@@ -1991,7 +1991,8 @@ $('#prList').addEventListener('submit',async e=>{const f=e.target.closest('.gedi
   if(error){bt.disabled=false;toast('저장하지 못했습니다: '+error.message);return}f.remove();await loadPromo()});
 $('#prList').addEventListener('keydown',e=>{const i=e.target.closest('img[data-ph]');if(i&&(e.key==='Enter'||e.key===' ')){e.preventDefault();phOpen(i)}});
 $('#prList').addEventListener('click',async e=>{const ph=e.target.closest('img[data-ph]');if(ph){phOpen(ph);return}const yb=e.target.closest('[data-yt],[data-vid]');if(yb){phL=[{yt:yb.dataset.yt,vid:yb.dataset.vid,cap:yb.dataset.cap||''}];phI=0;phShow();const d=$('#phDlg');if(!d.open)d.showModal();return}const dl=e.target.closest('[data-dl]');if(dl){const a=document.createElement('a');a.href=dl.dataset.dl+(dl.dataset.dl.includes('?')?'&':'?')+'download='+encodeURIComponent(dl.dataset.fn||'video.mp4');a.download=dl.dataset.fn||'';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();return}
-  const pc=e.target.closest('[data-pcap]');if(pc){const gc=pc.closest('.gc');gc.innerHTML=`<form class="gedit" data-id="${pc.dataset.pcap}" data-k="${esc(pc.dataset.k)}"><textarea maxlength="500" rows="3" placeholder="이 동영상에 붙일 글"></textarea><div class="gb"><button type="submit" class="pri">저장</button><button type="button" data-pcx>취소</button></div></form>`;const ta=gc.querySelector('textarea');ta.value=pc.dataset.tx||'';ta.focus();return}
+  const po=e.target.closest('[data-pone]');if(po){if(!confirm('이 동영상을 지울까요?'))return;const {error}=await sb.rpc('hub_promo_item_del',{p_id:+po.dataset.pone,p_key:po.dataset.k});if(error){toast('지우지 못했습니다: '+error.message);return}loadPromo();return}
+  const pc=e.target.closest('[data-pcap]');if(pc){const gc=pc.closest('.gcard').querySelector('.gc');gc.innerHTML=`<form class="gedit" data-id="${pc.dataset.pcap}" data-k="${esc(pc.dataset.k)}"><textarea maxlength="500" rows="3" placeholder="이 동영상에 붙일 글"></textarea><div class="gb"><button type="submit" class="pri">저장</button><button type="button" data-pcx>취소</button></div></form>`;const ta=gc.querySelector('textarea');ta.value=pc.dataset.tx||'';ta.focus();return}
   if(e.target.closest('[data-pcx]')){e.target.closest('.gedit').remove();drawPromo();return}
   const b=e.target.closest('[data-pdel]');if(!b||!confirm('이 글을 지울까요?'))return;
   const {error}=await sb.from('hub_promo_msgs').delete().eq('id',+b.dataset.pdel);if(error){toast('지우지 못했습니다: '+error.message);return}loadPromo()});
@@ -3094,6 +3095,12 @@ img.raw{filter:saturate(1.28) contrast(1.07) brightness(1.04)}
 #prList.gal .gc b{font-size:13.5px;font-weight:600;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #prList.gal .gc .note{font-size:11.5px}
 #prList.gal .gb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+#prList.gal .ga{display:flex;border-top:1px solid var(--line)}
+#prList.gal .ga button{flex:1 1 0;min-width:0;min-height:36px;padding:0 4px;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:12.5px;font-weight:500;color:inherit;white-space:nowrap;cursor:pointer}
+#prList.gal .ga button+button{border-left:1px solid var(--line)}
+#prList.gal .ga button:hover{background:rgba(127,127,127,.1)}
+#prList.gal .ga .dx{color:#b42318}
+#prList.gal .gcard:has(.gedit) .ga{display:none}
 #prList.gal .gedit{width:100%;display:flex;flex-direction:column;gap:6px}
 #prList.gal .gedit textarea{width:100%;min-height:68px;font-size:13.5px;line-height:1.45;resize:vertical}
 #prList.gal .gedit button{min-height:34px;padding:0 14px;font-size:13px}

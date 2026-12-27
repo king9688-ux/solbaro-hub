@@ -927,3 +927,28 @@ revoke all on function public.hub_promo_cap(bigint,text,text) from public, anon;
 revoke all on function public.hub_promo_cap_ok() from public, anon;
 grant execute on function public.hub_promo_cap(bigint,text,text) to authenticated;
 grant execute on function public.hub_promo_cap_ok() to authenticated;
+
+-- 동영상 홍보: 한 글에 올린 동영상 중 하나만 지우기 (올린 사람·본사)
+create or replace function public.hub_promo_item_del(p_id bigint, p_key text) returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare r hub_promo_msgs; ph text[]; b text;
+begin
+  select * into r from hub_promo_msgs where id = p_id and room = 'video';
+  if not found then raise exception '글을 찾지 못했습니다.'; end if;
+  if not (r.user_id = auth.uid() or public.hub_is_office()) then raise exception '지울 권한이 없습니다.'; end if;
+  if p_key is null or length(p_key) = 0 or length(p_key) > 400 then raise exception '잘못된 요청입니다.'; end if;
+  ph := coalesce(r.photos, '{}'); b := coalesce(r.body, '');
+  if ph = '{}' and r.photo_path is not null then ph := array[r.photo_path]; end if;
+  if p_key ~ '^yt:[A-Za-z0-9_-]{11}$' then
+    b := btrim(regexp_replace(b, '\S*' || substr(p_key, 4) || '\S*', '', 'g'));
+  else
+    ph := array_remove(ph, p_key);
+  end if;
+  if coalesce(array_length(ph, 1), 0) = 0 and b !~ '(youtube\.com|youtu\.be)' then
+    delete from hub_promo_msgs where id = p_id;
+  else
+    update hub_promo_msgs set photos = ph, photo_path = ph[1], body = b, caps = caps - p_key where id = p_id;
+  end if;
+end $$;
+revoke all on function public.hub_promo_item_del(bigint,text) from public, anon;
+grant execute on function public.hub_promo_item_del(bigint,text) to authenticated;
