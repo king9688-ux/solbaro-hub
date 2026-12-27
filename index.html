@@ -194,7 +194,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <div id="status" class="hide"></div>
 
 <section id="tab-board">
-  <div id="adStrip" class="hide"><div class="ad-h"><b>홍보 영상</b><span class="note">누르면 소리와 함께 크게 볼 수 있습니다</span><button type="button" class="ghost" id="adAll">모두 보기</button></div><div class="ad-l" id="adList"></div></div>
+  <div id="adStrip" class="hide"><div class="ad-m"><div class="ad-h"><b>홍보 영상</b><span class="note">누르면 소리와 함께 크게 볼 수 있습니다</span><button type="button" class="ghost" id="adAll">모두 보기</button></div><div class="ad-l" id="adList"></div></div><div id="adHi" class="hide" role="status"><span class="hi-ic" id="hiIc" aria-hidden="true"></span><div class="hi-b"><small id="hiDay"></small><span id="hiWho"></span><b id="hiHi"></b><p id="hiTx"></p></div><div class="hi-w hide" id="hiW"><b id="hiT"></b><span id="hiSky"></span><small id="hiWx"></small></div></div></div>
   <div class="bento" id="bento">
     <div class="tile t-notice hide" id="noticeTile"><h2>솔바로 공지 <small id="ntcCount"></small></h2><div id="ntcList"></div></div>
     <div class="tile t-today"><h2>오늘·내일 납품 <small id="s4">–건</small></h2><div class="mini" id="todayList"></div></div>
@@ -1853,6 +1853,24 @@ async function amCheck(){const el=$('#amBanner'),d=AM_DATE?new Date(AM_DATE+'T08
 $('#amX').onclick=()=>{const el=$('#amBanner');el.classList.add('hide');el.dataset.x='1';try{localStorage.setItem('hub_am_x',ymd(new Date()))}catch{}};
 setInterval(amCheck,60000);
 
+/* PC 현황보드: 홍보 영상 옆 빈 자리에 로그인한 사람 이름으로 인사와 날씨를 종일 보여 줌. 특별한 날은 그날 인사와 꾸밈으로 바뀜 */
+let hiWx={t:0,v:null};
+async function hiDraw(){const el=$('#adHi');if(!me||$('#adStrip').classList.contains('hide')){el.classList.add('hide');return}
+  const d=AM_DATE?new Date(AM_DATE+'T08:00:00'):new Date(),h=d.getHours(),ev=amEvent(d);
+  const who=office?(myName||me.name||''):(me.name&&me.name!==me.orgName?((me.orgName||'')+' '+me.name).trim():(me.orgName||me.name||''));
+  if(Date.now()-hiWx.t>18e5){hiWx.t=Date.now();
+    try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${AM_PLACE.lat}&longitude=${AM_PLACE.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`);
+      if(r.ok){const j=await r.json(),t=Math.round(j.current.temperature_2m),c=j.current.weather_code,hi=Math.round(j.daily.temperature_2m_max[0]),pp=j.daily.precipitation_probability_max?.[0];let k=amKind(c,t);if(pp>=70&&['clear','cloud','fog'].includes(k))k='rainy';
+        hiWx.v={k,t:t+'°',sky:`${AM_PLACE.name} · ${AM_SKY[amKind(c,15)]||''}`,sub:`최고 ${hi}°`+(pp>=50&&k!=='rain'&&k!=='snow'&&k!=='storm'?` · 비 ${pp}%`:'')}}}catch{}}
+  const w=hiWx.v,k=w?w.k:'none',n=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);let l=AM_MSG[k];if(h>=11)l=l.filter(x=>!x.includes('아침'));
+  $('#hiDay').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`+(ev?' · '+ev[2]:'');
+  $('#hiWho').textContent=who?who+' 님,':'';$('#hiHi').textContent=ev?ev[3]:h<11?'좋은 아침입니다.':h<18?'좋은 오후입니다.':'오늘도 수고 많으셨습니다.';
+  $('#hiTx').textContent=ev?ev[4]:h>=18&&['clear','cloud','none','cold','hot'].includes(k)?'남은 하루도 편안히 보내세요.':l[n%l.length];
+  el.dataset.k=k;if(ev){el.dataset.ev=ev[0];el.dataset.deco=ev[5]}else{delete el.dataset.ev;delete el.dataset.deco}
+  $('#hiIc').innerHTML=ev?(ev[1].startsWith('<')?ev[1]:`<span class="am-emo">${ev[1]}</span>`):(AM_ICON[k]||AM_ICON.clear);
+  $('#hiW').classList.toggle('hide',!w);if(w){$('#hiT').textContent=w.t;$('#hiSky').textContent=w.sky;$('#hiWx').textContent=w.sub}
+  el.classList.remove('hide')}
+setInterval(hiDraw,60000);
 const promoOk=()=>!!me&&(office||me.kind==='agency');
 const promoVisible=()=>!$('#tab-promo').classList.contains('hide');
 async function initPromo(){const ok=promoOk();$('#promoNavBtn').classList.toggle('hide',!ok);if(!ok)return;await Promise.all([loadPromo(),loadCats()])}
@@ -1973,7 +1991,7 @@ function adSync(){const on=adVis&&!document.hidden&&!$('#phDlg').open&&!(navigat
 async function drawAds(){const el=$('#adStrip'),it=[];
   if(promoOk())for(const m of [...prMsgs].reverse()){if(m.room!=='video')continue;for(const x of prPaths(m))if(VID_RE.test(x)&&it.length<3)it.push({x,m});if(it.length>=3)break}
   const u=await signMany(it.map(a=>a.x)),l=it.filter(a=>u[a.x]),tx=a=>{const c=a.m.caps||{};return a.x in c?c[a.x]:(a.m.body||'')};
-  el.classList.toggle('hide',!l.length);const key=l.map(a=>u[a.x]+'|'+tx(a)).join('\n');if(key===adKey)return;adKey=key;
+  el.classList.toggle('hide',!l.length);hiDraw();const key=l.map(a=>u[a.x]+'|'+tx(a)).join('\n');if(key===adKey)return;adKey=key;
   $('#adList').innerHTML=l.map(a=>{const t=tx(a);return `<button type="button" class="ad-t" data-vid="${esc(u[a.x])}" data-cap="${esc(t)}" title="크게 보기"><video src="${esc(u[a.x])}#t=0.1" muted loop playsinline preload="metadata" tabindex="-1"></video>${t?`<span class="ad-c">${esc(t)}</span>`:''}</button>`}).join('');adSync()}
 new IntersectionObserver(es=>{adVis=es[es.length-1].isIntersecting;adSync()}).observe($('#adStrip'));
 document.addEventListener('visibilitychange',adSync);$('#phDlg').addEventListener('close',adSync);setInterval(()=>{if(me)drawAds()},6e5);
@@ -3085,6 +3103,43 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #prList.gal.vid .gcard img.gph{aspect-ratio:9/16}
 @media(max-width:600px){#prList.gal.vid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #adStrip{margin:0 0 16px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--canvas)}
+#adHi{display:none}
+@media(min-width:900px){
+#adStrip{display:flex;gap:18px;align-items:stretch}
+#adStrip.hide{display:none}
+#adStrip .ad-m{flex:none;width:480px}
+#adHi{position:relative;overflow:hidden;flex:1;min-width:0;display:flex;align-items:center;gap:22px;padding:28px 34px;border-radius:14px;background:var(--soft)}
+#adHi.hide{display:none}
+#adHi>*{position:relative;z-index:1}
+#adHi .hi-ic{flex:none;align-self:flex-start;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:#fff4dc;color:#c77700}
+#adHi .hi-ic svg{width:30px;height:30px}
+#adHi .am-emo{font-size:30px;line-height:1}
+#adHi .hi-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+#adHi #hiDay{font-size:13px;color:var(--mute,#6b7280)}
+#adHi #hiWho{font-size:17px;font-weight:600;margin-top:6px}
+#adHi #hiHi{font-size:27px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
+#adHi #hiTx{margin:6px 0 0;font-size:15px;line-height:1.55;color:var(--mute,#6b7280)}
+#adHi .hi-w{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding-left:26px;border-left:1px solid var(--line)}
+#adHi .hi-w.hide{display:none}
+#adHi #hiT{font-size:40px;font-weight:700;line-height:1.1}
+#adHi #hiSky{font-size:14px;font-weight:600}
+#adHi #hiWx{font-size:12.5px;color:var(--mute,#6b7280)}
+#adHi[data-k=cloud] .hi-ic,#adHi[data-k=fog] .hi-ic{background:#e4e8ee;color:#5b6676}
+#adHi[data-k=rain] .hi-ic,#adHi[data-k=rainy] .hi-ic,#adHi[data-k=storm] .hi-ic{background:#dbe9fc;color:#2b6cd4}
+#adHi[data-k=snow] .hi-ic,#adHi[data-k=cold] .hi-ic{background:#dcf1f8;color:#1787a8}
+#adHi[data-k=hot] .hi-ic{background:#fde2db;color:#d2472a}
+#adHi[data-ev] .hi-ic{background:rgba(255,255,255,.8);color:var(--ink)}
+#adHi[data-ev] .hi-w{border-left-color:rgba(17,24,39,.12)}
+#adHi[data-ev]::after{content:attr(data-deco);position:absolute;z-index:0;right:26px;bottom:14px;font-size:64px;letter-spacing:14px;line-height:1;opacity:.22;white-space:nowrap;pointer-events:none;transform:rotate(-4deg)}
+#adHi[data-ev=xmas]{background:linear-gradient(120deg,rgba(22,163,74,.2),rgba(220,38,38,.12) 80%),var(--card)}
+#adHi[data-ev=seol]{background:linear-gradient(120deg,rgba(220,38,38,.15),rgba(245,158,11,.17) 80%),var(--card)}
+#adHi[data-ev=chu]{background:linear-gradient(120deg,rgba(245,158,11,.22),rgba(146,64,14,.09) 80%),var(--card)}
+#adHi[data-ev=nat]{background:linear-gradient(120deg,rgba(37,99,235,.15),rgba(220,38,38,.09) 80%),var(--card)}
+#adHi[data-ev=nat] .hi-ic{color:#1d4ed8}
+#adHi[data-ev=fam]{background:linear-gradient(120deg,rgba(236,72,153,.15),rgba(245,158,11,.12) 80%),var(--card)}
+#adHi[data-ev=calm]{background:linear-gradient(120deg,rgba(100,116,139,.2),rgba(100,116,139,.06) 80%),var(--card)}
+main:has(#tab-board:not(.hide) #adHi:not(.hide)) #amBanner{display:none}
+}
 #adStrip .ad-h{display:flex;align-items:center;gap:10px;margin:0 0 10px}
 #adStrip .ad-h b{font-size:15px;white-space:nowrap}
 #adStrip .ad-h .note{flex:1;min-width:0;font-size:12.5px}
