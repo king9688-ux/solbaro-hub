@@ -901,3 +901,7 @@ begin
   end if;
   return new;
 end $$;
+
+-- 홍보방: 동영상 홍보 방 추가
+alter table public.hub_promo_msgs drop constraint if exists hub_promo_msgs_room_check;
+alter table public.hub_promo_msgs add constraint hub_promo_msgs_room_check check (room in ('notice','talk','spec','tray','idea','video'));
