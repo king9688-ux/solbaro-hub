@@ -905,3 +905,25 @@ end $$;
 -- 홍보방: 동영상 홍보 방 추가
 alter table public.hub_promo_msgs drop constraint if exists hub_promo_msgs_room_check;
 alter table public.hub_promo_msgs add constraint hub_promo_msgs_room_check check (room in ('notice','talk','spec','tray','idea','video'));
+
+-- 동영상 홍보: 동영상마다 붙는 글 (본사 영업팀·개발자만 고침)
+alter table public.hub_promo_msgs add column if not exists caps jsonb not null default '{}'::jsonb;
+create or replace function public.hub_promo_cap_ok() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select public.hub_is_office() and (
+    exists(select 1 from hub_members m join hub_staff s on s.name = m.name where m.user_id = auth.uid() and s.dept = '영업팀')
+    or coalesce((select public.hub_my_login() = any(developers) from hub_settings limit 1), false))
+$$;
+create or replace function public.hub_promo_cap(p_id bigint, p_key text, p_text text) returns void
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public.hub_promo_cap_ok() then raise exception '동영상 글은 본사 영업팀만 고칠 수 있습니다.'; end if;
+  if p_key is null or length(p_key) = 0 or length(p_key) > 400 then raise exception '잘못된 요청입니다.'; end if;
+  update hub_promo_msgs set caps = caps || jsonb_build_object(p_key, left(coalesce(p_text,''), 500))
+   where id = p_id and room = 'video';
+  if not found then raise exception '글을 찾지 못했습니다.'; end if;
+end $$;
+revoke all on function public.hub_promo_cap(bigint,text,text) from public, anon;
+revoke all on function public.hub_promo_cap_ok() from public, anon;
+grant execute on function public.hub_promo_cap(bigint,text,text) to authenticated;
+grant execute on function public.hub_promo_cap_ok() to authenticated;
