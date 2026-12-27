@@ -527,7 +527,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <dialog id="phDlg" aria-label="사진 크게 보기">
   <button type="button" class="phx" id="phClose" aria-label="닫기" title="닫기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button type="button" class="phn prev" id="phPrev" aria-label="이전 사진" title="이전 사진"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <figure id="phFig"><img id="phImg" alt=""><iframe id="phYt" class="hide" title="동영상" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><video id="phVid" class="hide" controls playsinline></video><figcaption id="phCap"></figcaption></figure>
+  <figure id="phFig"><img id="phImg" alt=""><iframe id="phYt" class="hide" title="동영상" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><video id="phVid" class="hide" controls playsinline></video><iframe id="phDoc" class="hide" title="첨부 파일"></iframe><figcaption id="phCap"></figcaption></figure>
   <button type="button" class="phn next" id="phNext" aria-label="다음 사진" title="다음 사진"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
 </dialog>
 
@@ -1295,8 +1295,8 @@ async function putFile(folder,f,max){
   const {error}=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});
   if(error)throw error;return path}
 function att(path,url){if(!path||!url)return'';const n=fileName(path);
-  return IMG_RE.test(path)?`<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="${esc(n||'첨부 사진')}"></a>`
-    :`<a class="fchip" href="${esc(url+(url.includes('?')?'&':'?')+'download='+encodeURIComponent(n||'첨부파일'))}" target="_blank" rel="noopener">📎 ${esc(n||'첨부 파일 (.'+path.split('.').pop()+')')}</a>`}
+  return IMG_RE.test(path)?`<a href="${esc(url)}" target="_blank" rel="noopener" data-vimg data-fn="${esc(n||'첨부 사진')}"><img src="${esc(url)}" alt="${esc(n||'첨부 사진')}"></a>`
+    :`<a class="fchip" href="${esc(url+(url.includes('?')?'&':'?')+'download='+encodeURIComponent(n||'첨부파일'))}" target="_blank" rel="noopener"${/\.pdf$/i.test(path)?` data-vdoc="${esc(url)}" data-fn="${esc(n||'첨부 파일')}" title="눌러서 바로 보기"`:''}>📎 ${esc(n||'첨부 파일 (.'+path.split('.').pop()+')')}</a>`}
 const upload=(orgId,tid,file)=>putFile(orgId+'/'+tid,file);
 $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
@@ -1899,7 +1899,9 @@ async function trayFix(file){if(!/^image\/(jpeg|png|webp)$/.test(file.type||'')&
     return new File([bl],(file.name||'식판').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'})}catch(e){return file}}
 /* 사진 크게 보기: 지금 화면 위에 띄우고, 좌우 화살표·화살표 키로 넘김 */
 let phL=[],phI=0;
-function phShow(){const x=phL[phI];if(!x)return;const im=$('#phImg'),yf=$('#phYt'),vd=$('#phVid');im.classList.toggle('hide',!!(x.yt||x.vid));yf.classList.toggle('hide',!x.yt);vd.classList.toggle('hide',!x.vid);
+function phShow(){const x=phL[phI];if(!x)return;const im=$('#phImg'),yf=$('#phYt'),vd=$('#phVid'),dc=$('#phDoc');im.classList.toggle('hide',!!(x.yt||x.vid||x.doc));dc.classList.toggle('hide',!x.doc);
+  if(x.doc){yf.classList.add('hide');vd.classList.add('hide');vd.pause();vd.removeAttribute('src');yf.removeAttribute('src');im.removeAttribute('src');dc.src=x.doc;$('#phCap').innerHTML=esc(x.cap)+' · <a href="'+esc(x.dl)+'" target="_blank" rel="noopener">내려받기</a>';$('#phPrev').classList.add('hide');$('#phNext').classList.add('hide');return}
+  dc.removeAttribute('src');yf.classList.toggle('hide',!x.yt);vd.classList.toggle('hide',!x.vid);
   if(x.vid){yf.removeAttribute('src');im.removeAttribute('src');vd.src=x.vid;vd.play().catch(()=>{});$('#phCap').textContent=x.cap;$('#phPrev').classList.add('hide');$('#phNext').classList.add('hide');return}
   vd.pause();vd.removeAttribute('src');
   if(x.yt){yf.src='https://www.youtube-nocookie.com/embed/'+x.yt+'?autoplay=1&rel=0';im.removeAttribute('src');$('#phCap').textContent=x.cap;$('#phPrev').classList.add('hide');$('#phNext').classList.add('hide');return}
@@ -1910,7 +1912,13 @@ const phStep=n=>{if(phL.length<2)return;phI=(phI+n+phL.length)%phL.length;phShow
 $('#phPrev').onclick=()=>phStep(-1);$('#phNext').onclick=()=>phStep(1);$('#phClose').onclick=()=>$('#phDlg').close();
 $('#phDlg').addEventListener('click',e=>{if(e.target.id==='phDlg'||e.target.id==='phFig')$('#phDlg').close()});
 $('#phDlg').addEventListener('keydown',e=>{if(e.key==='ArrowLeft')phStep(-1);else if(e.key==='ArrowRight')phStep(1)});
-$('#phDlg').addEventListener('close',()=>{$('#phImg').removeAttribute('src');$('#phYt').removeAttribute('src');const v=$('#phVid');v.pause();v.removeAttribute('src');v.load()});
+$('#phDlg').addEventListener('close',()=>{$('#phImg').removeAttribute('src');$('#phYt').removeAttribute('src');const v=$('#phVid');v.pause();v.removeAttribute('src');v.load();$('#phDoc').removeAttribute('src')});
+/* 첨부 파일(PDF)·사진은 내려받지 않고 화면에서 바로 봄. 휴대폰은 PDF를 새 창에서 바로 엶 */
+document.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;const a=e.target.closest&&e.target.closest('a[data-vdoc],a[data-vimg]');if(!a)return;
+  if(a.dataset.vdoc!==undefined){e.preventDefault();if(!matchMedia('(pointer:fine)').matches){window.open(a.dataset.vdoc,'_blank','noopener');return}
+    phL=[{doc:a.dataset.vdoc,dl:a.href,cap:a.dataset.fn||''}]}
+  else{e.preventDefault();phL=[{src:a.href,alt:a.dataset.fn||'',cap:a.dataset.fn||'',raw:false,asp:''}]}
+  phI=0;phShow();const d=$('#phDlg');if(!d.open)d.showModal()});
 {let tx=null;$('#phDlg').addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});$('#phDlg').addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>50)phStep(dx<0?1:-1)},{passive:true})}
 /* 동영상 홍보: 올린 동영상 파일은 카드에서 바로 재생하고, 글에 적힌 유튜브 주소는 그림 카드로 보여 주다가 누르면 지금 화면에서 재생 */
 const VID_RE=/\.(mp4|m4v|mov|webm|ogv)$/i,VID_MAX=50*1024*1024;
@@ -3068,7 +3076,9 @@ nav button[data-tab=price]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 #prList.gal .gyt:hover .gplay{background:#e0245e}
 #prList.gal .gc b a{color:inherit;text-decoration:underline;word-break:break-all;font-weight:500}
 #phYt{display:block;width:min(100%,calc((100vh - 140px)*16/9));aspect-ratio:16/9;border:0;border-radius:10px;background:#000}
-#phYt.hide,#phImg.hide,#phVid.hide{display:none}
+#phYt.hide,#phImg.hide,#phVid.hide,#phDoc.hide{display:none}
+#phDoc{display:block;width:min(100%,1000px);flex:1;min-height:0;border:0;border-radius:10px;background:#fff}
+#phCap a{color:#fff;text-decoration:underline}
 #prList.gal .gcard img.gph.sq{object-fit:fill}
 #prList.gal .gcard img.gph{cursor:zoom-in;transition:transform .25s}
 #prList.gal .gcard:hover img.gph{transform:scale(1.03)}
