@@ -63,6 +63,11 @@ body:has(#meAlert:not(.hide)) main.wrap{padding-bottom:calc(var(--tabh,72px) + 7
 @keyframes meAlertGlow{50%{box-shadow:0 6px 28px rgb(225 29 72/.75),0 0 0 5px rgb(225 29 72/.2)}}
 a.fchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;margin:4px 4px 0 0;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:600;text-decoration:none;word-break:break-all}
 .ntc .photos img{max-width:100%;max-height:320px;border-radius:10px;display:block;margin:6px 0}
+.fbox{display:inline-flex;align-items:stretch;max-width:100%;margin:4px 4px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--soft);overflow:hidden;font-size:13.5px;vertical-align:top}
+.fbox a{display:flex;align-items:center;padding:7px 11px;color:var(--ink);text-decoration:none}
+.fbox .fn{min-width:0;font-weight:600;word-break:break-all}
+.fbox .fa{flex:none;border-left:1px solid var(--line);font-size:12.5px;font-weight:600;white-space:nowrap}
+.fbox a:hover{background:rgba(127,127,127,.12)}
 span.fchip{display:inline-flex;align-items:center;padding:6px 10px;border-radius:10px;background:var(--soft);font-size:12.5px;word-break:break-all}
 a.guide-a{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:10px;text-decoration:none;font-weight:600}
 </style>
@@ -1294,9 +1299,10 @@ async function putFile(folder,f,max){
   const path=folder+'/'+fileKey(f);
   const {error}=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});
   if(error)throw error;return path}
-function att(path,url){if(!path||!url)return'';const n=fileName(path);
-  return IMG_RE.test(path)?`<a href="${esc(url)}" target="_blank" rel="noopener" data-vimg data-fn="${esc(n||'첨부 사진')}"><img src="${esc(url)}" alt="${esc(n||'첨부 사진')}"></a>`
-    :`<a class="fchip" href="${esc(url+(url.includes('?')?'&':'?')+'download='+encodeURIComponent(n||'첨부파일'))}" target="_blank" rel="noopener"${/\.pdf$/i.test(path)?` data-vdoc="${esc(url)}" data-fn="${esc(n||'첨부 파일')}" title="눌러서 바로 보기"`:''}>📎 ${esc(n||'첨부 파일 (.'+path.split('.').pop()+')')}</a>`}
+function att(path,url){if(!path||!url)return'';const n=fileName(path),dl=esc(url+(url.includes('?')?'&':'?')+'download='+encodeURIComponent(n||'첨부파일'));
+  if(IMG_RE.test(path))return `<a href="${esc(url)}" target="_blank" rel="noopener" data-vimg data-dl="${dl}" data-fn="${esc(n||'첨부 사진')}"><img src="${esc(url)}" alt="${esc(n||'첨부 사진')}"></a>`;
+  const nm=esc(n||'첨부 파일 (.'+path.split('.').pop()+')'),pdf=/\.pdf$/i.test(path),v=pdf?` data-vdoc="${esc(url)}" data-dl="${dl}" data-fn="${esc(n||'첨부 파일')}"`:'';
+  return `<span class="fbox"><a class="fn" href="${dl}" target="_blank" rel="noopener"${v}${pdf?' title="눌러서 바로 보기"':''}>📎 ${nm}</a>${pdf?`<a class="fa" href="${dl}" target="_blank" rel="noopener"${v}>보기</a>`:''}<a class="fa" href="${dl}" target="_blank" rel="noopener" title="내려받기">받기</a></span>`}
 const upload=(orgId,tid,file)=>putFile(orgId+'/'+tid,file);
 $('#newForm').addEventListener('submit',async e=>{e.preventDefault();
   const orgId=office?$('#nOrg').value:me.org;if(!orgId){$('#newMsg').textContent='보낼 업체를 골라주세요.';return}
@@ -1916,9 +1922,9 @@ $('#phDlg').addEventListener('close',()=>{$('#phImg').removeAttribute('src');$('
 /* 첨부 파일(PDF)·사진은 내려받지 않고 화면에서 바로 봄. 휴대폰은 PDF를 새 창에서 바로 엶 */
 document.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;const a=e.target.closest&&e.target.closest('a[data-vdoc],a[data-vimg]');if(!a)return;
   if(a.dataset.vdoc!==undefined){e.preventDefault();if(!matchMedia('(pointer:fine)').matches){window.open(a.dataset.vdoc,'_blank','noopener');return}
-    phL=[{doc:a.dataset.vdoc,dl:a.href,cap:a.dataset.fn||''}]}
-  else{e.preventDefault();phL=[{src:a.href,alt:a.dataset.fn||'',cap:a.dataset.fn||'',raw:false,asp:''}]}
-  phI=0;phShow();const d=$('#phDlg');if(!d.open)d.showModal()});
+    phL=[{doc:a.dataset.vdoc,dl:a.dataset.dl,cap:a.dataset.fn||''}]}
+  else{e.preventDefault();phL=[{src:a.href,alt:a.dataset.fn||'',cap:a.dataset.fn||'',raw:false,asp:'',dl:a.dataset.dl}]}
+  phI=0;phShow();if(phL[0].dl&&!phL[0].doc)$('#phCap').innerHTML=esc(phL[0].cap)+' · <a href="'+esc(phL[0].dl)+'" target="_blank" rel="noopener">내려받기</a>';const d=$('#phDlg');if(!d.open)d.showModal()});
 {let tx=null;$('#phDlg').addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});$('#phDlg').addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>50)phStep(dx<0?1:-1)},{passive:true})}
 /* 동영상 홍보: 올린 동영상 파일은 카드에서 바로 재생하고, 글에 적힌 유튜브 주소는 그림 카드로 보여 주다가 누르면 지금 화면에서 재생 */
 const VID_RE=/\.(mp4|m4v|mov|webm|ogv)$/i,VID_MAX=50*1024*1024;
