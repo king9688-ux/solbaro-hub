@@ -675,9 +675,10 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
   </div>
   <div class="panel">
     <h2>솔바로 담당자 명단</h2>
-    <p>한 줄에 한 명씩 적습니다. 요청의 담당자 지정과 '내 담당'에 쓰입니다.</p>
-    <textarea id="staffTxt" rows="6"></textarea>
-    <div class="row"><button class="pri" id="staffSave">명단 저장</button><span class="note" id="staffMsg"></span></div>
+    <p>요청의 담당자 지정과 '내 담당'에 쓰입니다. 화살표로 순서를 바꿀 수 있습니다.</p>
+    <div id="staffList"></div>
+    <div class="row"><input id="staffNew" maxlength="30" placeholder="이름과 직함 (예: 홍길동 대리)" style="flex:1 1 200px"><button class="pri" id="staffAdd" type="button">추가</button></div>
+    <span class="note" id="staffMsg"></span>
   </div>
   <div class="panel off-only">
     <h2>회사 메일</h2>
@@ -702,7 +703,7 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
   <div class="panel">
     <h2>부서와 자동 배정</h2>
     <p>직원의 부서를 정합니다. 같은 부서 직원은 이름 목록에서 함께 묶여 나오고, 부서 앞으로 배정된 요청은 그 부서 직원 모두의 '내 담당'에 나타납니다.</p>
-    <div class="grid" id="deptGrid"></div>
+    <div id="deptGrid"></div>
     <div class="row"><button class="pri" id="deptSave">부서 저장</button><span class="note" id="deptMsg"></span></div>
     <h2 style="margin-top:22px">메인관리자</h2>
     <p>메인관리자는 받는 사람을 개인으로 지정해 다른 직원에게는 가려진 업무까지 <b>모두 보고 처리</b>할 수 있습니다. 이 <b>계정으로 로그인한 사람</b>에게만 적용되며, 메인관리자만 바꿀 수 있습니다.</p>
@@ -718,13 +719,6 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <h2>가입 신청 <span class="note" id="sgCnt"></span></h2>
     <p>로그인 화면의 회원가입으로 들어온 신청입니다. 어느 업체(또는 어느 직원)인지 확인하고 승인해야 그 사람이 로그인할 수 있습니다.</p>
     <div class="scroll"><table class="stack"><thead><tr><th>구분</th><th>신청 내용</th><th>아이디</th><th>연결</th><th>처리</th></tr></thead><tbody id="sgList"></tbody></table></div>
-  </div>
-  <div class="panel acct-only">
-    <h2>업체 계정 한꺼번에 만들기</h2>
-    <p>한 줄에 한 업체씩 <b>업체명, 구분(대리점/제조원/물류/사무실), 아이디, 초기 비밀번호, 담당자 이름</b>을 쉼표로 적습니다. 엑셀에서 다섯 칸을 복사해 붙여넣어도 됩니다.</p>
-    <textarea id="aRows" rows="7" placeholder="나주엘푸드, 대리점, naju, 초기비밀번호, 김OO&#10;행복농산, 제조원, haengbok, 초기비밀번호, 사모님"></textarea>
-    <div class="row"><button class="pri" id="aCreate">계정 만들기</button><span class="note">아이디는 영문 소문자·숫자 3~30자, 비밀번호는 6자 이상</span></div>
-    <div class="res" id="aRes"></div>
   </div>
   <div class="panel acct-only">
     <h2>등록된 업체와 계정 <span class="note" id="aCount"></span></h2>
@@ -1494,23 +1488,26 @@ async function loadStaffTpl(){
   const [a,b]=await Promise.all([sb.from('hub_staff').select('name,dept').order('sort'),sb.from('hub_templates').select('*').order('sort')]);
   staff=(a.data||[]).map(x=>x.name);templates=b.data||[];
   staffDept={};(a.data||[]).forEach(x=>staffDept[x.name]=x.dept||'');
-  $('#deptGrid').innerHTML=staff.map(n=>`<label class="f"><span>${esc(n)}</span><select data-dept="${esc(n)}"><option value="">부서 없음</option>${DEPTS.map(d=>`<option${staffDept[n]===d?' selected':''}>${d}</option>`).join('')}</select></label>`).join('');
+  $('#deptGrid').innerHTML=staff.map(n=>`<label class="dprow"><span>${esc(n)}</span><select data-dept="${esc(n)}"><option value="">부서 없음</option>${DEPTS.map(d=>`<option${staffDept[n]===d?' selected':''}>${d}</option>`).join('')}</select></label>`).join('');
   $('#oeStaff').innerHTML='<option value="">담당 없음</option>'+staffOpts(false);
   $('#myName').innerHTML='<option value="">내 이름 선택</option>'+staffOpts(false);$('#myName').value=staff.includes(myName)?myName:'';
   $('#hdName').innerHTML='<option value="">내 이름</option>'+staffOpts(false);$('#hdName').value=staff.includes(myName)?myName:'';
   $('#tplBox').innerHTML=templates.map((t,i)=>`<button type="button" data-tpl="${i}">${esc(t.body)}</button>`).join('');
-  $('#staffTxt').value=staff.join('\n');
+  $('#staffList').innerHTML=staff.map((n,i)=>`<div class="strow"><span class="sn">${i+1}</span><b>${esc(n)}</b>${staffDept[n]?`<span class="sd">${esc(staffDept[n])}</span>`:''}<span class="sa"><button type="button" class="ghost" data-smv="-1" data-n="${esc(n)}" aria-label="위로" title="위로"${i?'':' disabled'}>▲</button><button type="button" class="ghost" data-smv="1" data-n="${esc(n)}" aria-label="아래로" title="아래로"${i<staff.length-1?'':' disabled'}>▼</button><button type="button" class="ghost" data-sdel="${esc(n)}">삭제</button></span></div>`).join('')||'<p class="note">등록된 담당자가 없습니다.</p>';
   wbStaff();
   $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
   $('#tplList').innerHTML=templates.map(t=>`<div class="tplrow"><span>${esc(t.body)}</span><button class="ghost" data-tdel="${t.id}">삭제</button></div>`).join('')||'<p class="note">등록된 답변이 없습니다.</p>';
 }
 $('#tplAdd').onclick=async()=>{const v=$('#tplNew').value.trim();if(!v)return;await sb.from('hub_templates').insert({body:v,sort:templates.length+1});$('#tplNew').value='';loadStaffTpl()};
 $('#tplList').addEventListener('click',async e=>{const b=e.target.closest('[data-tdel]');if(!b)return;await sb.from('hub_templates').delete().eq('id',+b.dataset.tdel);loadStaffTpl()});
-$('#staffSave').onclick=async()=>{const names=[...new Set($('#staffTxt').value.split('\n').map(x=>x.trim()).filter(Boolean))];
-  $('#staffMsg').textContent='저장 중…';
-  const del=staff.filter(n=>!names.includes(n));if(del.length)await sb.from('hub_staff').delete().in('name',del);
-  const {error}=await sb.from('hub_staff').upsert(names.map((n,i)=>({name:n,sort:i+1})));
-  $('#staffMsg').textContent=error?'저장하지 못했습니다: '+error.message:'저장했습니다.';loadStaffTpl()};
+/* 담당자 명단: 추가·삭제·순서 바꾸기는 누르는 즉시 저장 */
+const staffAdd=async()=>{const v=$('#staffNew').value.trim(),m=$('#staffMsg');if(!v)return;if(staff.includes(v)){m.textContent='이미 명단에 있는 이름입니다.';return}
+  const {error}=await sb.from('hub_staff').insert({name:v,sort:staff.length+1});if(error){m.textContent='추가하지 못했습니다: '+error.message;return}$('#staffNew').value='';m.textContent='';await loadStaffTpl();toast(v+' 님을 추가했습니다.')};
+$('#staffAdd').onclick=staffAdd;$('#staffNew').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();staffAdd()}});
+$('#staffList').addEventListener('click',async e=>{const m=$('#staffMsg'),d=e.target.closest('[data-sdel]'),v=e.target.closest('[data-smv]');
+  if(d){const n=d.dataset.sdel;if(!confirm(`'${n}' 님을 명단에서 뺄까요?\n이미 배정된 요청은 그대로 남습니다.`))return;const {error}=await sb.from('hub_staff').delete().eq('name',n);if(error){m.textContent='빼지 못했습니다: '+error.message;return}m.textContent='';await loadStaffTpl();toast(n+' 님을 명단에서 뺐습니다.');return}
+  if(v){const l=[...staff],i=l.indexOf(v.dataset.n),j=i+(+v.dataset.smv);if(i<0||j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];
+    const {error}=await sb.from('hub_staff').upsert(l.map((n,k)=>({name:n,sort:k+1})));if(error){m.textContent='순서를 바꾸지 못했습니다: '+error.message;return}m.textContent='';loadStaffTpl()}});
 
 $('#bossSave').onclick=async()=>{const v=$('#bossSel').value,m=$('#bossMsg');m.textContent='저장하는 중…';
   const {data,error}=await sb.from('hub_settings').update({main_admin:v}).eq('id',1).select('main_admin');
@@ -2764,16 +2761,6 @@ $('#aList').addEventListener('click',async e=>{const b=e.target.closest('button'
   else{if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='정말 삭제';return}
     const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'delete_user',loginId:id}});
     if(error||data?.error){msg.textContent=data?.error||'실패';return}loadAdmin()}});
-$('#aCreate').onclick=async()=>{
-  const rows=$('#aRows').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/\t|,/).map(x=>x.trim());return{orgName:p[0],kind:p[1],loginId:(p[2]||'').toLowerCase(),password:p[3],name:p[4]||''}});
-  if(!rows.length)return;$('#aCreate').disabled=true;$('#aRes').textContent='만드는 중… ('+rows.length+'건)';
-  const {data,error}=await sb.functions.invoke('hub-admin',{body:{action:'create_users',rows}});
-  $('#aCreate').disabled=false;
-  if(error||data?.error){$('#aRes').textContent=data?.error||'실패했습니다';return}
-  const ok=data.results.filter(r=>r.ok).length;
-  $('#aRes').innerHTML=`<b>${ok}개 생성</b>`+data.results.filter(r=>!r.ok).map(r=>`<div class="bad">${esc(r.error)}</div>`).join('');
-  $('#aRows').value=data.results.filter(r=>!r.ok).map(r=>{const x=rows.find(y=>y.loginId===r.loginId);return x?[x.orgName,x.kind,x.loginId,'',x.name].join(', '):''}).filter(Boolean).join('\n');
-  loadAdmin()};
 }
 </script>
 
@@ -2966,6 +2953,20 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .grid2 h3{font-size:17px;margin:0 0 8px}
 .tplrow{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--hair);padding:8px 0;font-size:15px}
+.strow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--hair);font-size:15px}
+.strow .sn{flex:none;width:20px;text-align:right;font-size:12.5px;color:var(--mute,#6b7280);font-variant-numeric:tabular-nums}
+.strow b{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.strow .sd{flex:none;padding:2px 8px;border-radius:999px;background:var(--soft);font-size:12px;color:var(--mute,#6b7280);white-space:nowrap}
+.strow .sa{flex:none;margin-left:auto;display:flex;gap:4px}
+.strow .sa button{min-height:32px;min-width:32px;padding:0 8px;font-size:11px;white-space:nowrap;color:var(--mute,#6b7280)}
+.strow .sa button[data-sdel]{min-width:52px;padding:0 12px;font-size:13px}
+.strow .sa button[data-sdel]:hover{color:#b42318;border-color:#b42318}
+.strow .sa button:disabled{opacity:.3}
+#staffList{margin-bottom:10px}
+#deptGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:28px;margin-bottom:10px}
+.dprow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--hair)}
+.dprow>span{flex:1;min-width:0;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.dprow>select,.dprow>.sel-trig{flex:none;width:128px;min-height:36px}
 .tplrow>span{flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere}
 .tplrow button{flex:none;min-height:32px;min-width:52px;padding:0 12px;font-size:13px;white-space:nowrap;color:var(--mute,#6b7280)}
 .tplrow button:hover{color:#b42318;border-color:#b42318}
@@ -3735,6 +3736,19 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
  table.m-cards td.num{text-align:start}
  table.m-cards td[colspan]{display:block;padding:6px 0 0}
  table.m-cards tr.m-sub{margin-top:-8px;border-top:0;border-radius:0 0 10px 10px}
+ /* 등록된 업체와 계정: 한 계정을 세 줄로 줄여 보여 줌 (업체·구분 / 아이디·담당자 / 관리 버튼) */
+ table.m-cards #aList tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+ table.m-cards #aList td{width:auto;padding:0}
+ table.m-cards #aList td[data-label]::before{content:none}
+ table.m-cards #aList td:nth-child(1){font-size:15px;font-weight:600}
+ table.m-cards #aList td:nth-child(2){justify-self:end;padding:2px 8px;border-radius:999px;background:var(--soft);font-size:12px;color:var(--mute);white-space:nowrap}
+ table.m-cards #aList td:nth-child(3){font-size:13.5px;color:var(--mute)}
+ table.m-cards #aList td:nth-child(4){justify-self:end;font-size:13.5px;white-space:nowrap}
+ table.m-cards #aList td:nth-child(5){grid-column:1/-1;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+ table.m-cards #aList td:nth-child(5) button{min-height:32px;padding:0 12px;font-size:12.5px;white-space:nowrap}
+ table.m-cards #aList td:nth-child(5) .note{flex-basis:100%;margin:0}
+ table.m-cards #aList td:nth-child(5) .note:empty{display:none}
+ table.m-cards #aList td[colspan]{grid-column:1/-1}
  /* 대화창: 아래에서 올라오는 시트 */
  dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:16px 16px 0 0;border:0}
  dialog .db{padding:14px}
