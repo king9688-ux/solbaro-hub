@@ -972,3 +972,6 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- 푸시 알림(앱을 닫아도 새 소식 알림·아이콘 숫자): 표 hub_push_cfg, hub_push_subs 와
 -- 함수 hub_push_sub, hub_push_names, hub_push_fire, 트리거 hub_push_ticket/board/notice/chat 은
 -- Supabase 마이그레이션 'hub_push' 에 들어 있고, 알림 발송은 서버 기능(Edge Function) 'hub-push' 가 맡는다.
+
+-- 일일업무보고: 표 hub_daily_reports 와 함수 hub_dr_role, hub_dr_build, hub_dr_make_today, hub_dr_read, hub_dr_cron,
+-- 매일 18:00·23:55(한국 시간) 예약 작업 hub_dr_evening, hub_dr_close 는 Supabase 마이그레이션 'hub_daily_reports' 에 들어 있다.

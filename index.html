@@ -265,6 +265,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button type="button" data-v="day" title="오늘 등록된 업무 수">일일 요약 <span class="cnt" id="dayCnt"></span></button>
     <button type="button" data-v="chat">대화 <span class="cnt" id="chatCnt"></span></button>
     <button type="button" data-v="exp" id="expNavBtn" class="hide">지출결의서 <span class="cnt" id="expCnt"></span></button>
+    <button type="button" data-v="dr" id="drNavBtn" class="hide" title="아직 안 본 일일업무보고 수">일일업무보고 <span class="cnt" id="drCnt"></span></button>
   </div>
 
   <div id="wv-req">
@@ -371,6 +372,15 @@ nav button.on{background:var(--bg);color:var(--ink)}
     </div>
     <div class="row" id="lvChips" style="margin:14px 0 10px"></div>
     <div id="lvList"></div>
+  </div>
+
+  <div id="wv-dr" class="hide">
+    <div class="panel">
+      <h2>일일업무보고 <small id="drHint" class="note"></small></h2>
+      <p>하루를 마감한 뒤 다음 날 오전 8시에 전날 보고서가 올라옵니다. 요청 접수와 처리 결과에, AI가 업무 전체를 읽고 쓴 분석이 함께 붙습니다. 밤 12시 전에 그날 마감 내용으로 한 번 더 정리됩니다.</p>
+      <div class="row"><button type="button" class="ghost" id="drMake">오늘 보고서 지금 만들기</button><span class="note" id="drMsg"></span></div>
+      <div class="drwrap"><div id="drList"></div><div id="drDoc"></div></div>
+    </div>
   </div>
 
   <div id="wv-exp" class="hide">
@@ -1057,7 +1067,7 @@ async function enterApp(){
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await Promise.all([loadOrgs(),office?loadStaffTpl():null]);
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  const tk=loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadWb();initExp();initLv()}await tk;if(office)loadChat();
+  const tk=loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadWb();initExp();initLv();initDr()}await tk;if(office)loadChat();
 }
 function subscribe(){
   if(chan)return;
@@ -1067,6 +1077,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notices'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_daily_reports'},()=>{if(drRole)loadDr()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_snt_reads'},()=>{if(office)loadSntReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
@@ -1129,8 +1140,8 @@ let meGos=[],meGoLast='';
 function meAlert(){let parts=[],go='news';
   if(office){const w=myName?wb.filter(b=>b.status==='요청'&&isMine(b.to_name)).length:0,u=myName?tickets.filter(t=>unread(t)&&mineT(t)).length:0;
     if(w)parts.push(['나에게 온 업무 '+w+'건','wb']);if(chatMention)parts.push(['나를 부른 대화 '+chatMention+'건','chat']);if(u)parts.push(['내 담당 새 소식 '+u+'건','news']);
-    const sn=sntNew().length;if(sn)parts.push(['새 직원 공지 '+sn+'건','snt']);const lg=lvSign(),lb=lvBack();if(lg)parts.push(['결재할 근태 신청서 '+lg+'건','lv']);if(lb)parts.push(['반려된 근태 신청서 '+lb+'건','lv']);const xn=expRole?expTodo():0;if(xn)parts.push([(expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건','exp']);
-    go=w?'wb':chatMention?'chat':xn?'exp':lg||lb?'lv':sn&&!u?'snt':'news'}
+    const sn=sntNew().length;if(sn)parts.push(['새 직원 공지 '+sn+'건','snt']);const lg=lvSign(),lb=lvBack();if(lg)parts.push(['결재할 근태 신청서 '+lg+'건','lv']);if(lb)parts.push(['반려된 근태 신청서 '+lb+'건','lv']);const xn=expRole?expTodo():0;if(xn)parts.push([(expRole==='approver'?'결재할 지출결의서 ':'반려된 지출결의서 ')+xn+'건','exp']);const dn=drNew();if(dn)parts.push(['새 일일업무보고 '+dn+'건','dr']);
+    go=w?'wb':chatMention?'chat':xn?'exp':lg||lb?'lv':sn&&!u?'snt':dn&&!u?'dr':'news'}
   else{const u=tickets.filter(unread).length,nn=notices.filter(x=>!isRead(x)).length;if(u)parts.push(['솔바로의 새 답변 '+u+'건','news']);if(nn)parts.push(['새 공지 '+nn+'건','notice']);go=u?'news':'notice'}
   /* 알림 글마다 누르면 그 화면으로 감. '확인하기'는 맨 앞 것부터, 다시 누르면 다음 것으로 차례로 감 */
   const e=$('#meAlert');meGos=[...new Set(parts.map(x=>x[1]))];e.dataset.go=go;$('#meAlertTx').innerHTML=parts.map(x=>'<span class="mego" data-go="'+x[1]+'">'+esc(x[0])+'</span>').join(' · ');parts=parts.map(x=>x[0]);e.classList.toggle('hide',!parts.length);
@@ -1183,7 +1194,7 @@ if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator
 const sndDraw=()=>{$('#sndBtn').textContent=sndOn?'알림 소리 켜짐':'알림 소리 꺼짐'};sndDraw();
 $('#sndBtn').onclick=()=>{sndOn=!sndOn;try{localStorage.setItem('hub_sound',sndOn?'1':'0')}catch{};sndDraw();if(sndOn)chime(true);toast(sndOn?'알림 소리를 켰습니다.':'알림 소리를 껐습니다.')};
 $('#meAlert').onclick=ev=>{const hit=ev.target.closest('.mego'),i=meGos.indexOf(meGoLast),go=hit?hit.dataset.go:(meGos[(i+1)%Math.max(1,meGos.length)]||$('#meAlert').dataset.go);meGoLast=go;scrollTo({top:0});
-  if(go==='wb'||go==='chat'||go==='exp'||go==='snt'||go==='lv'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else if(go==='lv')wbShow('lv');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
+  if(go==='wb'||go==='chat'||go==='exp'||go==='snt'||go==='lv'||go==='dr'){$('#tabs [data-tab=office]').click();if(go==='chat')wbShow('chat');else if(go==='dr')wbShow('dr');else if(go==='exp')wbShow('exp');else if(go==='snt')wbShow('snt');else if(go==='lv')wbShow('lv');else{wbShow('req');$('#wbWho').value='tome';renderWb()}return}
   $('#tabs [data-tab=board]').click();
   if(go==='notice'){$('#noticeTile').scrollIntoView({behavior:'smooth',block:'center'});return}
   F.quick='새소식';if(office&&myName){F.who='@me';$('#fWho').value='@me'}renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
@@ -1530,6 +1541,38 @@ function renderReport(){if(!office)return;
   const by={};made.forEach(t=>{const k=orgName(t);by[k]=(by[k]||0)+1});const mx=Math.max(1,...Object.values(by));
   $('#rBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([k,v])=>`<div class="br"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><b>${v}건</b></div>`).join('')||'<span class="note">이 날 접수된 요청이 없습니다.</span>'}
 $('#rCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rText').textContent);$('#rMsg').textContent='복사했습니다.'}catch{$('#rMsg').textContent='복사가 막혔습니다. 직접 선택해 복사하세요.'}};
+
+/* ---------- 일일업무보고: 매일 저녁 서버가 만든 보고서를 대표이사가 날짜별로 봄 ---------- */
+let drRole='',drs=[],drOpen='';
+const drNew=()=>drRole==='ceo'?drs.filter(x=>!x.read_at).length:0;
+const drDay=d=>{const x=new Date(d+'T00:00:00');return x.getFullYear()+'년 '+(x.getMonth()+1)+'월 '+x.getDate()+'일 ('+'일월화수목금토'[x.getDay()]+')'};
+async function initDr(){const {data}=await sb.rpc('hub_dr_role');drRole=VIEW?'':(data||'');$('#drNavBtn').classList.toggle('hide',!drRole);
+  $('#drHint').textContent=drRole==='ceo'?'보고서를 열면 확인한 것으로 기록됩니다.':drRole?'대표이사에게 올라가는 보고서입니다. 이 계정은 볼 수만 있습니다.':'';if(drRole)loadDr()}
+async function loadDr(){const {data,error}=await sb.from('hub_daily_reports').select('*').order('day',{ascending:false}).limit(120);if(error)return;drs=data||[];
+  const n=drNew();$('#drCnt').textContent=n||'';$('#drCnt').classList.toggle('new',!!n);if(wbView==='dr')drawDr();meAlert()}
+function drRows(l,st){if(!l.length)return '<p class="note">해당하는 건이 없습니다.</p>';
+  return `<div class="scroll"><table class="drt"><thead><tr><th>유형</th><th>업체</th><th>내용</th><th>담당</th>${st?'<th>상태</th>':''}</tr></thead><tbody>${l.map(t=>`<tr><td>${t.urgent&&st?'<span class="tag u">긴급</span> ':''}${esc(t.type||'')}${t.handling==='system'?' <span class="note">전산</span>':t.handling==='forward'?' <span class="note">전달</span>':''}</td><td>${t.from_office?'<span class="note">솔바로 →</span> ':''}${esc(t.org||'')}</td><td>${esc([t.delivery_date?md(t.delivery_date)+' 납품':'',t.school,t.item,t.qty].filter(Boolean).join(' '))}${t.chg_from||t.chg_to?' <span class="note">('+esc(t.chg_from||'?')+' → '+esc(t.chg_to||'?')+')</span>':''}</td><td>${esc(t.assignee||'-')}</td>${st?`<td>${esc(t.status||'')}</td>`:''}</tr>`).join('')}</tbody></table></div>`}
+/* AI 분석 글: "## 제목" 줄과 "- " 줄만 쓰는 약속이라 그 둘만 모양을 입힘 */
+function drAi(r){if(!r.ai_text)return `<h4>AI 업무 분석</h4><p class="note">아직 분석이 없습니다. 다음 날 오전 8시에 올라오고, "지금 만들기"를 누르면 1~2분 뒤에 나옵니다.</p>`;
+  let h='',ul=false;const end=()=>{if(ul){h+='</ul>';ul=false}};
+  r.ai_text.split('\n').forEach(l=>{l=l.trim();if(!l)return;if(l.startsWith('## ')){end();h+='<h5>'+esc(l.slice(3))+'</h5>'}else if(/^[-•]\s+/.test(l)){if(!ul){h+='<ul>';ul=true}h+='<li>'+esc(l.replace(/^[-•]\s+/,''))+'</li>'}else{end();h+='<p>'+esc(l)+'</p>'}});end();
+  return `<h4>AI 업무 분석 <small>${tm(r.ai_at)} 작성</small></h4><div class="drai">${h}<p class="note">AI가 그날의 요청·대화·업무보드를 읽고 쓴 글입니다. 판단에 쓰기 전에 해당 건을 직접 확인해 주세요.</p></div>`}
+function drHtml(r){const s=r.stats||{},mx=Math.max(1,...(r.by_org||[]).map(x=>x.n));
+  return `<div class="drh"><div><div class="drk">솔바로 소통센터</div><h3>일일 업무 보고</h3><div class="drd">${drDay(r.day)}</div></div>
+    <div class="drm">작성 ${esc(r.made_by||'')} · ${tm(r.made_at)}<br>${r.read_at?'대표이사 확인 · '+tm(r.read_at):'대표이사 확인 전'}</div></div>
+  <div class="drs"><div><span>접수</span><b>${s.made??0}</b></div><div><span>완료</span><b>${s.done??0}</b></div><div><span>남은 미완료</span><b>${s.pend??0}</b></div><div><span>긴급 미완료</span><b>${s.urgent??0}</b></div><div><span>납품일 지난 미완료</span><b>${s.overdue??0}</b></div></div>
+  ${drAi(r)}
+  <h4>업체별 접수</h4><div class="bars">${(r.by_org||[]).map(x=>`<div class="br"><span>${esc(x.org)}</span><i style="width:${x.n/mx*100}%"></i><b>${x.n}건</b></div>`).join('')||'<span class="note">이 날 접수된 요청이 없습니다.</span>'}</div>
+  <h4>완료한 건 <small>${(r.done||[]).length}건</small></h4>${drRows(r.done||[],false)}
+  <h4>남은 미완료 <small>${(r.pend||[]).length}건</small></h4>${drRows(r.pend||[],true)}`}
+function drawDr(){if(!drRole)return;if(!drs.some(x=>x.day===drOpen))drOpen=drs[0]?.day||'';
+  $('#drList').innerHTML=drs.map(r=>{const s=r.stats||{};return `<button type="button" data-day="${r.day}" class="${r.day===drOpen?'on':''}"><b>${md(r.day)} <i>${'일월화수목금토'[new Date(r.day+'T00:00:00').getDay()]}</i>${r.day===today()?' <span class="tag t">오늘</span>':''}${drRole==='ceo'&&!r.read_at?' <span class="tag u">NEW</span>':''}</b><span>접수 ${s.made??0} · 완료 ${s.done??0} · 미완료 ${s.pend??0}</span></button>`}).join('')||'<p class="note">아직 만들어진 보고서가 없습니다.</p>';
+  const r=drs.find(x=>x.day===drOpen);$('#drDoc').innerHTML=r?drHtml(r)+'<div class="row drp"><button type="button" class="ghost" id="drPrint">인쇄</button></div>':'';
+  if(r&&drRole==='ceo'&&!r.read_at&&!document.hidden){r.read_at=new Date().toISOString();sb.rpc('hub_dr_read',{p_day:r.day,p_name:myName||me.name||''}).then(()=>loadDr())}}
+$('#drList').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;drOpen=b.dataset.day;drawDr();if(innerWidth<900)$('#drDoc').scrollIntoView({behavior:'smooth',block:'start'})});
+$('#drMake').onclick=async()=>{const m=$('#drMsg');m.textContent='만드는 중…';const {error}=await sb.rpc('hub_dr_make_today');if(error){m.textContent='만들지 못했습니다: '+error.message;return}m.textContent='';drOpen=today();await loadDr();toast('오늘 보고서를 지금 내용으로 만들었습니다. AI 분석은 1~2분 뒤에 나옵니다.')};
+$('#drDoc').addEventListener('click',e=>{if(!e.target.closest('#drPrint'))return;const r=drs.find(x=>x.day===drOpen);if(!r)return;const w=window.open('','_blank');if(!w){toast('팝업이 막혀 인쇄 창을 열지 못했습니다.');return}
+  w.document.write('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>일일 업무 보고 '+r.day+'</title><style>body{font:13px/1.5 "Malgun Gothic",sans-serif;margin:28px;color:#111}h3{font-size:22px;margin:2px 0}h4{margin:18px 0 6px;font-size:14px}h4 small{font-weight:400;color:#666}.drh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:10px}.drk,.drm,.note{color:#666;font-size:12px}.drm{text-align:right}.drs{display:flex;gap:8px;margin:14px 0}.drs div{flex:1;border:1px solid #ccc;padding:8px 10px}.drs span{display:block;font-size:11px;color:#666}.drs b{font-size:20px}.drai{border:1px solid #ccc;padding:6px 14px}h5{margin:10px 0 2px;font-size:13px}ul{margin:2px 0;padding-left:18px}p{margin:4px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f3f3f3}.br{display:flex;gap:8px;align-items:center;margin:3px 0}.br span{width:230px}.br i{display:none}.tag{font-weight:700}</style></head><body>'+drHtml(r)+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),300)});
 
 /* ---------- staff & templates ---------- */
 async function loadStaffTpl(){
@@ -2360,7 +2403,7 @@ function wbStaff(){
   const to=$('#wbTo').value;$('#wbTo').innerHTML='<option value="">누구든 (모두 확인)</option>'+staffOpts(true);$('#wbTo').value=to;$('#wbTo').title='개인을 고르면 그 사람과 나에게만 보입니다. 부서나 누구든을 고르면 모두에게 보입니다.';
   $('#mentionBar').innerHTML='<button type="button" data-m="전체" class="all">@전체</button>'+staff.map(n=>`<button type="button" data-m="${esc(n)}">@${esc(n)}</button>`).join('');
 }
-function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','snt','lv','stock','day','chat','exp'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();if(v==='lv')drawLv();
+function wbShow(v){wbView=v;$$('#wbNav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['req','snt','lv','stock','day','chat','exp','dr'].forEach(x=>$('#wv-'+x).classList.toggle('hide',x!==v));if(v==='exp')drawExp();if(v==='dr')drawDr();if(v==='lv')drawLv();
   if(v==='chat')openChat();if(v==='stock')renderStock();if(v==='day')renderDay()}
 $('#wbNav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)wbShow(b.dataset.v)});
 
@@ -3893,6 +3936,30 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 #bdgTip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--hair);border-radius:12px;background:var(--canvas);font-size:14px;line-height:1.5}
 #bdgTip.hide{display:none}#bdgTx{flex:1 1 220px;min-width:0}
 #bdgTip .bt-a{display:flex;gap:6px;margin-left:auto}#bdgTip button{min-height:36px;padding:0 14px;font-size:13.5px;white-space:nowrap}
+/* 일일업무보고 */
+.drwrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
+#drList{display:flex;flex-direction:column;gap:4px;max-height:70vh;overflow:auto}
+#drList button{display:block;width:100%;min-height:0;padding:9px 12px;border:1px solid transparent;border-radius:10px;background:transparent;text-align:left;font-weight:400}
+#drList button b{display:block;font-size:15px;font-weight:700}#drList button b i{font-style:normal;font-weight:400;color:var(--mute);font-size:12.5px}
+#drList button span:not(.tag){font-size:12px;color:var(--mute)}
+#drList button:hover{background:var(--soft)}#drList button.on{background:var(--soft);border-color:var(--hair)}
+#drDoc{min-width:0;border:1px solid var(--hair);border-radius:12px;padding:22px 24px;background:var(--canvas)}#drDoc:empty{display:none}
+#drDoc .drh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+#drDoc .drk{font-size:12px;color:var(--mute)}#drDoc h3{margin:2px 0;font-size:24px;font-weight:800;letter-spacing:-.5px}#drDoc .drd{font-size:15px;font-weight:600}
+#drDoc .drm{font-size:12px;color:var(--mute);text-align:right;line-height:1.6}
+#drDoc .drs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:16px 0 6px}
+#drDoc .drs div{padding:10px 12px;border:1px solid var(--hair);border-radius:10px}#drDoc .drs span{display:block;font-size:12px;color:var(--mute)}#drDoc .drs b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+#drDoc h4{margin:22px 0 8px;font-size:15px;font-weight:700}#drDoc h4 small{font-weight:500;color:var(--mute);font-size:12.5px;margin-left:4px}
+#drDoc .drai{padding:4px 18px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--soft)}
+#drDoc .drai h5{margin:14px 0 4px;font-size:14px;font-weight:700}
+#drDoc .drai ul{margin:0;padding-left:18px}#drDoc .drai li{margin:3px 0;font-size:14px;line-height:1.6}
+#drDoc .drai p{margin:4px 0;font-size:14px;line-height:1.6}#drDoc .drai p.note{margin-top:12px;font-size:12px}
+.drt{width:100%;border-collapse:collapse;font-size:13.5px}.drt th,.drt td{padding:8px 10px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top}
+.drt th{font-size:12px;font-weight:600;color:var(--mute);white-space:nowrap}.drt td:first-child,.drt td:nth-child(4),.drt td:nth-child(5){white-space:nowrap}
+#drDoc .drp{margin-top:16px;justify-content:flex-end}
+@media(max-width:899px){.drwrap{grid-template-columns:1fr}#drList{flex-direction:row;max-height:none;overflow-x:auto;padding-bottom:4px}#drList button{flex:0 0 auto;width:auto}
+ #drDoc{padding:16px 14px}#drDoc h3{font-size:20px}#drDoc .drs{grid-template-columns:repeat(2,minmax(0,1fr))}#drDoc .drm{text-align:left}
+ .drt thead{display:none}.drt,.drt tbody,.drt tr,.drt td{display:block}.drt tr{padding:8px 0;border-bottom:1px solid var(--hair)}.drt td{padding:1px 0;border:0;white-space:normal!important}.drt td:nth-child(3){font-weight:600}}
 /* PC에서는 상태 버튼을 크게 */
 @media(min-width:900px){#bento .t-all>h2{font-size:20px;margin-bottom:14px}
  .t-all .bar{margin-bottom:10px}
