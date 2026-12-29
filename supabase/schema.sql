@@ -952,3 +952,19 @@ begin
 end $$;
 revoke all on function public.hub_promo_item_del(bigint,text) from public, anon;
 grant execute on function public.hub_promo_item_del(bigint,text) to authenticated;
+
+-- 직원 공지 읽음: 계정·이름별로 서버에 남겨 PC·휴대폰 어느 쪽에서 읽어도 함께 읽음 처리
+create table if not exists public.hub_snt_reads (
+  login text not null,
+  name text not null default '',
+  notice_id bigint not null references public.hub_notices(id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (login, name, notice_id)
+);
+alter table public.hub_snt_reads enable row level security;
+drop policy if exists hub_snt_reads_office on public.hub_snt_reads;
+create policy hub_snt_reads_office on public.hub_snt_reads for all to authenticated
+  using (hub_is_office()) with check (hub_is_office());
+revoke all on public.hub_snt_reads from anon, authenticated;
+grant select, insert, update, delete on public.hub_snt_reads to authenticated;
+-- alter publication supabase_realtime add table public.hub_snt_reads;

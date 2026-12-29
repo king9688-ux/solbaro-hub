@@ -1065,6 +1065,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notices'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_notice_reads'},()=>loadNotices())
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_office_msgs'},()=>{if(office)loadChat()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'hub_snt_reads'},()=>{if(office)loadSntReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_chat_reads'},()=>{if(office)loadChatReads()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_expense'},()=>{if(expRole)loadExp()})
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_leave'},()=>{if(lvRole)loadLv()})
@@ -1263,7 +1264,7 @@ function renderBento(){
 $('#todayList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
 $('#hdName').onchange=e=>{$('#myName').value=e.target.value;$('#myName').dispatchEvent(new Event('change'))};
 $('#mineList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
-$('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};wbPick2();renderBoard();renderWb();if(openId)drawDetail()};
+$('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};loadSntReads();wbPick2();renderBoard();renderWb();if(openId)drawDetail()};
 $('#mineAll').onclick=()=>{if(!myName)return;F.who='@me';$('#fWho').value='@me';F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
@@ -1532,21 +1533,29 @@ async function loadNotices(){
   const all=a.data||[];sNotices=office?all.filter(n=>n.target==='office'):[];notices=all.filter(n=>n.target!=='office'&&forMe(n));reads=b.data||[];
   const fp=notices.flatMap(n=>n.files||[]).filter(x=>!ntcUrls[x]);
   if(fp.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(fp,3600);(data||[]).forEach(x=>{if(x.signedUrl)ntcUrls[x.path]=x.signedUrl})}
-  renderNoticeTile();if(office){renderNotices();renderSnt()}meAlert();
+  renderNoticeTile();if(office){renderNotices();renderSnt();loadSntReads()}meAlert();
 }
 let ntcUrls={};
 /* 공지의 작성자 표시: 메인관리자 계정으로 올리는 공지는 대표이사 이름으로 나감 */
 const BOSS_SIGN='박규형 대표이사',ntcWho=()=>isBoss()?me.orgName+' '+BOSS_SIGN:me.orgName+(myName?' '+myName:'');
-/* 직원 공지: 업무보드 안에서 본사 직원끼리만 보는 공지 (hub_notices 의 target='office'). 읽음은 이 기기에서 이름별로 기억 */
+/* 직원 공지: 업무보드 안에서 본사 직원끼리만 보는 공지 (hub_notices 의 target='office'). 읽음은 서버(hub_snt_reads)에 이름별로 남겨, PC·휴대폰 어디서든 한 번 열면 다른 기기에서도 읽은 것으로 됨 */
 let sNotices=[];
 const sntKey=()=>'hub_snt_read_'+(me?.login||'')+'_'+(myName||''),sntWho=()=>ntcWho();
-const sntSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem(sntKey())||'[]'))}catch{return new Set()}};
+let sntSrv=new Set(),sntSrvKey='';
+const sntLocal=()=>{try{return JSON.parse(localStorage.getItem(sntKey())||'[]')}catch{return []}};
+const sntSeen=()=>new Set([...sntLocal(),...(sntSrvKey===sntKey()?sntSrv:[])]);
+async function loadSntReads(){if(!office||!me)return;const k=sntKey(),{data,error}=await sb.from('hub_snt_reads').select('notice_id').eq('login',me.login).eq('name',myName||'');if(error)return;
+  sntSrv=new Set(data.map(x=>x.notice_id));sntSrvKey=k;
+  /* 예전에 이 기기에만 남아 있던 읽음 기록을 서버로 올림 */
+  if(!VIEW){const ids=new Set(sNotices.map(n=>n.id)),up=sntLocal().filter(i=>ids.has(i)&&!sntSrv.has(i));if(up.length){up.forEach(i=>sntSrv.add(i));sb.from('hub_snt_reads').upsert(up.map(i=>({login:me.login,name:myName||'',notice_id:i})),{onConflict:'login,name,notice_id',ignoreDuplicates:true}).then(()=>{})}}
+  renderSnt();meAlert()}
 const sntNew=()=>{const r=sntSeen(),w=sntWho();return sNotices.filter(n=>!r.has(n.id)&&n.author_name!==w)};
 function renderSnt(){const nw=new Set(sntNew().map(n=>n.id));$('#sntCnt').textContent=nw.size||'';$('#sntCnt').classList.toggle('new',!!nw.size);$('#sntSub').textContent=sNotices.length?sNotices.length+'건':'';
   const open=new Set($$('#sntList details[open]').map(d=>+d.dataset.n));
   $('#sntList').innerHTML=[...sNotices].sort((a,b)=>(b.pinned-a.pinned)||(new Date(b.created_at)-new Date(a.created_at))).map(n=>`<details class="ntc ${nw.has(n.id)?'new':''}" data-n="${n.id}"${open.has(n.id)?' open':''}><summary>${n.pinned?'<span class="tag t">고정</span> ':''}${nw.has(n.id)?'<span class="tag u">NEW</span> ':''}<b>${esc(n.title)}</b><span class="note"> · ${esc(n.author_name||'')} · ${tm(n.created_at)}</span></summary>
     ${n.body?`<p style="white-space:pre-wrap">${esc(n.body)}</p>`:''}${ntcFiles(n)}<div class="row"><button type="button" class="ghost sm" data-spin="${n.id}">${n.pinned?'고정 풀기':'맨 위에 고정'}</button><button type="button" class="ghost sm" data-sdel="${n.id}">삭제</button></div></details>`).join('')||'<p class="note">올라온 직원 공지가 없습니다.</p>'}
 $('#sntList').addEventListener('toggle',e=>{const d=e.target;if(!d.open||!d.dataset.n||VIEW)return;const r=sntSeen(),id=+d.dataset.n;if(r.has(id))return;r.add(id);try{localStorage.setItem(sntKey(),JSON.stringify([...r].slice(-300)))}catch{}
+  sntSrv.add(id);sb.from('hub_snt_reads').upsert({login:me.login,name:myName||'',notice_id:id},{onConflict:'login,name,notice_id',ignoreDuplicates:true}).then(()=>{});
   d.classList.remove('new');d.querySelector('.tag.u')?.remove();const n=sntNew().length;$('#sntCnt').textContent=n||'';$('#sntCnt').classList.toggle('new',!!n);meAlert()},true);
 $('#sntList').addEventListener('click',async e=>{const pb=e.target.closest('[data-spin]'),db=e.target.closest('[data-sdel]');
   if(pb){const n=sNotices.find(x=>x.id===+pb.dataset.spin);if(!n)return;const {error}=await sb.from('hub_notices').update({pinned:!n.pinned}).eq('id',n.id);if(error)toast('바꾸지 못했습니다: '+error.message);loadNotices();return}
