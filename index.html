@@ -194,6 +194,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <div id="status" class="hide"></div>
 
 <section id="tab-board">
+  <div id="bdgTip" class="hide" role="status"><span id="bdgTx"></span><span class="bt-a"><button type="button" class="pri" id="bdgGo"></button><button type="button" class="ghost" id="bdgX">닫기</button></span></div>
   <div id="adStrip" class="hide"><div class="ad-m"><div class="ad-h"><b>홍보 영상</b><span class="note">누르면 소리와 함께 크게 볼 수 있습니다</span><button type="button" class="ghost" id="adAll">모두 보기</button></div><div class="ad-l" id="adList"></div></div><div id="adHi" class="hide" role="status"><span class="hi-ic" id="hiIc" aria-hidden="true"></span><div class="hi-b"><small id="hiDay"></small><span id="hiWho"></span><b id="hiHi"></b><p id="hiTx"></p></div><div class="hi-w hide" id="hiW"><b id="hiT"></b><span id="hiSky"></span><small id="hiWx"></small></div></div></div>
   <div class="bento" id="bento">
     <div class="tile t-notice hide" id="noticeTile"><h2>솔바로 공지 <small id="ntcCount"></small></h2><div id="ntcList"></div></div>
@@ -210,12 +211,13 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <div class="tile t-all"><h2>전체 요청</h2>
       <div class="bar">
         <div class="seg" id="stSeg"><button data-s="열린" class="on">미완료</button><button data-s="접수">접수</button><button data-s="처리중">처리중</button><button data-s="보류">보류</button><button data-s="완료">완료</button><button data-s="전체">전체</button></div>
-        <input id="q" type="search" placeholder="업체·학교·품목 검색">
+        <div id="fChips"></div>
+        <div hidden style="display:none"><input id="q" type="search" placeholder="업체·학교·품목 검색">
         <select id="fType"><option value="">모든 유형</option></select>
         <select id="fKind" class="off-only"><option value="">모든 구분</option><option value="agency">대리점만</option><option value="factory">제조원만</option><option value="logistics">물류만</option></select>
         <select id="fOrg" class="off-only"><option value="">모든 업체</option></select>
         <select id="fWho" class="off-only"><option value="">모든 담당자</option></select>
-        <select id="fHow" class="off-only"><option value="">모든 처리 방법</option><option value="sysWait">전산 미반영</option><option value="system">전산 반영</option><option value="forward">제조원·물류 전달</option></select>
+        <select id="fHow" class="off-only"><option value="">모든 처리 방법</option><option value="sysWait">전산 미반영</option><option value="system">전산 반영</option><option value="forward">제조원·물류 전달</option></select></div>
       </div>
       <div id="board"></div>
     </div>
@@ -994,7 +996,7 @@ async function signIn(id,pw,msg){msg.textContent='로그인 중…';
   const {error}=await sb.auth.signInWithPassword({email:id+'@'+DOMAIN,password:pw});
   if(error){msg.textContent='아이디 또는 비밀번호가 맞지 않습니다.';return}
   $('#lPw').value='';$('#bPw').value='';start()}
-$('#logout').onclick=async()=>{appBadge(0);await sb.auth.signOut();location.reload()};
+$('#logout').onclick=async()=>{appBadge(0);await pushOff();await sb.auth.signOut();location.reload()};
 
 /* ---------- 회원가입 (솔바로 승인 뒤 로그인) ---------- */
 {
@@ -1038,7 +1040,7 @@ async function start(pre){
     $('#lMsg').textContent=sg?.status==='pending'?'가입 신청을 솔바로에서 확인하고 있습니다. 승인되면 로그인할 수 있습니다.':'이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';
     await sb.auth.signOut();return}
   me={id:user.id,login:m.login_id,name:m.name,org:m.org_id,orgName:m.hub_orgs.name,kind:m.hub_orgs.kind};office=me.kind==='office';realMe={...me};
-  await enterApp();subscribe();if(office)devSetup();
+  await enterApp();subscribe();if(office)devSetup();pushSetup();
   setInterval(()=>loadTickets(true),60000);
 }
 async function enterApp(){
@@ -1134,7 +1136,24 @@ function meAlert(){let parts=[],go='news';
   const e=$('#meAlert');meGos=[...new Set(parts.map(x=>x[1]))];e.dataset.go=go;$('#meAlertTx').innerHTML=parts.map(x=>'<span class="mego" data-go="'+x[1]+'">'+esc(x[0])+'</span>').join(' · ');parts=parts.map(x=>x[0]);e.classList.toggle('hide',!parts.length);
   const tot=parts.reduce((a,x)=>a+(+(x.match(/(\d+)건/)||[])[1]||0),0);if(tot>alertTot&&performance.now()>6000)chime();alertTot=tot;appBadge(tot,parts.join(' · '))}
 /* 설치한 앱 아이콘 위의 숫자: 빨간 알림과 같은 건수. 지원하지 않는 기기에서는 아무 일도 하지 않음 */
-function appBadge(n,tx){try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
+/* 브라우저 탭의 작은 아이콘에도 숫자를 그려 넣음 (앱으로 설치하지 않고 쓰는 PC용) */
+let favImg=null,favN=-1;const favBase='icons/favicon-32.png';
+function favBadge(n){if(n===favN)return;favN=n;const l=document.querySelector('link[rel="icon"]');if(!l)return;if(!n){l.href=favBase;return}
+  const draw=()=>{try{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.drawImage(favImg,0,0,64,64);
+    const t=n>99?'99+':String(n),r=t.length>2?24:t.length>1?21:19;x.beginPath();x.arc(64-r,r,r,0,7);x.fillStyle='#e11d48';x.fill();x.lineWidth=3;x.strokeStyle='#fff';x.stroke();
+    x.fillStyle='#fff';x.font='700 '+(t.length>2?22:t.length>1?27:30)+'px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,64-r,r+2);if(favN===n)l.href=c.toDataURL('image/png')}catch{}};
+  if(favImg){if(favImg.complete)draw()}else{favImg=new Image();favImg.onload=()=>{const k=favN;favN=-1;favBadge(k)};favImg.src=favBase}}
+/* 푸시 알림: 앱을 닫아 둔 동안에도 새 소식이 오면 서버가 이 기기로 알림을 보내고, 서비스 워커(sw.js)가 아이콘 숫자를 올림 */
+const pushKey=t=>{const p='='.repeat((4-t.length%4)%4),r=atob((t+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushSetup(){try{if(!realMe||TEST||!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')return;
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub){const {data}=await sb.functions.invoke('hub-push',{body:{action:'key'}});if(!data?.key)return;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey(data.key)})}
+  const j=sub.toJSON();await sb.rpc('hub_push_sub',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_name:realMe.kind==='office'?(myName||''):''})}catch(e){console.warn('push',e)}}
+async function pushOff(){try{const reg=await navigator.serviceWorker?.getRegistration(),sub=await reg?.pushManager?.getSubscription();if(sub)await sb.from('hub_push_subs').delete().eq('endpoint',sub.endpoint)}catch{}}
+/* 앱을 열어 보면 서버가 보낸 알림은 거둠 (숫자는 아래에서 실제 건수로 다시 맞춤) */
+function pushClear(){try{if(document.hidden||!('serviceWorker' in navigator))return;navigator.serviceWorker.ready.then(r=>r.getNotifications()).then(l=>l.forEach(x=>{if((x.tag||'').startsWith('hub-p-'))x.close()})).catch(()=>{})}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){pushClear();if(me)loadTickets(true)}});
+function appBadge(n,tx){favBadge(n);pushClear();try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
 /* 안드로이드 홈 화면 아이콘의 숫자는 그 앱의 알림 개수로 정해진다. 그래서 확인할 건수만큼 조용한 알림을 올려 두고, 처리하면 그만큼 거둔다 (알림을 켠 경우에만) */
 const AND=/Android/i.test(navigator.userAgent);let andQ=Promise.resolve(),andTx='';
 function andBadge(n,tx){if(!AND||!('serviceWorker' in navigator)||!('Notification' in window)||Notification.permission!=='granted')return;
@@ -1172,8 +1191,24 @@ $('#reBtn').onclick=async()=>{const b=$('#reBtn');b.disabled=true;
   try{await Promise.all([loadTickets(true),loadNotices(),office?loadWb():null,office?loadChat():null,expRole?loadExp():null]);toast('새로 불러왔습니다.')}finally{b.disabled=false}};
 function notify(k){chime();try{if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification('솔바로 소통센터',{body:'새 소식 '+k+'건이 있습니다.',requireInteraction:true,tag:'hub-news'})}catch{}}
 $('#notiBtn').onclick=async()=>{if(!('Notification' in window)){$('#notiBtn').textContent='이 브라우저는 알림 미지원';return}
-  const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨';if(p==='granted')meAlert()};
+  const p=await Notification.requestPermission();$('#notiBtn').textContent=p==='granted'?'알림 켜짐':'알림 차단됨';if(p==='granted'){meAlert();pushSetup()}};
 if('Notification' in window&&Notification.permission==='granted')$('#notiBtn').textContent='알림 켜짐';
+/* 휴대폰에서 앱 아이콘 숫자가 안 나오는 흔한 이유(앱 미설치·알림 안 켬·알림 차단)를 현황보드 위에서 알려 줌 */
+function bdgTip(){const e=$('#bdgTip'),ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(!AND&&!ios){e.classList.add('hide');return}
+  const alone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,perm='Notification' in window?Notification.permission:'none';
+  let k='',tx='',go='';
+  if(!alone){k='inst';tx='앱으로 설치해야 앱 아이콘에 새 소식 숫자가 나옵니다.';go='설치 방법'}
+  else if(perm==='default'){k='ask';tx='알림을 켜야 앱 아이콘에 새 소식 숫자가 나옵니다.';go='알림 켜기'}
+  else if(perm==='denied'){k='deny';tx='알림이 꺼져 있어 앱 아이콘에 숫자가 나오지 않습니다. 휴대폰 설정 → 앱(또는 알림) → 솔바로 소통센터에서 알림을 허용해 주세요.'}
+  else if(perm==='none'){k='old';tx='이 휴대폰은 앱 아이콘 숫자를 지원하지 않습니다. 휴대폰을 최신으로 업데이트해 주세요.'}
+  let off='';try{off=localStorage.getItem('hub_bdg_off')||''}catch{}
+  if(!k||off===k){e.classList.add('hide');return}
+  e.dataset.k=k;$('#bdgTx').textContent=tx;$('#bdgGo').textContent=go;$('#bdgGo').classList.toggle('hide',!go);e.classList.remove('hide')}
+$('#bdgX').onclick=()=>{try{localStorage.setItem('hub_bdg_off',$('#bdgTip').dataset.k||'')}catch{}$('#bdgTip').classList.add('hide')};
+$('#bdgGo').onclick=async()=>{const k=$('#bdgTip').dataset.k;if(k==='inst'){const b=$('.inst');if(b)b.click();return}
+  if(k==='ask'){await $('#notiBtn').onclick();bdgTip()}};
+bdgTip();
 
 /* ---------- tabs ---------- */
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -1189,10 +1224,14 @@ function card(t){
   const title=[t.school,t.item,t.qty].filter(Boolean).join(' · ')||t.type;
   const chg=t.chg_from||t.chg_to?`${t.chg_from||'?'} → ${t.chg_to||'?'}`:'';
   const dir=t.from_office?'솔바로 → 업체':'업체 → 솔바로';
-  return `<button class="tk" data-id="${t.id}" data-st="${esc(t.status)}">${unread(t)||(office&&kids(t.id).some(unread))?'<i class="dot" title="새 소식"></i>':''}
-  <div class="top"><span class="${tyc(t.type)}">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office?`<span class="tag">${esc(orgName(t))}</span>`:''}<span>${office&&t.parent_id?'솔바로 → 업체 (전달)':dir}</span>${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}</div>
+  const nw=unread(t)||(office&&kids(t.id).some(unread));
+  const who=office?`<b>${esc(orgName(t))}</b><i>${t.from_office||t.parent_id?(t.parent_id?'에 전달함':'에 보냄'):'에서 온 요청'}</i>`:`<b>${t.from_office?'솔바로에서 온 안내':'내가 보낸 요청'}</b>`;
+  const tags=`<span class="${tyc(t.type)}">${esc(t.type)}</span>${t.status==='완료'?'<span class="tag ok">완료 승인</span>':''}${t.urgent&&open(t)?'<span class="tag u">긴급</span>':''}${open(t)?dTag(t.delivery_date):''}${office&&late(t)?'<span class="tag late">처리 지연</span>':''}${t.handling==='system'?'<span class="tag sys">전산 반영</span>':office&&sysWait(t)?'<span class="tag syswait">전산 미반영</span>':''}${office&&kids(t.id).length?`<span class="tag fw">전달 ${kids(t.id).length}</span>`:''}`;
+  return `<button class="tk${nw?' nw':''}" data-id="${t.id}" data-st="${esc(t.status)}">
+  <div class="kh"><span class="ko">${nw?'<i class="dot" title="새 소식"></i>':''}${who}</span><span class="ks">${esc(t.status)}</span></div>
   <h3>${esc(title)}</h3><p>${esc([chg,t.sys,t.body].filter(Boolean).join(' / '))}</p>${flow(t)}
-  <div class="foot"><span><b>${esc(t.status)}</b>${t.assignee?' · '+esc(t.assignee):''}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
+  <div class="top">${tags}</div>
+  <div class="foot"><span>${office?(t.assignee?'담당 '+esc(t.assignee):'담당 미지정'):(t.assignee?'담당 '+esc(t.assignee):'')}</span><span>${t.comment_count?'대화 '+t.comment_count+' · ':''}${tm(t.created_at)}</span></div></button>`;
 }
 const tyc=t=>'tag t tyc ty-'+(t===MRG?2:TYC.indexOf(t));
 const kids=id=>tickets.filter(x=>x.parent_id===id);
@@ -1230,6 +1269,9 @@ function renderBoard(){
   $('#s3').textContent=tickets.filter(t=>t.urgent&&open(t)).length;
   renderBento();
   const n=tickets.filter(unread).length;$('#s5').textContent=n;$('#newBadge').textContent=n;$('#newBadge').classList.toggle('hide',!n);
+  {const ch=[];if(F.quick)ch.push(['quick',({긴급:'긴급 미완료',임박:'오늘·내일 납품',새소식:'새 소식',지연:'처리 지연'})[F.quick]||F.quick]);
+    if(F.who)ch.push(['who',F.who==='@me'?'내 담당':F.who==='-'?'담당 미지정':F.who]);if(F.org)ch.push(['org',orgMap[F.org]?.name||'업체']);
+    $('#fChips').innerHTML=ch.map(c=>`<button type="button" data-fx="${c[0]}" title="이 조건 풀기">${esc(c[1])}만 보는 중<span aria-hidden="true">✕</span></button>`).join('')}
   const rows=filtered();
   if(!rows.length){$('#board').innerHTML=`<div class="empty">${tickets.length?'조건에 맞는 요청이 없습니다.':'아직 요청이 없습니다. <b>새 요청</b>에서 시작하세요.'}</div>`;return}
   rows.sort((a,b)=>(unread(b)-unread(a))||((b.urgent&&open(b))-(a.urgent&&open(a)))||(a.delivery_date||'9').localeCompare(b.delivery_date||'9')||b.id-a.id);
@@ -1264,7 +1306,7 @@ function renderBento(){
 $('#todayList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
 $('#hdName').onchange=e=>{$('#myName').value=e.target.value;$('#myName').dispatchEvent(new Event('change'))};
 $('#mineList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(+b.dataset.id)});
-$('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};loadSntReads();wbPick2();renderBoard();renderWb();if(openId)drawDetail()};
+$('#myName').onchange=e=>{myName=e.target.value;$('#hdName').value=myName;try{localStorage.setItem('hub_myname',myName)}catch{};loadSntReads();pushSetup();wbPick2();renderBoard();renderWb();if(openId)drawDetail()};
 $('#mineAll').onclick=()=>{if(!myName)return;F.who='@me';$('#fWho').value='@me';F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})};
 $('#sideBody').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){openDetail(+b.dataset.id);return}
   const o=e.target.closest('[data-org]');if(o){F.org=o.dataset.org;$('#fOrg').value=F.org;F.quick='';F.st='열린';renderBoard();$('.t-all').scrollIntoView({behavior:'smooth'})}});
@@ -1275,6 +1317,8 @@ $('#quick').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#stSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;F.st=b.dataset.s;F.quick='';$$('#stSeg button').forEach(x=>x.classList.toggle('on',x===b));renderBoard()});
 $('#bento').addEventListener('click',e=>{const b=e.target.closest('.stat');if(!b)return;const f=b.dataset.f;
   if(['긴급','임박','새소식','지연'].includes(f))F.quick=f;else{F.quick='';F.st=f}
+  $$('#stSeg button').forEach(x=>x.classList.toggle('on',!F.quick&&x.dataset.s===F.st));renderBoard()});
+$('#fChips').addEventListener('click',e=>{const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx;F[k]='';if(k==='who')$('#fWho').value='';if(k==='org')$('#fOrg').value='';
   $$('#stSeg button').forEach(x=>x.classList.toggle('on',!F.quick&&x.dataset.s===F.st));renderBoard()});
 $('#q').oninput=e=>{F.q=e.target.value;renderBoard()};
 $('#fType').onchange=e=>{F.type=e.target.value;renderBoard()};
@@ -3846,6 +3890,40 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 .tk[data-st] .foot b::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
 .tk[data-st] .foot>span:first-child{display:inline-flex;align-items:center;gap:4px}
 .tk[data-st="완료"] h3{color:var(--ink80)}
+#bdgTip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--hair);border-radius:12px;background:var(--canvas);font-size:14px;line-height:1.5}
+#bdgTip.hide{display:none}#bdgTx{flex:1 1 220px;min-width:0}
+#bdgTip .bt-a{display:flex;gap:6px;margin-left:auto}#bdgTip button{min-height:36px;padding:0 14px;font-size:13.5px;white-space:nowrap}
+/* PC에서는 상태 버튼을 크게 */
+@media(min-width:900px){#bento .t-all>h2{font-size:20px;margin-bottom:14px}
+ .t-all .bar{margin-bottom:10px}
+ #stSeg{padding:5px;border-radius:12px;gap:6px}
+ #stSeg button{min-height:48px;padding:0 22px;border-radius:9px;font-size:17px;font-weight:600;gap:10px}
+ #stSeg button.on{font-weight:700}
+ .t-all #stSeg button b{min-width:30px;padding:2px 9px;font-size:15px;line-height:1.5}
+ #fChips button{min-height:40px;font-size:14.5px;padding:0 12px 0 16px}}
+/* 전체 요청: 누가 보냈는지·상태를 맨 위에, 제목을 크게, 표시(태그)는 아래로 모음 */
+.t-all .bar{margin-bottom:6px}
+#fChips{display:flex;flex-wrap:wrap;gap:6px}#fChips:empty{display:none}
+#fChips button{min-height:32px;padding:0 10px 0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
+#fChips button span{font-size:11px;color:var(--mute)}
+.t-all .group{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.t-all .group::after{content:"";flex:1;height:1px;background:var(--hair)}
+.t-all .group small{flex:none;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:12px;font-weight:600;color:var(--mute)}
+.t-all .list{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px}
+.tk[data-st]{display:flex;flex-direction:column;padding:14px 16px;border-radius:12px}
+.tk[data-st].nw{border-color:color-mix(in srgb,var(--st-new) 45%,var(--hair))}
+.tk .kh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.tk .ko{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.tk .ko b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ink80)}
+.tk .ko i:not(.dot){flex:none;font-style:normal;margin-left:-3px}
+.tk .ko .dot{position:static;flex:none;width:8px;height:8px}
+.tk .ks{flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.4;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.tk[data-st] h3{margin:0 0 4px;font-size:16px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
+.tk[data-st] p{font-size:13.5px;line-height:1.5}.tk p:empty{display:none}
+.tk[data-st] .top{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:10px}
+.tk[data-st] .foot{margin-top:auto;padding-top:10px;font-size:12px;color:var(--mute)}
+.tk[data-st] .top+.foot{margin-top:auto}
+.tk[data-st] .foot>span:first-child{display:inline}
 #stSeg button,#wbSt button{--c:var(--st-hold);display:inline-flex;align-items:center;gap:6px}
 #stSeg button b,#wbSt button b{min-width:20px;padding:0 6px;border-radius:99px;font-size:11px;line-height:18px;font-weight:700;text-align:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
 #stSeg button.on,#wbSt button.on,:root.dark #stSeg button.on,:root.dark #wbSt button.on{color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.08)}

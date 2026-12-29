@@ -9,6 +9,25 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
+// 서버가 보낸 새 소식 알림: 앱이 닫혀 있어도 알림을 띄우고 앱 아이콘 숫자를 올린다
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  e.waitUntil((async () => {
+    await self.registration.showNotification(d.title || '솔바로 소통센터', {
+      body: d.body || '새 소식이 있습니다.',
+      tag: 'hub-p-' + (d.t || Date.now()),
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      data: { go: d.go || '' }
+    });
+    try {
+      const n = (await self.registration.getNotifications()).length;
+      if (self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n || 1);
+    } catch (err) { /* 숫자를 못 올려도 알림은 그대로 둔다 */ }
+  })());
+});
+
 // 알림을 누르면 열려 있는 앱 창으로 가고, 없으면 새로 연다
 self.addEventListener('notificationclick', e => {
   e.notification.close();

@@ -968,3 +968,7 @@ create policy hub_snt_reads_office on public.hub_snt_reads for all to authentica
 revoke all on public.hub_snt_reads from anon, authenticated;
 grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- alter publication supabase_realtime add table public.hub_snt_reads;
+
+-- 푸시 알림(앱을 닫아도 새 소식 알림·아이콘 숫자): 표 hub_push_cfg, hub_push_subs 와
+-- 함수 hub_push_sub, hub_push_names, hub_push_fire, 트리거 hub_push_ticket/board/notice/chat 은
+-- Supabase 마이그레이션 'hub_push' 에 들어 있고, 알림 발송은 서버 기능(Edge Function) 'hub-push' 가 맡는다.
