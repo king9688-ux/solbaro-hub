@@ -2050,7 +2050,17 @@ $('#prList').addEventListener('click',async e=>{const ph=e.target.closest('img[d
 const mb=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
 const isPdf=c=>/\.pdf$/i.test(c.path);
 const canPv=c=>isPdf(c)||IMG_RE.test(c.path);
-async function drawCats(){$('#prc-lib').textContent=cats.length;const u=await signMany(cats.map(c=>c.thumb).filter(Boolean));
+/* 그림 자료는 작은 미리보기(가로 480)를 따로 두고 카드에는 그것만 보여 줌. 원본은 미리보기·내려받기·카탈로그 만들기에서만 받음 */
+async function imgThumb(src,w=480){const bmp=await createImageBitmap(src),k=Math.min(1,w/bmp.width),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(bmp.width*k));cv.height=Math.max(1,Math.round(bmp.height*k));
+  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,cv.width,cv.height);bmp.close&&bmp.close();return new Promise(res=>cv.toBlob(res,'image/jpeg',.8))}
+async function putThumb(bl){const tp='promo/catalog/thumb-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.jpg';const r=await sb.storage.from('hub-photos').upload(tp,bl,{contentType:'image/jpeg'});return r.error?null:tp}
+/* 예전에 올라가 미리보기가 없는 그림은 본사 직원이 이 화면을 열 때 뒤에서 하나씩 만들어 둠 */
+let catFillRun=false;
+async function catBackfill(){if(catFillRun||!office)return;const l=cats.filter(c=>c.thumb&&c.thumb===c.path&&IMG_RE.test(c.path));if(!l.length)return;catFillRun=true;let n=0;
+  try{for(const c of l){try{const u=(await signMany([c.path]))[c.path];if(!u)continue;const r=await fetch(u);if(!r.ok)continue;const bl=await imgThumb(await r.blob());if(!bl)continue;const tp=await putThumb(bl);if(!tp)continue;
+      const {error}=await sb.from('hub_catalogs').update({thumb:tp}).eq('id',c.id).eq('thumb',c.path);if(error){sb.storage.from('hub-photos').remove([tp]).then(()=>{});continue}n++}catch{}}}
+  finally{catFillRun=false;if(n)loadCats()}}
+async function drawCats(){$('#prc-lib').textContent=cats.length;if(office&&promoVisible()&&prRoom==='lib')catBackfill();const u=await signMany(cats.map(c=>c.thumb).filter(Boolean));
   $('#catList').innerHTML=cats.length?['카탈로그','레시피'].map(k=>{const l=cats.filter(c=>c.kind===k);if(!l.length)return'';
     return `<div class="catsec">${k} ${l.length}건</div><div class="catgrid">`+l.map(c=>{const ext=(c.path.split('.').pop()||'').toUpperCase().slice(0,4);
       return `<div class="catcard" data-cat="${c.id}">${c.thumb&&u[c.thumb]?`<img class="cth" src="${esc(u[c.thumb])}" alt="${esc(c.title)} 미리보기" loading="lazy" data-cpv>`:`<span class="ci ${isPdf(c)?'':'etc'}">${esc(ext)}</span>`}<span class="cm"><b>${esc(c.title)}</b><span class="note">${esc([ext,mb(c.size),c.pages?c.pages+'쪽':'',md(ymd(new Date(c.created_at)))+' 등록',c.created_name].filter(Boolean).join(' · '))}</span></span>
@@ -2100,7 +2110,7 @@ $('#catForm').addEventListener('submit',async e=>{e.preventDefault();const fs=[.
       const path='promo/catalog/'+fileKey(f);let pages=0,thumb=null;
       if(/\.pdf$/i.test(f.name)){try{const r=await pdfThumb(await f.arrayBuffer(),360);pages=r.pages;const bl=await new Promise(res=>r.canvas.toBlob(res,'image/jpeg',.82));
           if(bl){const tp='promo/catalog/thumb-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.jpg';const tu=await sb.storage.from('hub-photos').upload(tp,bl,{contentType:'image/jpeg'});if(!tu.error)thumb=tp}}catch{}}
-      else if(IMG_RE.test(path))thumb=path;
+      else if(IMG_RE.test(path)){thumb=path;try{const bl=await imgThumb(f);if(bl)thumb=(await putThumb(bl))||path}catch{}}
       const up=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
       const {data:row,error}=await sb.from('hub_catalogs').insert({kind,title,path,size:f.size,pages,thumb,created_name:myName||me.name||''}).select('id,title,path,thumb').single();if(error)throw error;catLast.push(row);done++}
     $('#catForm').reset();m.textContent='';toast(catStop?`올리기를 중단했습니다. ${done}개는 올라갔습니다.`:`자료 ${done}개를 올렸습니다.`)}
@@ -2153,11 +2163,11 @@ const mkKeep=()=>{try{localStorage.setItem('hub_promo_me',JSON.stringify({...(JS
 async function openMaker(){if(!$('#mkFonts')){const l=document.createElement('link');l.id='mkFonts';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@700&family=Jua&family=Nanum+Myeongjo:wght@800&family=Nanum+Pen+Script&display=swap';document.head.append(l)}let sv={};try{sv=JSON.parse(localStorage.getItem('hub_promo_me')||'{}')||{}}catch{}
   $('#mkOrg').value=sv.org??(office?'':me.orgName||'');$('#mkWho').value=sv.who??(office?'':me.name||'');$('#mkTel').value=sv.tel||'';$('#mkScope').value=sv.scope==='all'?'all':'first';
   mk.fx=sv.fx>=0&&sv.fx<=1?sv.fx:.5;mk.fy=sv.fy>=0&&sv.fy<=1?sv.fy:.9;mk.size=sv.size>=.5&&sv.size<=1.7?sv.size:1;$('#mkSize').value=Math.round(mk.size*100);$('#mkMsg').textContent='';
-  mk.items=mk.items.filter(x=>mkCat(x.id));$('#mkDlg').showModal();mk.urls=await signMany(mkSrcCats().map(c=>c.path));mkDrawSrc();mkDrawTray()}
+  mk.items=mk.items.filter(x=>mkCat(x.id));$('#mkDlg').showModal();mk.urls=await signMany(mkSrcCats().flatMap(c=>[c.path,c.thumb]).filter(Boolean));mkDrawSrc();mkDrawTray()}
 function mkDrawSrc(){const l=mkSrcCats(),inn=new Set(mk.items.map(x=>x.id));$('#mkSrcN').textContent=l.length+'개';
-  $('#mkSrc').innerHTML=l.map(c=>`<figure class="mks${inn.has(c.id)?' in':''}" draggable="true" data-id="${c.id}" title="${esc(c.title)} — 누르면 담깁니다"><img src="${esc(mk.urls[c.path]||'')}" alt="" loading="lazy"><figcaption>${esc(c.title)}</figcaption></figure>`).join('')||'<p class="empty-s" style="grid-column:1/-1">사진으로 올라온 자료가 없습니다.</p>'}
+  $('#mkSrc').innerHTML=l.map(c=>`<figure class="mks${inn.has(c.id)?' in':''}" draggable="true" data-id="${c.id}" title="${esc(c.title)} — 누르면 담깁니다"><img src="${esc(mk.urls[c.thumb]||mk.urls[c.path]||'')}" alt="" loading="lazy"><figcaption>${esc(c.title)}</figcaption></figure>`).join('')||'<p class="empty-s" style="grid-column:1/-1">사진으로 올라온 자료가 없습니다.</p>'}
 function mkDrawTray(){if(mk.sel>=mk.items.length)mk.sel=Math.max(0,mk.items.length-1);$('#mkN').textContent=mk.items.length?mk.items.length+'쪽':'';
-  $('#mkTray').innerHTML=mk.items.map((x,i)=>{const c=mkCat(x.id);return `<div class="mkt${i===mk.sel?' on':''}${x.p?.text?.trim()?' hasp':''}" draggable="true" data-i="${i}" title="${esc(c?.title||'')}"><img src="${esc(mk.urls[c?.path]||'')}" alt="${esc(c?.title||'')}"><span class="no">${i+1}</span><div class="tb"><button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><button type="button" data-rm aria-label="빼기">×</button></div></div>`}).join('');
+  $('#mkTray').innerHTML=mk.items.map((x,i)=>{const c=mkCat(x.id);return `<div class="mkt${i===mk.sel?' on':''}${x.p?.text?.trim()?' hasp':''}" draggable="true" data-i="${i}" title="${esc(c?.title||'')}"><img src="${esc(mk.urls[c?.thumb]||mk.urls[c?.path]||'')}" alt="${esc(c?.title||'')}"><span class="no">${i+1}</span><div class="tb"><button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><button type="button" data-rm aria-label="빼기">×</button></div></div>`}).join('');
   $$('#mkSrc .mks').forEach(f=>f.classList.toggle('in',mk.items.some(x=>x.id===+f.dataset.id)));mkStage();mkPUI()}
 function mkStage(){mkPrcDraw();const it=mk.items[mk.sel],c=it&&mkCat(it.id),pg=$('#mkPage'),st=$('#mkStamp'),has=!!c;pg.classList.toggle('hide',!has);$('#mkEmpty').classList.toggle('hide',has);
   if(has){const u=mk.urls[c.path]||'';if(pg.getAttribute('src')!==u)pg.src=u}
