@@ -489,8 +489,9 @@ nav button.on{background:var(--bg);color:var(--ink)}
         <label class="f"><span>파일 (여러 개 가능 · 하나에 50MB까지)</span><input id="catFile" type="file" multiple required></label>
       </div>
       <div id="catPrev" class="catprev"></div>
-      <div class="row"><button class="pri" type="submit" id="catSend">자료 올리기</button><span class="note" id="catMsg"></span></div>
+      <div class="row"><button class="pri" type="submit" id="catSend">자료 올리기</button><button type="button" class="ghost hide" id="catCancel">고른 파일 취소</button><span class="note" id="catMsg"></span></div>
     </form>
+    <div id="catUndo" class="off-only hide" role="status"></div>
     <div id="catList"></div>
   </div>
   <div class="panel" id="pr-room">
@@ -2080,20 +2081,30 @@ $('#catFile').addEventListener('change',async()=>{const run=++catPrevRun,box=$('
     if(!el){el=document.createElement('span');el.className='ci';el.textContent=(f.name.split('.').pop()||'').toUpperCase().slice(0,4)}
     if(run!==catPrevRun)return;const cap=document.createElement('figcaption');cap.textContent=f.name+(fig.dataset.pages?' · '+fig.dataset.pages+'쪽':'')+' · '+mb(f.size);fig.append(el,cap);box.append(fig)}
   if(fs.length>24){const n=document.createElement('p');n.className='note';n.textContent='외 '+(fs.length-24)+'개';box.append(n)}});
-$('#catForm').addEventListener('reset',()=>{catPrevRun++;$('#catPrev').innerHTML=''});
+$('#catForm').addEventListener('reset',()=>{catPrevRun++;$('#catPrev').innerHTML='';$('#catCancel').classList.add('hide')});
+$('#catFile').addEventListener('change',()=>{const b=$('#catCancel');b.textContent='고른 파일 취소';b.disabled=false;b.classList.toggle('hide',!$('#catFile').files.length)});
+/* 올리는 중에는 중단, 올린 직후에는 방금 올린 것만 한 번에 지울 수 있음 */
+let catLast=[],catStop=false;
+$('#catCancel').onclick=()=>{const b=$('#catCancel');if($('#catSend').disabled){catStop=true;b.textContent='중단하는 중…';b.disabled=true}else{$('#catForm').reset();$('#catMsg').textContent=''}};
+function catUndoDraw(){const el=$('#catUndo'),n=catLast.length;el.classList.toggle('hide',!n);if(!n)return;
+  el.innerHTML=`<span>방금 올린 자료 <b>${n}개</b> · ${esc(catLast.slice(0,3).map(x=>x.title).join(', '))}${n>3?' 외 '+(n-3)+'개':''}</span><button type="button" class="ghost sm" data-u="del">방금 올린 것 삭제</button><button type="button" class="ghost sm" data-u="x">닫기</button>`}
+$('#catUndo').addEventListener('click',async e=>{const b=e.target.closest('[data-u]');if(!b)return;if(b.dataset.u==='x'){catLast=[];catUndoDraw();return}
+  const l=catLast;if(!confirm(`방금 올린 자료 ${l.length}개를 지울까요?`))return;b.disabled=true;
+  const {error}=await sb.from('hub_catalogs').delete().in('id',l.map(x=>x.id));if(error){b.disabled=false;toast('지우지 못했습니다: '+error.message);return}
+  sb.storage.from('hub-photos').remove([...new Set(l.flatMap(x=>[x.path,x.thumb]).filter(Boolean))]).then(()=>{});catLast=[];catUndoDraw();toast(`방금 올린 자료 ${l.length}개를 지웠습니다.`);loadCats()});
 $('#catForm').addEventListener('submit',async e=>{e.preventDefault();const fs=[...$('#catFile').files],m=$('#catMsg'),t0=$('#catTitle').value.trim(),kind=$('#catKind').value;if(!fs.length)return;
   const big=fs.find(f=>f.size>CAT_MAX);if(big){m.textContent=`'${big.name}' 파일이 너무 큽니다 (50MB까지).`;return}
-  $('#catSend').disabled=true;let done=0;
-  try{for(let i=0;i<fs.length;i++){const f=fs[i];m.textContent=`올리는 중… (${i+1}/${fs.length}) 큰 파일은 시간이 걸립니다.`;
+  $('#catSend').disabled=true;let done=0;catStop=false;catLast=[];catUndoDraw();const cb=$('#catCancel');cb.textContent='올리기 중단';cb.disabled=false;cb.classList.remove('hide');
+  try{for(let i=0;i<fs.length;i++){if(catStop)break;const f=fs[i];m.textContent=`올리는 중… (${i+1}/${fs.length}) 큰 파일은 시간이 걸립니다.`;
       const base=f.name.replace(/\.[^.]+$/,''),title=((fs.length>1?(t0?t0+' '+(i+1):base):(t0||base))||'자료').slice(0,80);
       const path='promo/catalog/'+fileKey(f);let pages=0,thumb=null;
       if(/\.pdf$/i.test(f.name)){try{const r=await pdfThumb(await f.arrayBuffer(),360);pages=r.pages;const bl=await new Promise(res=>r.canvas.toBlob(res,'image/jpeg',.82));
           if(bl){const tp='promo/catalog/thumb-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.jpg';const tu=await sb.storage.from('hub-photos').upload(tp,bl,{contentType:'image/jpeg'});if(!tu.error)thumb=tp}}catch{}}
       else if(IMG_RE.test(path))thumb=path;
       const up=await sb.storage.from('hub-photos').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
-      const {error}=await sb.from('hub_catalogs').insert({kind,title,path,size:f.size,pages,thumb,created_name:myName||me.name||''});if(error)throw error;done++}
-    $('#catForm').reset();m.textContent='';toast(`자료 ${done}개를 올렸습니다.`)}
-  catch(err){m.textContent=(done?done+'개는 올렸고, 그다음에서 ':'')+'올리지 못했습니다: '+(err.message||err)}finally{$('#catSend').disabled=false;await loadCats()}});
+      const {data:row,error}=await sb.from('hub_catalogs').insert({kind,title,path,size:f.size,pages,thumb,created_name:myName||me.name||''}).select('id,title,path,thumb').single();if(error)throw error;catLast.push(row);done++}
+    $('#catForm').reset();m.textContent='';toast(catStop?`올리기를 중단했습니다. ${done}개는 올라갔습니다.`:`자료 ${done}개를 올렸습니다.`)}
+  catch(err){m.textContent=(done?done+'개는 올렸고, 그다음에서 ':'')+'올리지 못했습니다: '+(err.message||err)}finally{$('#catSend').disabled=false;const b=$('#catCancel');b.textContent='고른 파일 취소';b.disabled=false;b.classList.toggle('hide',!$('#catFile').files.length);catUndoDraw();await loadCats()}});
 /* 자료 미리보기: 사진은 그대로, PDF 는 쪽마다 그려서 보여 줌 */
 let pvRun=0,pvCat=null;
 async function openPreview(c){const run=++pvRun,d=$('#pvDlg'),body=$('#pvBody');pvCat=c;$('#pvTitle').textContent=c.title;$('#pvMeta').textContent='불러오는 중…';body.innerHTML='';d.showModal();
@@ -3193,6 +3204,9 @@ img.raw{filter:saturate(1.28) contrast(1.07) brightness(1.04)}
 #prList.gal .gc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px 10px}
 #prList.gal .gc b{font-size:13.5px;font-weight:600;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #prList.gal .gc .note{font-size:11.5px}
+#catUndo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:13.5px}
+#catUndo.hide{display:none}
+#catUndo span{flex:1;min-width:180px;overflow-wrap:anywhere}
 #prList.gal .gb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 #prList.gal .ga{display:flex;border-top:1px solid var(--line)}
 #prList.gal .ga button{flex:1 1 0;min-width:0;min-height:36px;padding:0 4px;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:12.5px;font-weight:500;color:inherit;white-space:nowrap;cursor:pointer}
