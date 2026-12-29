@@ -377,8 +377,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div id="wv-dr" class="hide">
     <div class="panel">
       <h2>일일업무보고 <small id="drHint" class="note"></small></h2>
-      <p>하루를 마감한 뒤 다음 날 오전 8시에 전날 보고서가 올라옵니다. 요청 접수와 처리 결과에, AI가 업무 전체를 읽고 쓴 분석이 함께 붙습니다. 밤 12시 전에 그날 마감 내용으로 한 번 더 정리됩니다.</p>
-      <div class="row"><button type="button" class="ghost" id="drMake">오늘 보고서 지금 만들기</button><span class="note" id="drMsg"></span></div>
+      <p>하루를 마감한 뒤 다음 날 오전 8시에 전날 보고서가 올라옵니다. 요청 접수와 처리 결과에, AI가 업무 전체를 읽고 쓴 분석이 함께 붙습니다. 박규형 대표이사에게 알림으로 전달됩니다.</p>
       <div class="drwrap"><div id="drList"></div><div id="drDoc"></div></div>
     </div>
   </div>
@@ -1555,7 +1554,7 @@ async function loadDr(){const {data,error}=await sb.from('hub_daily_reports').se
 function drRows(l,st){if(!l.length)return '<p class="note">해당하는 건이 없습니다.</p>';
   return `<div class="scroll"><table class="drt"><thead><tr><th>유형</th><th>업체</th><th>내용</th><th>담당</th>${st?'<th>상태</th>':''}</tr></thead><tbody>${l.map(t=>`<tr><td>${t.urgent&&st?'<span class="tag u">긴급</span> ':''}${esc(t.type||'')}${t.handling==='system'?' <span class="note">전산</span>':t.handling==='forward'?' <span class="note">전달</span>':''}</td><td>${t.from_office?'<span class="note">솔바로 →</span> ':''}${esc(t.org||'')}</td><td>${esc([t.delivery_date?md(t.delivery_date)+' 납품':'',t.school,t.item,t.qty].filter(Boolean).join(' '))}${t.chg_from||t.chg_to?' <span class="note">('+esc(t.chg_from||'?')+' → '+esc(t.chg_to||'?')+')</span>':''}</td><td>${esc(t.assignee||'-')}</td>${st?`<td>${esc(t.status||'')}</td>`:''}</tr>`).join('')}</tbody></table></div>`}
 /* AI 분석 글: "## 제목" 줄과 "- " 줄만 쓰는 약속이라 그 둘만 모양을 입힘 */
-function drAi(r){if(!r.ai_text)return `<h4>AI 업무 분석</h4><p class="note">아직 분석이 없습니다. 다음 날 오전 8시에 올라오고, "지금 만들기"를 누르면 1~2분 뒤에 나옵니다.</p>`;
+function drAi(r){if(!r.ai_text)return `<h4>AI 업무 분석</h4><p class="note">아직 분석이 없습니다. 다음 날 오전 8시에 올라옵니다.</p>`;
   let h='',ul=false;const end=()=>{if(ul){h+='</ul>';ul=false}};
   r.ai_text.split('\n').forEach(l=>{l=l.trim();if(!l)return;if(l.startsWith('## ')){end();h+='<h5>'+esc(l.slice(3))+'</h5>'}else if(/^[-•]\s+/.test(l)){if(!ul){h+='<ul>';ul=true}h+='<li>'+esc(l.replace(/^[-•]\s+/,''))+'</li>'}else{end();h+='<p>'+esc(l)+'</p>'}});end();
   return `<h4>AI 업무 분석 <small>${tm(r.ai_at)} 작성</small></h4><div class="drai">${h}<p class="note">AI가 그날의 요청·대화·업무보드를 읽고 쓴 글입니다. 판단에 쓰기 전에 해당 건을 직접 확인해 주세요.</p></div>`}
@@ -1572,7 +1571,6 @@ function drawDr(){if(!drRole)return;if(!drs.some(x=>x.day===drOpen))drOpen=drs[0
   const r=drs.find(x=>x.day===drOpen);$('#drDoc').innerHTML=r?drHtml(r)+'<div class="row drp"><button type="button" class="ghost" id="drPrint">인쇄</button></div>':'';
   if(r&&drRole==='ceo'&&!r.read_at&&!document.hidden){r.read_at=new Date().toISOString();sb.rpc('hub_dr_read',{p_day:r.day,p_name:myName||me.name||''}).then(()=>loadDr())}}
 $('#drList').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;drOpen=b.dataset.day;drawDr();if(innerWidth<900)$('#drDoc').scrollIntoView({behavior:'smooth',block:'start'})});
-$('#drMake').onclick=async()=>{const m=$('#drMsg');m.textContent='만드는 중…';const {error}=await sb.rpc('hub_dr_make_today');if(error){m.textContent='만들지 못했습니다: '+error.message;return}m.textContent='';drOpen=today();await loadDr();toast('오늘 보고서를 지금 내용으로 만들었습니다. AI 분석은 1~2분 뒤에 나옵니다.')};
 $('#drDoc').addEventListener('click',e=>{if(!e.target.closest('#drPrint'))return;const r=drs.find(x=>x.day===drOpen);if(!r)return;const w=window.open('','_blank');if(!w){toast('팝업이 막혀 인쇄 창을 열지 못했습니다.');return}
   w.document.write('<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>일일 업무 보고 '+r.day+'</title><style>body{font:13px/1.5 "Malgun Gothic",sans-serif;margin:28px;color:#111}h3{font-size:22px;margin:2px 0}h4{margin:18px 0 6px;font-size:14px}h4 small{font-weight:400;color:#666}.drh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:10px}.drk,.drm,.note{color:#666;font-size:12px}.drm{text-align:right}.drs{display:flex;gap:8px;margin:14px 0}.drs div{flex:1;border:1px solid #ccc;padding:8px 10px}.drs span{display:block;font-size:11px;color:#666}.drs b{font-size:20px}.drai{border:1px solid #ccc;padding:6px 14px}h5{margin:10px 0 2px;font-size:13px}ul{margin:2px 0;padding-left:18px}p{margin:4px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f3f3f3}.br{display:flex;gap:8px;align-items:center;margin:3px 0}.br span{width:230px}.br i{display:none}.tag{font-weight:700}</style></head><body>'+drHtml(r)+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),300)});
 
