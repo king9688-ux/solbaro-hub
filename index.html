@@ -1394,12 +1394,12 @@ $('#sysDone').onclick=async()=>{const t=tickets.find(x=>x.id===openId);if(!t)ret
   try{
     if($('#sysNotify').checked){const {error}=await sb.from('hub_comments').insert({ticket_id:t.id,body:`전산에 반영했습니다: ${note}. 처리 완료되었습니다.`,author_name:me.orgName+(myName?' '+myName:''),from_office:true});if(error)throw error}
     const {error}=await sb.from('hub_tickets').update({handling:'system',sys_note:note,handled_by:who,handled_at:new Date().toISOString(),status:'완료',assignee:t.assignee||(myName||''),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);if(error)throw error;
-    $('#dMsg').textContent='전산 반영으로 처리했습니다.';loadComments();loadTickets(true)}
+    $('#dMsg').textContent='';$('#dlg').close();toast('전산 반영으로 처리했습니다.');loadTickets(true)}
   catch(err){$('#dMsg').textContent='저장하지 못했습니다: '+(err.message||err)}finally{$('#sysDone').disabled=false}};
 $('#linkBox').addEventListener('click',e=>{const w=e.target.closest('[data-wb]');if(w){$('#dlg').close();$$('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='office'));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-office'));wbShow('req');openB(+w.dataset.wb);return}
   const b=e.target.closest('[data-go]');if(b)openDetail(+b.dataset.go)});
 $('#dMine').onclick=()=>{if(myName)patch({assignee:myName})};
-$('#dApprove').onclick=async()=>{$('#dApprove').disabled=true;await patch({status:'완료'});$('#dApprove').disabled=false;if(!$('#dMsg').textContent)$('#dMsg').textContent='승인했습니다. 요청한 업체에 통보했습니다.'};
+$('#dApprove').onclick=async()=>{$('#dApprove').disabled=true;await patch({status:'완료'});$('#dApprove').disabled=false;if(!$('#dMsg').textContent){$('#dlg').close();toast('승인했습니다. 요청한 업체에 통보했습니다.')}};
 $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$('#fwdOrg').value;if(!t||!to){$('#dMsg').textContent='전달할 업체를 골라주세요.';return}
   const msg=$('#fwdMsg').value.trim();$('#fwdGo').disabled=true;$('#dMsg').textContent='전달 중…';
   try{
@@ -1407,7 +1407,7 @@ $('#fwdGo').onclick=async()=>{const t=tickets.find(x=>x.id===openId);const to=$(
     const {error}=await sb.from('hub_tickets').insert(row);if(error)throw error;
     await sb.from('hub_tickets').update({handling:'forward',handled_by:myName||'솔바로',handled_at:new Date().toISOString(),last_actor_office:true,last_actor_name:actorName()}).eq('id',t.id);
     await sb.from('hub_comments').insert({ticket_id:t.id,body:`[전달] ${orgMap[to]?.name||''}에 전달했습니다.${msg?' — '+msg:''}`,author_name:me.orgName+(myName?' '+myName:''),from_office:true,internal:true});
-    $('#fwdMsg').value='';$('#fwdOrg').value='';$('#fwdBox').open=false;$('#dMsg').textContent=(orgMap[to]?.name||'')+'에 전달했습니다.';loadComments();loadTickets(true)}
+    $('#fwdMsg').value='';$('#fwdOrg').value='';$('#fwdBox').open=false;$('#dMsg').textContent='';$('#dlg').close();toast((orgMap[to]?.name||'')+'에 전달했습니다.');loadTickets(true)}
   catch(err){$('#dMsg').textContent='전달하지 못했습니다: '+(err.message||err)}finally{$('#fwdGo').disabled=false}};
 $('#tplBox').addEventListener('click',e=>{const b=e.target.closest('[data-tpl]');if(!b)return;const x=$('#cmText');x.value=(x.value?x.value+' ':'')+templates[+b.dataset.tpl].body;x.focus()});
 async function loadComments(){const id=openId;
@@ -1468,7 +1468,7 @@ $('#dEditBox').addEventListener('submit',async e=>{e.preventDefault();const t=ti
   $('#eSave').disabled=false;
   if(error){$('#eMsg').textContent='저장하지 못했습니다: '+error.message;return}
   await sb.from('hub_comments').insert({ticket_id:t.id,body:'요청 내용을 수정했습니다: '+ch.join(', '),author_name:me.orgName+(office&&myName?' '+myName:me.name?' '+me.name:''),from_office:office,internal:false});
-  editShow(false);$('#dMsg').textContent='수정했습니다.';loadComments();loadTickets(true)});
+  editShow(false);$('#dMsg').textContent='';$('#dlg').close();toast('수정했습니다.');loadTickets(true)});
 $('#dDel').onclick=async()=>{const b=$('#dDel');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='한 번 더 누르면 삭제됩니다';return}
   b.dataset.c='';b.textContent='이 요청 삭제';const {data,error}=await sb.from('hub_tickets').delete().eq('id',openId).select('id');if(error||!data?.length){$('#dMsg').textContent=error?error.message:'삭제하지 못했습니다. 삭제 권한이 없습니다.';return}$('#dlg').close();loadTickets(true)};
 $('#dClose').onclick=()=>$('#dlg').close();
@@ -2408,7 +2408,7 @@ $('#xdAct').addEventListener('click',async e=>{const b=e.target.closest('[data-a
     :await sb.from('hub_expense').delete().eq('id',x.id);
   b.disabled=false;if(r.error){m.textContent=r.error.message;return}
   await loadExp();if(k==='del'){$('#xdlg').close();toast('삭제했습니다.');return}
-  toast(k==='ok'?'승인했습니다.':k==='no'?'반려했습니다.':'지급 완료로 표시했습니다.');openExp(x.id)});
+  $('#xdlg').close();toast(k==='ok'?'승인했습니다.':k==='no'?'반려했습니다.':'지급 완료로 표시했습니다.')});
 /* ---------- 근태 신청서: 직원 신청 → 관리이사 승인 → 대표이사 최종 승인 (결재는 서버 함수로만 바뀜) ---------- */
 const LV_ST=['결재대기','이사승인','승인','반려'],LV_STN={결재대기:'관리이사 결재대기',이사승인:'대표이사 결재대기',승인:'최종 승인',반려:'반려'},LV_KINDS=['연차','반차','조퇴','외출','출장','병가','결근','기타'];
 let lvSt='',lvEdit=null,lvOpen=null,lvAp={};
@@ -2466,7 +2466,7 @@ $('#xdAct').addEventListener('click',async e=>{const b=e.target.closest('[data-l
   const r=k==='del'?await sb.from('hub_leave').delete().eq('id',x.id):await sb.rpc('hub_leave_decide',{p_id:x.id,p_ok:k==='ok',p_reason:k==='ok'?'':$('#xdReason').value});
   b.disabled=false;if(r.error){m.textContent=r.error.message;return}
   if(k==='del'){lvOpen=null;$('#xdlg').close();toast('삭제했습니다.');loadLv();return}
-  toast(k==='ok'?'승인했습니다.':'반려했습니다.');await loadLv()});
+  lvOpen=null;$('#xdlg').close();toast(k==='ok'?'승인했습니다.':'반려했습니다.');await loadLv()});
 /* 근태 결재자 지정 (메인관리자만) */
 async function loadLvSet(){const boss=isBoss();$('#lvSetPanel').classList.toggle('hide',!boss);if(!boss)return;
   const [{data:st},{data:ms}]=await Promise.all([sb.from('hub_settings').select('leave_director,leave_ceo').eq('id',1).maybeSingle(),sb.from('hub_members').select('login_id,name,hub_orgs!inner(kind)').eq('hub_orgs.kind','office').order('name')]);
@@ -2580,7 +2580,7 @@ async function saveB(status,what){const b=wb.find(x=>x.id===bOpen);if(!b)return;
   if(!parts.length){$('#bdMsg').textContent='바뀐 내용이 없습니다.';return}if(status&&status!=='요청')patch.handler=myName;
   patch.log=[...(b.log||[]),{at:Date.now(),by:myName,what:parts.join('·')}].slice(-30);$('#bdMsg').textContent='저장 중…';
   const {error}=await sb.from('hub_board').update(patch).eq('id',bOpen);if(error){$('#bdMsg').textContent='저장 실패: '+error.message;return}
-  $('#bdMsg').textContent='저장했습니다.';await loadWb();if(status==='완료')setTimeout(()=>$('#bdlg').close(),400)}
+  $('#bdMsg').textContent='';$('#bdlg').close();toast(status==='완료'?'완료로 저장했습니다.':'저장했습니다.');await loadWb()}
 $('#bdAck').onclick=()=>saveB('처리중','확인');$('#bdDone').onclick=()=>saveB('완료','완료');$('#bdSave').onclick=()=>saveB(null,'');$('#bdReopen').onclick=()=>saveB('요청','다시 열기');
 
 function openEditB(){const b=wb.find(x=>x.id===bOpen);if(!b)return;
@@ -2597,13 +2597,13 @@ $('#bdESave').onclick=async()=>{const b=wb.find(x=>x.id===bOpen);if(!b)return;if
   patch.updated_at=new Date().toISOString();patch.log=[...(b.log||[]),{at:Date.now(),by:myName,what:'수정('+ch.map(k=>names[k]).join('·')+')'}].slice(-30);
   $('#bdEMsg').textContent='저장 중…';const {error}=await sb.from('hub_board').update(patch).eq('id',bOpen);
   if(error){$('#bdEMsg').textContent='저장 실패: '+error.message;return}
-  await loadWb();$('#bdEdit').classList.add('hide');fillB(false);$('#bdMsg').textContent='수정했습니다.'};
+  $('#bdEdit').classList.add('hide');$('#bdlg').close();toast('수정했습니다.');await loadWb()};
 $('#bdClose').onclick=()=>$('#bdlg').close();$('#bdlg').addEventListener('close',()=>{bOpen=null});
 $('#bdDel').onclick=async()=>{const x=$('#bdDel');if(x.dataset.c!=='1'){x.dataset.c='1';x.textContent='정말 삭제?';return}await sb.from('hub_board').delete().eq('id',bOpen);$('#bdlg').close();loadWb()};
 async function loadReplies(){const id=bOpen;const {data}=await sb.from('hub_board_replies').select('*').eq('board_id',id).order('created_at');if(id!==bOpen)return;
   $('#bdReplies').innerHTML=(data||[]).map(r=>`<div class="cm"><b>${esc(r.by_name)}</b><time>${tm(r.created_at)}</time><p>${esc(r.body)}</p></div>`).join('')||'<p class="note">아직 대화가 없습니다.</p>'}
 $('#bdReplyForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#bdReplyText').value.trim();if(!v)return;if(!myName){$('#bdMsg').textContent='먼저 내 이름을 고르세요.';return}
-  const {error}=await sb.from('hub_board_replies').insert({board_id:bOpen,body:v,by_name:myName});if(!error){$('#bdReplyText').value='';loadReplies();loadWbCounts()}});
+  const {error}=await sb.from('hub_board_replies').insert({board_id:bOpen,body:v,by_name:myName});if(error){$('#bdMsg').textContent='보내지 못했습니다: '+error.message;return}$('#bdReplyText').value='';$('#bdlg').close();toast('답장을 보냈습니다.');loadWbCounts()});
 /* stock */
 $('#wbSq').addEventListener('input',renderStock);
 function renderStock(){const latest={};wb.filter(b=>b.type==='재고확인'&&(b.stock_real||b.stock_erp)).forEach(b=>{const k=(b.item||'').trim();if(k&&(!latest[k]||latest[k].updated_at<b.updated_at))latest[k]=b});
