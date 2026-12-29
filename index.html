@@ -1276,7 +1276,7 @@ function renderBoard(){
   if(!rows.length){$('#board').innerHTML=`<div class="empty">${tickets.length?'조건에 맞는 요청이 없습니다.':'아직 요청이 없습니다. <b>새 요청</b>에서 시작하세요.'}</div>`;return}
   rows.sort((a,b)=>(unread(b)-unread(a))||((b.urgent&&open(b))-(a.urgent&&open(a)))||(a.delivery_date||'9').localeCompare(b.delivery_date||'9')||b.id-a.id);
   const g={};rows.forEach(t=>{(g[t.delivery_date||'']??=[]).push(t)});
-  const keys=Object.keys(g).sort((a,b)=>(a||'9').localeCompare(b||'9'));
+  const keys=Object.keys(g).sort((a,b)=>(b||'0').localeCompare(a||'0'));  /* 최근 날짜가 맨 위, 납품일 없는 건은 맨 아래 */
   $('#board').innerHTML=keys.map(k=>{const lbl=k?(k===t0?'오늘 ':k===t1?'내일 ':'')+md(k)+' 납품':'납품일 없음';
     return `<div class="group">${esc(lbl)}<small>${g[k].length}건</small></div><div class="list">${g[k].map(card).join('')}</div>`}).join('');
 }
