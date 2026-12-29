@@ -2429,7 +2429,10 @@ const xDay=d=>d?String(d).slice(0,10).replace(/-/g,'.'):'';
 const xTime=d=>{if(!d)return'';const t=new Date(d);return `${t.getFullYear()}.${pad(t.getMonth()+1)}.${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`};
 const XST=['결재대기','승인','반려','지급완료'];
 let expSt='',expEdit=null,expOpen=null,expKeep=[];
-async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);if(expRole){loadExp();loadPayees()}}
+async function initExp(){const {data}=await sb.rpc('hub_exp_role');expRole=data||'';$('#expNavBtn').classList.toggle('hide',!expRole);
+  /* 작성은 지정된 작성자만: 대표이사는 결재, 개발자는 보기만 */
+  let w=false;if(expRole){const r=await sb.rpc('hub_exp_can_write');w=!!r.data}$('#expNew').classList.toggle('hide',!w);$('#expNew').dataset.w=w?'1':'';
+  if(expRole){loadExp();loadPayees()}}
 /* 지급처 등록부: 한 번 올린 지급처의 계좌를 기억해 두었다가 다시 고르면 채워준다 */
 let payees=[];
 async function loadPayees(){const {data,error}=await sb.from('hub_payees').select('*').order('name');if(!error)payees=data||[]}
@@ -2455,7 +2458,7 @@ async function loadExp(){if(!expRole)return;const {data,error}=await sb.from('hu
 function expTodo(){return expRole==='approver'?exps.filter(x=>x.status==='결재대기').length:exps.filter(x=>x.status==='반려'&&x.created_by===me.id).length}
 function drawExp(){const n=expTodo();$('#expCnt').textContent=n;
   if($('#wv-exp').classList.contains('hide'))return;
-  $('#expHint').textContent=expRole==='approver'?'올라온 지출결의서를 열어 승인하거나 반려합니다.':expRole==='admin'?'작성하면 대표이사에게만 전달됩니다. 메인관리자는 모든 지출결의서를 볼 수 있습니다.':'작성하면 대표이사에게만 전달됩니다. 내가 올린 문서만 보입니다.';
+  $('#expHint').textContent=expRole==='approver'?'올라온 지출결의서를 열어 승인하거나 반려합니다.':expRole==='admin'&&!$('#expNew').dataset.w?'이 계정은 볼 수만 있습니다. 작성은 이은영 부장, 김정순 부장만 합니다.':expRole==='admin'?'작성하면 대표이사에게만 전달됩니다. 메인관리자는 모든 지출결의서를 볼 수 있습니다.':'작성하면 대표이사에게만 전달됩니다. 내가 올린 문서만 보입니다.';
   $('#expChips').innerHTML=['',...XST].map(k=>`<button type="button" class="${k===expSt?'pri':'ghost'} sm" data-s="${k}">${k||'전체'} ${k?exps.filter(x=>x.status===k).length:exps.length}</button>`).join('');
   const l=exps.filter(x=>!expSt||x.status===expSt);
   $('#expList').innerHTML=l.length?l.map(x=>`<button type="button" class="xcard" data-x="${x.id}"><span class="xst x${XST.indexOf(x.status)}">${esc(x.status)}</span><span class="xc-m"><b>${esc(x.title)}</b><span class="note">${esc(x.no)} · ${esc(x.created_name||'')} · ${xDay(ymd(new Date(x.created_at)))}${x.payee?' · '+esc(x.payee):''}${x.files?.length?' · 첨부 '+x.files.length:''}</span></span><strong>${won(x.total)}원</strong></button>`).join(''):'<p class="empty-s">지출결의서가 없습니다.</p>'}
