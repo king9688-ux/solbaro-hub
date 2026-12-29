@@ -842,7 +842,10 @@ const DELAY_H=2;
 let staffDept={};
 const DEPTS=['관리이사','관리팀','물류팀','영업팀','개발'],TEAMS=['관리팀','물류팀','영업팀'];
 const myDept=()=>staffDept[myName]||'';
-const isMine=a=>!!myName&&!!a&&(a===myName||a===myDept());
+/* 관리팀은 한 사람 앞으로 온 일도 팀원이 함께 받음: 누가 확인하든 같은 건이 확인 처리되어 모두에게서 알림이 사라짐 */
+const SHARE_DEPTS=['관리팀'];
+const teamMate=a=>!!a&&SHARE_DEPTS.includes(myDept())&&staffDept[a]===myDept();
+const isMine=a=>!!myName&&!!a&&(a===myName||a===myDept()||teamMate(a));
 const mineT=t=>isMine(t.assignee)||(!!myName&&t.type==='기타'&&!t.assignee);
 /* 부서별로 묶은 직원 선택 목록. team=true면 '관리팀 전체' 같은 부서 항목도 넣음 */
 function staffOpts(team,extra=[]){const g=d=>staff.filter(n=>(DEPTS.includes(staffDept[n])?staffDept[n]:'')===d);
@@ -2502,7 +2505,7 @@ $('#lvSetSave').onclick=async()=>{const m=$('#lvSetMsg'),row={leave_director:$('
   await loadLvSet();await initLv();toast('근태 결재자를 저장했습니다.')};
 let wbAll=[];
 /* 받는 사람을 개인으로 지정한 업무는 그 사람, 보낸 사람, 처리한 사람에게만 보임 (부서·전체 지정과 현황보드 자동 등록분은 모두에게) */
-const wbSee=b=>seeAll()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&[b.to_name,b.author,b.handler].includes(myName));
+const wbSee=b=>seeAll()||!b.to_name||!staff.includes(b.to_name)||b.author==='자동 등록'||(!!myName&&([b.to_name,b.author,b.handler].includes(myName)||teamMate(b.to_name)));
 function wbPick2(){wb=wbAll.filter(wbSee);$('#bossTag').classList.toggle('hide',!seeAll())}
 async function loadWb(){const {data}=await sb.from('hub_board').select('*').order('created_at',{ascending:false}).limit(800);wbAll=data||[];wbPick2();await loadWbCounts()}
 async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
