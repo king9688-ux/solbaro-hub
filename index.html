@@ -208,7 +208,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <div class="row" style="margin:0 0 10px"><select id="myName" aria-label="내 이름" style="flex:1 1 180px"></select><button class="ghost" id="mineAll">목록에서 보기</button></div>
       <div class="mini" id="mineList"></div></div>
     <div class="tile t-side"><h2 id="sideTitle">업체별 미완료</h2><div id="sideBody"></div></div>
-    <div class="tile t-all"><h2>전체 요청</h2>
+    <div class="tile t-all"><h2>전체 요청 <span id="qk"></span></h2>
       <div class="bar">
         <div class="seg" id="stSeg"><button data-s="열린" class="on">미완료</button><button data-s="접수">접수</button><button data-s="처리중">처리중</button><button data-s="보류">보류</button><button data-s="완료">완료</button><button data-s="전체">전체</button></div>
         <div id="fChips"></div>
@@ -1280,6 +1280,8 @@ function renderBoard(){
   $('#s3').textContent=tickets.filter(t=>t.urgent&&open(t)).length;
   renderBento();
   const n=tickets.filter(unread).length;$('#s5').textContent=n;$('#newBadge').textContent=n;$('#newBadge').classList.toggle('hide',!n);
+  /* 숫자 칸을 없앤 대신: 건수가 있을 때만 제목 옆에 작은 바로가기 */
+  $('#qk').innerHTML=[[office?'지연':'','처리 지연',+$('#s2').textContent,''],['새소식','새 소식',n,''],['긴급','긴급',+$('#s3').textContent,'u']].filter(c=>c[0]&&c[2]).map(c=>`<button type="button" class="stat ${c[3]}${F.quick===c[0]?' on':''}" data-f="${c[0]}">${c[1]} <b>${c[2]}</b></button>`).join('');
   {const ch=[];if(F.quick)ch.push(['quick',({긴급:'긴급 미완료',임박:'오늘·내일 납품',새소식:'새 소식',지연:'처리 지연'})[F.quick]||F.quick]);
     if(F.who)ch.push(['who',F.who==='@me'?'내 담당':F.who==='-'?'담당 미지정':F.who]);if(F.org)ch.push(['org',orgMap[F.org]?.name||'업체']);
     $('#fChips').innerHTML=ch.map(c=>`<button type="button" data-fx="${c[0]}" title="이 조건 풀기">${esc(c[1])}만 보는 중<span aria-hidden="true">✕</span></button>`).join('')}
@@ -3973,6 +3975,11 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 #fChips{display:flex;flex-wrap:wrap;gap:6px}#fChips:empty{display:none}
 #fChips button{min-height:32px;padding:0 10px 0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
 #fChips button span{font-size:11px;color:var(--mute)}
+/* 현황보드: 숫자 칸 네 개는 숨기고 전체 요청을 맨 위로 */
+.bento .t-num{display:none!important}.bento .t-all{order:0}
+#qk{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:10px;vertical-align:middle}#qk:empty{display:none}
+#qk button{min-height:30px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+#bento .t-all #qk button b{font-size:13px!important;font-weight:700;line-height:1;margin:0;letter-spacing:0;color:var(--amber,#b45309)}#bento .t-all #qk button.u b{color:var(--red)}#qk button.on{background:var(--ink);color:var(--canvas);border-color:var(--ink)}#bento .t-all #qk button.on b{color:inherit}
 .t-all .group{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
 .t-all .group::after{content:"";flex:1;height:1px;background:var(--hair)}
 .t-all .group small{flex:none;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:12px;font-weight:600;color:var(--mute)}
