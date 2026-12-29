@@ -2966,7 +2966,9 @@ details.fwd summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .grid2 h3{font-size:17px;margin:0 0 8px}
 .tplrow{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--hair);padding:8px 0;font-size:15px}
-.tplrow button{min-height:34px;font-size:13px}
+.tplrow>span{flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere}
+.tplrow button{flex:none;min-height:32px;min-width:52px;padding:0 12px;font-size:13px;white-space:nowrap;color:var(--mute,#6b7280)}
+.tplrow button:hover{color:#b42318;border-color:#b42318}
 :root.dark .cm.memo,:root.dark .tpl button,:root.dark .link button,:root.dark details.fwd,:root.dark .kpi{background:#2c2c2e}
 @media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}}
 </style>
