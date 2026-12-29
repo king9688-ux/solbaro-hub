@@ -974,13 +974,15 @@ let coMail='',mainAdmin='',exps=[],expRole='',lvs=[],lvRole='',isDevAcc=false;
 const isBoss=()=>!!me&&!!me.login&&me.login===mainAdmin;
 /* 개발자 계정은 메인관리자처럼 본사 화면의 모든 내용을 봄 (설정을 바꾸는 권한은 메인관리자만) */
 const seeAll=()=>isBoss()||(isDevAcc&&office);
+/* 설정을 기다리는 동안 로그인 확인과 내 정보를 미리 불러 둠 */
+const preSess=sb.auth.getSession().catch(()=>({data:{session:null}})),preMem=preSess.then(({data})=>data.session?sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',data.session.user.id).maybeSingle():null).catch(()=>null);
 sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
   coMail=data?.company_email||'';mainAdmin=data?.main_admin||'';
   if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
   if(data?.test_mode)$('#testBack').classList.remove('hide');
   $("#login").classList.remove("hide");
-  sb.auth.getSession().then(({data})=>{if(data.session)start()});
-  sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{});
+  preSess.then(({data})=>{if(data.session){start(true);return}
+    sb.functions.invoke('hub-admin',{body:{action:'status'}}).then(({data})=>{if(data?.needsBootstrap)$('#bootBtn').classList.remove('hide')}).catch(()=>{})});
 });
 $('#bootBtn').onclick=()=>{$('#loginForm').classList.add('hide');$('#bootForm').classList.remove('hide')};
 $('#bootBack').onclick=()=>{$('#bootForm').classList.add('hide');$('#loginForm').classList.remove('hide')};
@@ -1030,10 +1032,10 @@ $('#logout').onclick=async()=>{appBadge(0);await sb.auth.signOut();location.relo
 }
 
 /* ---------- start ---------- */
-async function start(){
-  const {data:{user}}=await sb.auth.getUser();if(!user)return;
-  const {data:m,error}=await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
-  if(error||!m){
+async function start(pre){
+  const {data:{session}}=await sb.auth.getSession(),user=session?.user;if(!user)return;
+  const got=pre?await preMem:null,{data:m,error}=got||await sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',user.id).maybeSingle();
+  if(error||!m){const {data:{user:live}}=await sb.auth.getUser();if(!live)return;
     $('#bootForm').classList.add('hide');$('#loginForm').classList.remove('hide');
     const {data:sg}=await sb.from('hub_signups').select('status').eq('user_id',user.id).maybeSingle();
     $('#lMsg').textContent=sg?.status==='pending'?'가입 신청을 솔바로에서 확인하고 있습니다. 승인되면 로그인할 수 있습니다.':'이 계정은 소통센터에 등록되어 있지 않습니다. 솔바로 사무실에 문의하세요.';
@@ -1054,9 +1056,9 @@ async function enterApp(){
   $('#subTitle').textContent=office?'전체 대리점·제조원·물류 요청을 보고 처리합니다':KINDK[me.kind]+' '+me.orgName+' 전용 창구 — 솔바로 사무실과 1:1로 소통합니다';
   $('#newHelp').textContent=office?'업체에 보낼 안내·요청을 등록합니다. 해당 업체만 볼 수 있어요.':'솔바로 사무실에 보낼 요청을 등록합니다. 다른 업체에는 보이지 않습니다.';
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
-  await loadOrgs();if(office)await loadStaffTpl();
+  await Promise.all([loadOrgs(),office?loadStaffTpl():null]);
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  await loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadChat();loadWb();initExp();initLv()}
+  const tk=loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadWb();initExp();initLv()}await tk;if(office)loadChat();
 }
 function subscribe(){
   if(chan)return;
@@ -1987,13 +1989,17 @@ async function signMany(paths){const now=Date.now(),need=[...new Set(paths)].fil
   const o={};paths.forEach(x=>{if(sigC[x])o[x]=sigC[x].u});return o}
 const prUnread=r=>{const t=prSeen[r]||0;return prMsgs.filter(m=>m.room===r&&+new Date(m.created_at)>t&&m.user_id!==me.id).length};
 /* 현황보드 맨 위: 가장 최근 홍보 동영상 3개가 소리 없이 계속 재생됨 */
-let adKey='',adVis=false;
-function adSync(){const on=adVis&&!document.hidden&&!$('#phDlg').open&&!(navigator.connection&&navigator.connection.saveData);$$('#adList video').forEach(v=>{if(on)v.play().catch(()=>{});else v.pause()})}
+let adKey='',adVis=false,adReady=false;
+/* 휴대폰 데이터·느린 연결·데이터 절약 모드에서는 자동 재생하지 않고 첫 화면만 보여 줌 */
+const adSlow=()=>{const c=navigator.connection;return !!c&&(c.saveData||c.type==='cellular'||/(^|-)2g|3g/.test(c.effectiveType||''))};
+function adSync(){$('#adList').classList.toggle('still',adSlow());const on=adReady&&adVis&&!document.hidden&&!$('#phDlg').open&&!adSlow();$$('#adList video').forEach(v=>{if(on)v.play().catch(()=>{});else v.pause()})}
 async function drawAds(){const el=$('#adStrip'),it=[];
   if(promoOk())for(const m of [...prMsgs].reverse()){if(m.room!=='video')continue;for(const x of prPaths(m))if(VID_RE.test(x)&&it.length<3)it.push({x,m});if(it.length>=3)break}
   const u=await signMany(it.map(a=>a.x)),l=it.filter(a=>u[a.x]),tx=a=>{const c=a.m.caps||{};return a.x in c?c[a.x]:(a.m.body||'')};
   el.classList.toggle('hide',!l.length);hiDraw();const key=l.map(a=>u[a.x]+'|'+tx(a)).join('\n');if(key===adKey)return;adKey=key;
-  $('#adList').innerHTML=l.map(a=>{const t=tx(a);return `<button type="button" class="ad-t" data-vid="${esc(u[a.x])}" data-cap="${esc(t)}" title="크게 보기"><video src="${esc(u[a.x])}#t=0.1" muted loop playsinline preload="metadata" tabindex="-1"></video>${t?`<span class="ad-c">${esc(t)}</span>`:''}</button>`}).join('');adSync()}
+  $('#adList').innerHTML=l.map(a=>{const t=tx(a);return `<button type="button" class="ad-t" data-vid="${esc(u[a.x])}" data-cap="${esc(t)}" title="크게 보기"><video src="${esc(u[a.x])}#t=0.1" muted loop playsinline preload="metadata" tabindex="-1"></video>${t?`<span class="ad-c">${esc(t)}</span>`:''}<span class="gplay" aria-hidden="true"></span></button>`}).join('');adSync();
+  /* 영상은 화면 내용이 먼저 뜬 뒤에 재생을 시작함 */
+  if(!adReady)setTimeout(()=>{adReady=true;adSync()},1800)}
 new IntersectionObserver(es=>{adVis=es[es.length-1].isIntersecting;adSync()}).observe($('#adStrip'));
 document.addEventListener('visibilitychange',adSync);$('#phDlg').addEventListener('close',adSync);setInterval(()=>{if(me)drawAds()},6e5);
 $('#adList').addEventListener('click',e=>{const b=e.target.closest('[data-vid]');if(!b)return;phL=[{vid:b.dataset.vid,cap:b.dataset.cap||''}];phI=0;phShow();const d=$('#phDlg');if(!d.open)d.showModal();adSync()});
@@ -3167,6 +3173,9 @@ main:has(#tab-board:not(.hide) #adHi:not(.hide)) #amBanner{display:none}
 #adAll{flex:none;min-height:32px;padding:0 12px;font-size:13px}
 #adStrip .ad-l{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:480px}
 #adStrip .ad-t{position:relative;display:block;width:100%;min-height:0;padding:0;border:0;border-radius:12px;overflow:hidden;background:#0c0e12;aspect-ratio:9/16;cursor:pointer}
+#adStrip .ad-t .gplay{display:none;position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(12,14,18,.6)}
+#adStrip .ad-t .gplay::after{content:"";position:absolute;left:17px;top:13px;border-style:solid;border-width:9px 0 9px 15px;border-color:transparent transparent transparent #fff}
+#adStrip .ad-l.still .gplay{display:block}
 #adStrip .ad-t video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #adStrip .ad-c{position:absolute;left:0;right:0;bottom:0;padding:20px 8px 7px;font-size:12px;line-height:1.3;color:#fff;text-align:left;background:linear-gradient(transparent,rgba(0,0,0,.72));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:600px){#adStrip{padding:12px}#adStrip .ad-h .note{display:none}#adStrip .ad-h b{flex:1}#adStrip .ad-l{gap:8px;max-width:none}}
