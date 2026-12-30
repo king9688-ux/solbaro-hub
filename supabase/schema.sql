@@ -1018,3 +1018,5 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- Edge Function erp-photo: 카톡 사진을 AI로 읽어 주문 줄로 돌려줌(본사만, 저장은 화면에서 사람이 확인 후).
 
 -- migration erp_admin_dev_only: ERP 표·보관함은 erp_can()(메인관리자·개발자)만. hub_settings.erp_agency_open 을 true 로 바꾸기 전에는 대리점 주문하기가 닫혀 있다(메뉴도 안 보임).
+
+-- migration erp_push_agency_order: erp_mails 에 source=hub 주문이 들어오면 erp_push_order() 가 메인관리자·개발자에게 알림.
