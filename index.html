@@ -285,6 +285,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <div class="row"><button type="submit" class="pri" id="wbSave">등록</button><button type="button" class="ghost" id="wbCancel">닫기</button><span class="note" id="wbMsg"></span></div>
     </form>
     <datalist id="wbItems"></datalist><datalist id="wbPlaces"></datalist>
+    <div id="wbAll"></div>
     <div class="wst-h hide" id="wbStatH"><b>담당자별 처리 현황</b><span class="note">이름을 누르면 그 사람 업무만 봅니다</span></div>
     <div class="wst" id="wbStat"></div>
     <div class="bar" style="margin-top:18px">
@@ -2612,8 +2613,12 @@ async function loadWbCounts(){const ids=wb.map(b=>b.id);replyCnt={};
   renderWb()}
 function wbBadge(){const open=wb.filter(b=>b.status!=='완료').length,tome=myName?wb.filter(b=>b.status!=='완료'&&isMine(b.to_name)).length:0;
   $('#wbOpenCnt').textContent=open;$('#stockCnt').textContent=wb.filter(b=>b.type==='재고확인'&&b.status!=='완료').length;
-  const td=today();$('#dayCnt').textContent=wb.filter(b=>ymd(new Date(b.created_at))===td).length;const tx=chatMention?'@'+chatMention:tome?'<span class="nv-x">나에게 </span>'+tome:open?String(open):'';
-  $('#offBadge').innerHTML=tx;$('#offBadge').classList.toggle('hide',!tx);meAlert()}
+  const td=today();$('#dayCnt').textContent=wb.filter(b=>ymd(new Date(b.created_at))===td).length;const tx=chatMention?'@'+chatMention:tome?'<span class="nv-x">나에게 </span>'+tome:(!myName&&open)?String(open):'';
+  $('#offBadge').innerHTML=tx;$('#offBadge').classList.toggle('hide',!tx);$('#offBadge').dataset.k=chatMention?'chat':tome?'tome':'open';meAlert()}
+/* 메뉴의 업무보드 숫자를 누르면: 그 숫자가 센 업무가 바로 보이게 조건을 맞추고 목록으로 내려감 */
+$('#offBadge').addEventListener('click',()=>setTimeout(()=>{const k=$('#offBadge').dataset.k;if(k==='chat'){wbShow('chat');return}
+  wbShow('req');wbP=null;wbSt='open';$$('#wbSt button').forEach(x=>x.classList.toggle('on',x.dataset.s==='open'));$('#wbType').value='';$('#wbQ').value='';$('#wbWho').value=k==='tome'?'tome':'';renderWb();
+  $('#wbSt').scrollIntoView({behavior:'smooth',block:'start'})},0));
 /* form */
 $('#wbTypes').innerHTML=WT.map(t=>`<button type="button" style="--tc:${t.c}" data-k="${t.k}">${t.k}<span>${t.d}</span></button>`).join('');
 $('#wbType').insertAdjacentHTML('beforeend',WT.map(t=>`<option>${t.k}</option>`).join(''));
@@ -2667,16 +2672,21 @@ function wCard(b){const si=['요청','처리중','완료'].indexOf(b.status);con
   ${tk?`<div class="n lk">업체 요청: ${esc(orgName(tk))} · ${esc([tk.school,tk.item].filter(Boolean).join(' · ')||tk.type)}</div>`:''}
   ${ans?`<div class="ans">↳ ${ans}${b.handler?' — '+esc(b.handler):''}</div>`:''}
   <div class="ft"><span>${esc(b.author)} · ${hhmm(b.created_at)}${b.to_name?' → '+esc(b.to_name):''}</span><span class="grow"></span>${b.status!=='완료'?'<button type="button" class="ghost sm" data-q="done">완료</button>':''}</div></article>`}
+/* 전체 미처리: 누구 것이든 끝나지 않은 업무를 급한 것, 오래된 것 순으로 */
+function wbAllDraw(){const r=wb.filter(b=>b.status!=='완료').sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0)||new Date(a.created_at)-new Date(b.created_at));
+  $('#wbAll').innerHTML=`<div class="wall-h"><b>전체 미처리</b><span class="cnt${r.length?'':' z'}">${r.length}건</span><span class="note">${r.length?'누구 업무든 끝나지 않은 건입니다. 누르면 열립니다.':'미처리 업무가 없습니다.'}</span></div>`+(r.length?`<div class="wall">${r.map(b=>{const d=ymd(new Date(b.created_at));
+    return `<button type="button" data-id="${b.id}"><span class="wtag" style="--tc:${WC[b.type]||'#555'}">${esc(b.type)}</span>${b.urgent?'<span class="pill urg">긴급</span>':''}<span class="tt">${esc(wTitle(b))}</span><span class="who${b.to_name?'':' no'}">${esc(b.to_name||'담당 없음')}</span><span class="st s${b.status==='처리중'?1:0}">${esc(b.status)}</span><span class="tm">${d===today()?'오늘':md(d)} ${hhmm(b.created_at)}</span></button>`}).join('')}</div>`:'')}
 function renderWb(){wbBadge();$$('#wbSt button').forEach(x=>{x.innerHTML=x.dataset.l+' <b>'+wb.filter(b=>wMatch(b,x.dataset.s)).length+'</b>'});
   const items=[...new Set(wb.map(b=>b.item).filter(Boolean))].slice(0,300),places=[...new Set([...wb.map(b=>b.place),...tickets.map(t=>t.school)].filter(Boolean))].slice(0,300);
   $('#wbItems').innerHTML=items.map(x=>`<option value="${esc(x)}">`).join('');$('#wbPlaces').innerHTML=places.map(x=>`<option value="${esc(x)}">`).join('');
   if($('#tab-office').classList.contains('hide'))return;
-  wbStatDraw();$$('#wbSt button').forEach(x=>{x.innerHTML=x.dataset.l+' <b>'+wb.filter(b=>wMatch(b,x.dataset.s)).length+'</b>'});
+  wbAllDraw();wbStatDraw();$$('#wbSt button').forEach(x=>{x.innerHTML=x.dataset.l+' <b>'+wb.filter(b=>wMatch(b,x.dataset.s)).length+'</b>'});
   const rows=wb.filter(b=>wMatch(b));
   if(!rows.length)$('#wbList').innerHTML=`<div class="empty">${wb.length?'조건에 맞는 업무가 없습니다.':'아직 등록된 업무가 없습니다. 위 버튼(입고, 재고확인 …)으로 올려보세요.'}</div>`;
   else{const by={};rows.forEach(b=>{const d=ymd(new Date(b.created_at));(by[d]??=[]).push(b)});
     $('#wbList').innerHTML=Object.keys(by).sort().reverse().map(d=>`<div class="group">${md(d)} (${dow(d)})${d===today()?' 오늘':''}<small>${by[d].length}건</small></div><div class="wcards">${by[d].map(wCard).join('')}</div>`).join('')}
   if(wbView==='stock')renderStock();if(wbView==='day')renderDay();if(bOpen)fillB(false)}
+$('#wbAll').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)openB(+b.dataset.id)});
 $('#wbList').addEventListener('click',async e=>{const c=e.target.closest('.wcard');if(!c)return;
   if(e.target.closest('[data-q]')){e.stopPropagation();await wPatch(+c.dataset.id,{status:'완료'},'완료');return}openB(+c.dataset.id)});
 async function wPatch(id,patch,what){const b=wb.find(x=>x.id===id);if(!b)return;if(!myName){alert1('먼저 내 이름을 고르세요.');return}
@@ -3976,6 +3986,19 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 #fChips{display:flex;flex-wrap:wrap;gap:6px}#fChips:empty{display:none}
 #fChips button{min-height:32px;padding:0 10px 0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
 #fChips button span{font-size:11px;color:var(--mute)}
+#offBadge{cursor:pointer}
+#wbAll{margin:22px 0}
+.wall-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 8px}.wall-h b{font-size:15px}
+.wall-h .cnt{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--red);color:#fff}.wall-h .cnt.z{background:var(--chip,var(--soft));color:var(--mute)}
+.wall{border:1px solid var(--hair);border-radius:12px;overflow:hidden;max-height:330px;overflow-y:auto;background:var(--canvas)}
+.wall button{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--hair);border-radius:0;text-align:start;color:var(--ink);font-size:14px}
+.wall button:last-child{border-bottom:0}.wall button:hover{background:var(--soft)}
+.wall .wtag{flex:none;font-size:12px;font-weight:700;color:var(--tc)}
+.wall .tt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.wall .who{flex:none;font-size:13px;color:var(--ink)}.wall .who.no{color:var(--red);font-weight:700}
+.wall .st{flex:none;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mute)}.wall .st.s1{color:var(--amber,#b45309)}
+.wall .tm{flex:none;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+@media(max-width:700px){.wall button{flex-wrap:wrap;gap:4px 8px;padding:10px 12px}.wall .tt{flex:1 1 100%;order:5;white-space:normal}.wall .tm{margin-left:auto}}
 /* 현황보드: 숫자 칸 네 개는 숨기고 전체 요청을 맨 위로 */
 .bento .t-num{display:none!important}.bento .t-all{order:0}
 #qk{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:10px;vertical-align:middle}#qk:empty{display:none}
