@@ -831,7 +831,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 </dialog>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" integrity="sha384-2zrRDgDHSYB/GN3nFW3fsZXoxEhKIr3N2h63Tc6DEOB9JJdFIu8xMJT2Cph/gBil" crossorigin="anonymous"></script>
 <script>
 {
 const SB_URL='https://ckqtjysuzdsncipedcgb.supabase.co', SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNrcXRqeXN1emRzbmNpcGVkY2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNTQ4MTAsImV4cCI6MjExMTYzMDgxMH0.JJpG3LCQAg3mQuel4jSDOF_3TaZ3VLGr-1Vr_4Q-XsI', DOMAIN='solbaro-hub.app';
@@ -986,7 +986,9 @@ const isBoss=()=>!!me&&!!me.login&&me.login===mainAdmin;
 const seeAll=()=>isBoss()||(isDevAcc&&office);
 /* 설정을 기다리는 동안 로그인 확인과 내 정보를 미리 불러 둠 */
 const preSess=sb.auth.getSession().catch(()=>({data:{session:null}})),preMem=preSess.then(({data})=>data.session?sb.from('hub_members').select('login_id,name,org_id,hub_orgs(name,kind)').eq('user_id',data.session.user.id).maybeSingle():null).catch(()=>null);
-sb.from('hub_settings').select('*').eq('id',1).maybeSingle().then(({data})=>{
+/* 로그인 전에는 회사 메일만 읽을 수 있음. 관리자·결재자 아이디는 로그인한 뒤에 읽음 */
+const stGet=c=>sb.from('hub_settings').select(c).eq('id',1).maybeSingle();
+stGet('*').then(r=>r.error?stGet('company_email,test_mode'):r).then(({data})=>{
   coMail=data?.company_email||'';mainAdmin=data?.main_admin||'';
   if(data?.test_mode&&!FORCE_LOGIN){startTest();return}
   if(data?.test_mode)$('#testBack').classList.remove('hide');
@@ -1006,7 +1008,7 @@ $('#loginForm').addEventListener('submit',e=>{e.preventDefault();signIn($('#lId'
 async function signIn(id,pw,msg){msg.textContent='로그인 중…';
   const {error}=await sb.auth.signInWithPassword({email:id+'@'+DOMAIN,password:pw});
   if(error){msg.textContent='아이디 또는 비밀번호가 맞지 않습니다.';return}
-  $('#lPw').value='';$('#bPw').value='';start()}
+  $('#lPw').value='';$('#bPw').value='';try{const {data}=await stGet('main_admin');if(data?.main_admin)mainAdmin=data.main_admin}catch{}start()}
 $('#logout').onclick=async()=>{appBadge(0);await pushOff();await sb.auth.signOut();location.reload()};
 
 /* ---------- 회원가입 (솔바로 승인 뒤 로그인) ---------- */

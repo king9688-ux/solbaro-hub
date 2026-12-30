@@ -975,3 +975,14 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 
 -- 일일업무보고: 표 hub_daily_reports 와 함수 hub_dr_role, hub_dr_build, hub_dr_make_today, hub_dr_read, hub_dr_cron,
 -- 매일 18:00·23:55(한국 시간) 예약 작업 hub_dr_evening, hub_dr_close 는 Supabase 마이그레이션 'hub_daily_reports' 에 들어 있다.
+
+-- ============================================================
+-- 2026-12-30 보안 점검 (migration hub_security_hardening_20261230)
+-- · hub_settings_guard_pw: 본사 직원 누구나 메인관리자·지출 결재자/작성자를 바꾸거나 테스트 모드를 켤 수 있던 것을 막음.
+--   main_admin·price_workers·leave_*·developers 는 메인관리자만, expense_approver·expense_writers 는 메인관리자와 개발자만.
+--   test_mode 는 항상 false 로 고정 (테스트 모드 폐지).
+-- · hub_test_* 정책(비로그인 접근) 모두 삭제. anon 은 hub_settings 읽기만 남김.
+--   사이트가 새 버전으로 올라간 뒤에는 anon 이 읽는 열도 id, test_mode, company_email 로 좁힘.
+-- · 트리거 함수와 hub_test() 는 API 로 부를 수 없게 execute 회수. hub_bsum/hub_tsum/sb_wht/sb_exp_clean_* 는 search_path 고정.
+-- · Edge Function hub-admin v5: 본사 계정 만들기·비밀번호 바꾸기·지우기·가입 승인은 메인관리자와 개발자만.
+-- ============================================================
