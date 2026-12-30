@@ -1009,7 +1009,7 @@ async function signIn(id,pw,msg){msg.textContent='로그인 중…';
   const {error}=await sb.auth.signInWithPassword({email:id+'@'+DOMAIN,password:pw});
   if(error){msg.textContent='아이디 또는 비밀번호가 맞지 않습니다.';return}
   $('#lPw').value='';$('#bPw').value='';try{const {data}=await stGet('main_admin');if(data?.main_admin)mainAdmin=data.main_admin}catch{}start()}
-$('#logout').onclick=async()=>{appBadge(0);await pushOff();await sb.auth.signOut();location.reload()};
+$('#logout').onclick=async()=>{appBadge(0,'',true);await pushOff();await sb.auth.signOut();location.reload()};
 
 /* ---------- 회원가입 (솔바로 승인 뒤 로그인) ---------- */
 {
@@ -1056,7 +1056,7 @@ async function start(pre){
   await enterApp();subscribe();if(office)devSetup();pushSetup();
   setInterval(()=>loadTickets(true),60000);
 }
-async function enterApp(){
+async function enterApp(){bootAt=performance.now();
   $('#login').classList.add('hide');$('#app').classList.remove('hide');
   $$('.off-only').forEach(e=>e.classList.toggle('hide',!office));
   $$('.part-only').forEach(e=>e.classList.toggle('hide',office));
@@ -1072,6 +1072,7 @@ async function enterApp(){
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
   const tk=loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadWb();initExp();initLv();initDr()}await tk;if(office)loadChat();
 }
+let chanUp=false;
 function subscribe(){
   if(chan)return;
   chan=sb.channel('sb-live')
@@ -1092,7 +1093,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'hub_board'},()=>{if(office)loadWb()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_activity'},()=>{if(office&&!$('#tab-report').classList.contains('hide'))loadLogs()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'hub_board_replies'},p=>{if(office){loadWbCounts();if(bOpen&&p.new.board_id===bOpen)loadReplies()}})
-    .subscribe();
+    .subscribe(st=>{if(st==='SUBSCRIBED'){if(chanUp)badgeSync(true);chanUp=true}});
   if(TEST)setInterval(()=>loadTickets(true),60000);
 }
 
@@ -1166,8 +1167,16 @@ async function pushSetup(){try{if(!realMe||TEST||!('serviceWorker' in navigator)
 async function pushOff(){try{const reg=await navigator.serviceWorker?.getRegistration(),sub=await reg?.pushManager?.getSubscription();if(sub)await sb.from('hub_push_subs').delete().eq('endpoint',sub.endpoint)}catch{}}
 /* 앱을 열어 보면 서버가 보낸 알림은 거둠 (숫자는 아래에서 실제 건수로 다시 맞춤) */
 function pushClear(){try{if(document.hidden||!('serviceWorker' in navigator))return;navigator.serviceWorker.ready.then(r=>r.getNotifications()).then(l=>l.forEach(x=>{if((x.tag||'').startsWith('hub-p-'))x.close()})).catch(()=>{})}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){pushClear();if(me)loadTickets(true)}});
-function appBadge(n,tx){favBadge(n);pushClear();try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
+let syncAt=0;
+function badgeSync(force){if(!me||TEST)return;const now=Date.now();if(!force&&now-syncAt<15000)return;syncAt=now;
+  try{loadTickets(true);loadNotices();if(office){loadWb();loadChat();loadSntReads();if(expRole)loadExp();if(lvRole)loadLv();if(drRole)loadDr()}}catch(e){console.warn('sync',e)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){pushClear();badgeSync()}});
+addEventListener('online',()=>badgeSync());addEventListener('focus',()=>badgeSync());
+setInterval(()=>badgeSync(),120000);
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.t==='hub-refresh')badgeSync(true)});
+let bootAt=0,bootT=null;
+function appBadge(n,tx,force){if(!n&&!force&&performance.now()-bootAt<7000){clearTimeout(bootT);bootT=setTimeout(()=>{if(me)meAlert()},7200-(performance.now()-bootAt));return}
+  favBadge(n);pushClear();try{if(n>0)navigator.setAppBadge?.(n)?.catch(()=>{});else navigator.clearAppBadge?.()?.catch(()=>{})}catch{}andBadge(n,tx||'')}
 /* 안드로이드 홈 화면 아이콘의 숫자는 그 앱의 알림 개수로 정해진다. 그래서 확인할 건수만큼 조용한 알림을 올려 두고, 처리하면 그만큼 거둔다 (알림을 켠 경우에만) */
 const AND=/Android/i.test(navigator.userAgent);let andQ=Promise.resolve(),andTx='';
 function andBadge(n,tx){if(!AND||!('serviceWorker' in navigator)||!('Notification' in window)||Notification.permission!=='granted')return;

@@ -986,3 +986,8 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- · 트리거 함수와 hub_test() 는 API 로 부를 수 없게 execute 회수. hub_bsum/hub_tsum/sb_wht/sb_exp_clean_* 는 search_path 고정.
 -- · Edge Function hub-admin v5: 본사 계정 만들기·비밀번호 바꾸기·지우기·가입 승인은 메인관리자와 개발자만.
 -- ============================================================
+
+-- 2026-12-30 지정 대화 서버 보호 (migration hub_office_msgs_private_rls)
+-- hub_office_msgs.user_id (기본값 auth.uid()) 추가. hub_chat_can_see(mentions, body, author_name, user_id):
+-- 지정이 없거나 '@전체' 면 본사 전원, 지정 대화는 보낸 사람·지정된 사람(이름은 띄어쓰기 무시, 포함 비교)·메인관리자·개발자만.
+-- 정책: hub_office_msgs_read / _ins / _upd / _del (기존 hub_office_msgs_office 대체).

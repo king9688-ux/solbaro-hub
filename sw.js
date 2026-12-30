@@ -25,6 +25,11 @@ self.addEventListener('push', e => {
       const n = (await self.registration.getNotifications()).length;
       if (self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n || 1);
     } catch (err) { /* 숫자를 못 올려도 알림은 그대로 둔다 */ }
+    // 앱 창이 뒤에라도 열려 있으면 실제 건수로 숫자를 다시 맞추게 한다
+    try {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      all.forEach(c => c.postMessage({ t: 'hub-refresh' }));
+    } catch (err) { /* 창이 없으면 위에서 올린 숫자를 그대로 둔다 */ }
   })());
 });
 
