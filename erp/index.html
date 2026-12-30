@@ -78,6 +78,7 @@ td input.num{text-align:right;width:90px}
 </head>
 <body>
 <header>
+  <p style="margin:0 0 8px"><a href="../index.html">← 소통센터로 돌아가기</a></p>
   <h1>발주 접수 <span class="mute" style="font-weight:400;font-size:15px">— 솔바로 ERP 1단계</span></h1>
   <p class="sub">대리점 발주 메일을 읽어 한 표로 모으고, 제조원별 발주서를 만들어 보냅니다. <span id="meTx"></span></p>
 </header>
@@ -457,7 +458,7 @@ $('#imapGo').onclick=async()=>{const b=$('#imapGo');b.disabled=true;toast('메�
   const {data:ok}=await sb.rpc('erp_can');if(ok!==true){$('#gateTx').textContent='지금은 관리자와 개발자 계정만 볼 수 있는 화면입니다.';$('#gate').classList.remove('hide');return}
   const {data:mb}=await sb.from('hub_members').select('name').eq('user_id',session.user.id).maybeSingle();meName=mb?.name||'';$('#meTx').textContent=meName?'· '+meName:'';
   $('#stBase').value=today();$('#app').classList.remove('hide');
-  try{await load();if(await processNew())await load();selMail=mails[0]?.id??-1;draw()}catch(e){fail(e,'자료를 불러오')}})();
+  try{await load();if(await processNew())await load();selMail=mails[0]?.id??-1;draw()}catch(e){fail(e,'자료를 불러오');$('#sum').innerHTML='<div style="grid-column:1/-1"><b>자료를 불러오지 못했습니다</b><span>'+esc(e?.message||e)+' · 화면을 새로 고쳐 주세요</span></div>'}})();
 window.__erp={get mails(){return mails},get lines(){return lines},get pos(){return pos},live};
 
 </script>

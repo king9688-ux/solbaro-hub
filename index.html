@@ -1307,7 +1307,7 @@ $('#odMine').addEventListener('click',async e=>{const b=e.target.closest('[data-
   const {error}=await sb.rpc('erp_order_cancel',{p_mail:+b.dataset.odc,p_org:odOrg()});if(error){toast(error.message);b.disabled=false}else toast('주문을 취소했습니다');odLoad()});
 
 /* ---------- tabs ---------- */
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='erpNavBtn'){open('erp/index.html','_blank');return}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='erpNavBtn'){location.href='erp/index.html';return}
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
   if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='order')odLoad();if(b.dataset.tab==='price')pxSetMode(b.dataset.pm||'pub')});
