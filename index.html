@@ -521,6 +521,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
 <section id="tab-price" class="hide">
   <div class="panel">
     <h2><span id="pxTitle">대리점 단가표</span> <small class="note" id="pxMeta"></small></h2>
+    <p class="note hide" id="pxPeers"></p>
     <div class="pxtools hide" id="pxAdmin">
       <label class="pxup" id="pxUp"><span>단가 엑셀 올리기 <small class="note">올리면 기존 표를 바꿉니다</small></span><input id="pxFile" type="file" accept=".xlsx,.xls,.csv"></label>
       <button type="button" class="ghost sm" id="pxEdit">표에서 직접 수정</button>
@@ -1781,6 +1782,21 @@ const XLSXJS='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
 let xlsxP=null,px=null,pxD=null,pxI=0,pxDirty=false;
 /* pxMode: pub = 대리점 공개용 단가표, work = 지정된 담당자만 보는 단가 작업(원가 포함). work 는 칸을 고치는 즉시 저장되어 여럿이 함께 씀 */
 let pxMode='pub',pxWorker=false,pxStale=false;
+/* 단가작업 함께 보기: 지금 들어와 있는 사람과 그 사람이 고치는 칸을 서로 보여줌 (이름과 칸 위치만 주고받고, 단가 내용은 여기로 오가지 않음) */
+let pxCh=null,pxPeers=[],pxBeatS='';const pxKey=Math.random().toString(36).slice(2);
+function pxBeat(){if(!pxCh||pxCh.state!=='joined')return;const on=pxMode==='work'&&!$('#tab-price').classList.contains('hide'),ed=on?$('#pxTable .ed'):null,
+  st={name:pxWho(),on,s:pxI,r:ed?+ed.parentNode.dataset.r:-1,c:ed?+ed.dataset.c:-1},k=JSON.stringify(st);if(k===pxBeatS)return;pxBeatS=k;pxCh.track(st)}
+function pxPeerDraw(){const wk=pxMode==='work'&&pxWorker,ps=pxPeers.filter(x=>x&&x.on);$$('#pxTable .peer').forEach(x=>{x.classList.remove('peer');x.removeAttribute('data-peer')});
+  const e=$('#pxPeers');e.classList.toggle('hide',!wk);if(!wk)return;const names=[...new Set(ps.map(x=>x.name||'이름 없음'))];
+  e.innerHTML=names.length?'<b>지금 함께 보는 사람</b>'+names.map(n=>'<span>'+esc(n===pxWho()?n+' (다른 창)':n)+'</span>').join(''):'지금은 혼자 보고 있습니다. 다른 사람이 들어오면 여기에 이름이 나옵니다.';
+  ps.forEach(x=>{if(x.s!==pxI||x.r<0)return;const td=$(`#pxTable tr[data-r="${x.r}"] [data-c="${x.c}"]`);if(td&&!td.classList.contains('ed')){td.classList.add('peer');td.dataset.peer=x.name||''}})}
+function pxPresence(){if(pxCh){sb.removeChannel(pxCh);pxCh=null}pxPeers=[];pxBeatS='';if(!pxWorker)return;
+  pxCh=sb.channel('px-work-live',{config:{presence:{key:pxKey}}});
+  pxCh.on('presence',{event:'sync'},()=>{const st=pxCh.presenceState();pxPeers=Object.entries(st).filter(([k])=>k!==pxKey).map(([,v])=>v[v.length-1]);pxPeerDraw()}).subscribe(x=>{if(x==='SUBSCRIBED')pxBeat()})}
+setInterval(pxBeat,2500);
+/* 다른 사람이 바꾼 칸을 잠깐 노랗게 */
+function pxFlash(old){const nw=px?.sheets?.[pxI]?.rows;if(!nw||nw.length!==old.length)return;let n=0;
+  for(let r=0;r<nw.length&&n<300;r++){const a=old[r]||[],b=nw[r]||[];for(let c=0;c<Math.max(a.length,b.length);c++)if((a[c]??'')!==(b[c]??'')){const td=$(`#pxTable tr[data-r="${r}"] [data-c="${c}"]`);if(td){td.classList.add('chg');n++}}}}
 const pxTbl=()=>pxMode==='work'?'hub_price_work':'hub_price_sheet',pxLive=()=>pxMode==='work'&&pxWorker&&!pxD,pxEd=()=>!!pxD||pxLive(),pxWho=()=>myName||me.name||'';
 function pxSetMode(m){pxFlush();if(m==='work'&&!pxWorker)m='pub';if(m!==pxMode){pxMode=m;pxD=null;pxDirty=false;px=null;pxI=0;pxStale=false;$('#pxQ').value=''}drawPrice();loadPrice()}
 async function pxPush(r,c,v){const {error}=await sb.rpc('hub_pw_cell',{p_s:pxI,p_r:r,p_c:c,p_v:v,p_who:pxWho()});if(error){toast('저장하지 못했습니다: '+error.message);pxStale=true}
@@ -1793,9 +1809,9 @@ const pxCur=()=>pxD||px,pxSh=()=>(pxCur()?.sheets||[])[pxI];
 const pxFmt=(v,cm)=>typeof v==='number'?(cm?v.toLocaleString('ko-KR',{maximumFractionDigits:4}):String(v)):String(v??'');
 const pxLen=v=>[...String(v??'')].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?2:1),0)+2;
 async function initPrice(){const ok=promoOk();pxD=null;px=null;pxI=0;pxMode='pub';pxWorker=false;$('#priceNavBtn').classList.toggle('hide',!ok);$('#pworkNavBtn').classList.add('hide');
-  if(office){const {data}=await sb.rpc('hub_price_worker');pxWorker=data===true;$('#pworkNavBtn').classList.toggle('hide',!pxWorker)}if(ok)await loadPrice()}
+  if(office){const {data}=await sb.rpc('hub_price_worker');pxWorker=data===true;$('#pworkNavBtn').classList.toggle('hide',!pxWorker)}pxPresence();if(ok)await loadPrice()}
 async function loadPrice(){if(pxD||!promoOk())return;if($('#pxTable .ed')){pxStale=true;return}const m=pxMode,{data,error}=await sb.from(pxTbl()).select('*').eq('id',1).maybeSingle();if(error){console.warn(error);return}
-  if(pxD||m!==pxMode)return;if($('#pxTable .ed')){pxStale=true;return}px=VIEW&&m==='pub'&&data&&!data.shared?null:data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice()}
+  if(pxD||m!==pxMode)return;if($('#pxTable .ed')){pxStale=true;return}const old=m==='work'?px?.sheets?.[pxI]?.rows:null;px=VIEW&&m==='pub'&&data&&!data.shared?null:data;if(pxI>=(px?.sheets?.length||0))pxI=0;drawPrice();if(old)pxFlash(old)}
 function drawPrice(){const d=pxCur(),ed=!!pxD,wk=pxMode==='work',can=pxEd(),shs=d?.sheets||[],has=shs.length>0,sh=shs[pxI],q=$('#pxQ').value.trim().toLowerCase(),H=(id,off)=>$(id).classList.toggle('hide',off);
   H('#pxAdmin',!office);H('#pxUp',ed);H('#pxEdit',ed||!has||wk);H('#pxSave',!ed);H('#pxCancel',!ed);H('#pxShL',ed||!has||wk);H('#pxHint',!can||(!ed&&!has));
   $('#pxHint').textContent=ed?'아직 저장 전입니다. 칸을 누르면 고칠 수 있고, Enter 는 아래 칸, Tab 은 옆 칸으로 갑니다. 줄 앞의 ＋ 는 아래에 줄 추가, × 는 줄 삭제입니다. 다 본 뒤 [저장]을 눌러야 반영됩니다.':'칸을 눌러 고치면 바로 저장되고, 함께 보는 사람 화면에도 곧 반영됩니다. Enter 는 아래 칸, Tab 은 옆 칸, 줄 앞의 ＋ 는 줄 추가, × 는 줄 삭제입니다.';H('#pxXls',!has);H('#pxQ',!has);
@@ -1803,12 +1819,12 @@ function drawPrice(){const d=pxCur(),ed=!!pxD,wk=pxMode==='work',can=pxEd(),shs=
   $('#pxMeta').textContent=ed?'저장 전':has&&px?.updated_at?`${md(ymd(new Date(px.updated_at)))} ${new Date(px.updated_at).toTimeString().slice(0,5)} 수정${px.updated_name?' · '+px.updated_name:''}${wk?'':office?(px.shared?' · 대리점에 공개 중':' · 대리점에는 아직 비공개'):''}`:'';if(wk&&!ed)$('#pxMeta').textContent+=($('#pxMeta').textContent?' · ':'')+'메인관리자와 지정된 담당자만 볼 수 있습니다';
   H('#pxSheets',shs.length<2);$('#pxSheets').innerHTML=shs.map((x,i)=>`<button type="button" data-i="${i}" class="${i===pxI?'on':''}">${esc(x.name||'시트'+(i+1))}</button>`).join('');
   H('#pxWrap',!sh);H('#pxEmpty',!!sh);$('#pxTable').classList.toggle('edit',can);
-  if(!sh){$('#pxTable').innerHTML='';$('#pxEmpty').textContent=wk?'아직 올린 작업용 단가표가 없습니다. 위에서 지금 쓰시는 단가 엑셀 파일을 올려 주세요.':office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';return}
+  if(!sh){$('#pxTable').innerHTML='';$('#pxEmpty').textContent=wk?'아직 올린 작업용 단가표가 없습니다. 위에서 지금 쓰시는 단가 엑셀 파일을 올려 주세요.':office?'아직 올린 단가표가 없습니다. 위에서 단가 엑셀 파일을 올려 주세요.':'아직 공개된 단가표가 없습니다.';$('#pxCount').textContent='';pxPeerDraw();return}
   const rows=sh.rows,h=sh.head||0,nc=Math.max(1,...rows.map(r=>r.length));let shown=0;
   $('#pxTable').innerHTML=rows.map((r,i)=>{if(q&&i>h&&!r.some(v=>String(v).toLowerCase().includes(q)))return'';if(i>h)shown++;const tag=i===h?'th':'td';let c='';
     for(let k=0;k<nc;k++){const v=r[k]??'';c+=`<${tag} data-c="${k}"${typeof v==='number'?' class="num"':''}>${esc(pxFmt(v,sh.comma?.[k]))}</${tag}>`}
     return `<tr data-r="${i}"${i<h?' class="pre"':''}>${can?`<${tag} class="ops"><button type="button" class="ghost" data-add title="아래에 줄 추가" aria-label="아래에 줄 추가">＋</button>${i===h?'':'<button type="button" class="ghost" data-del title="이 줄 삭제" aria-label="이 줄 삭제">×</button>'}</${tag}>`:''}${c}</tr>`}).join('');
-  $('#pxCount').textContent=(q?'찾은 ':'')+shown.toLocaleString('ko-KR')+'줄'}
+  $('#pxCount').textContent=(q?'찾은 ':'')+shown.toLocaleString('ko-KR')+'줄';pxPeerDraw()}
 $('#pxQ').addEventListener('input',()=>{pxFlush();clearTimeout(drawPrice.t);drawPrice.t=setTimeout(drawPrice,150)});
 $('#pxSheets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;pxFlush();pxI=+b.dataset.i;drawPrice()});
 /* 엑셀 한 시트 → {name, head(제목 줄), rows, comma(천 단위 쉼표를 쓰는 열), merges, cols} */
@@ -1829,7 +1845,7 @@ $('#pxFile').addEventListener('change',async()=>{const f=$('#pxFile').files[0],m
   try{const X=await xlsxLib(),wb=X.read(await f.arrayBuffer(),{cellDates:true}),sheets=[];
     wb.SheetNames.forEach((n,i)=>{if(wb.Workbook?.Sheets?.[i]?.Hidden)return;const x=pxParse(X,wb.Sheets[n],n);if(x)sheets.push(x)});
     if(!sheets.length)throw new Error('내용이 있는 시트가 없습니다.');
-    pxD={title:f.name.replace(/\.[^.]+$/,'').slice(0,80),sheets};pxI=0;pxDirty=true;$('#pxQ').value='';m.textContent='';drawPrice()}
+    pxD={title:f.name.replace(/\.[^.]+$/,'').slice(0,80),sheets};pxI=0;pxDirty=true;$('#pxQ').value='';m.textContent='';drawPrice();if(pxMode==='work')$('#pxSave').click()}
   catch(err){m.textContent='읽지 못했습니다: '+(err.message||err)}finally{$('#pxFile').value=''}});
 $('#pxEdit').onclick=()=>{if(!px?.sheets?.length)return;pxD=JSON.parse(JSON.stringify({title:px.title,sheets:px.sheets}));pxDirty=false;drawPrice()};
 $('#pxCancel').onclick=()=>{if(pxDirty&&!confirm('저장하지 않은 내용을 버릴까요?'))return;pxD=null;pxDirty=false;drawPrice();loadPrice()};
@@ -1847,12 +1863,12 @@ $('#pxShared').addEventListener('change',async e=>{const on=e.target.checked;
 /* 칸 고치기. 창이 뒤에 있으면 focusout 이 오지 않으므로 열린 칸은 pxFlush 로 직접 반영 */
 function pxFlush(){const td=$('#pxTable .ed');if(td&&pxEd())pxCommit(td)}
 function pxOpen(td){pxFlush();const sh=pxSh(),v=sh.rows[+td.parentNode.dataset.r]?.[+td.dataset.c]??'';td.textContent=String(v);td.contentEditable='true';try{td.contentEditable='plaintext-only'}catch{}
-  td.classList.add('ed');td.focus();const g=getSelection();g.selectAllChildren(td)}
+  td.classList.add('ed');td.focus();const g=getSelection();g.selectAllChildren(td);pxBeat()}
 function pxCommit(td){const sh=pxSh(),r=+td.parentNode.dataset.r,c=+td.dataset.c,t=td.textContent.replace(/\u00a0/g,' ').trim();
   const num=/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t)&&!/^-?0\d/.test(t)&&t.replace(/\D/g,'').length<=15,v=num?Number(t.replace(/,/g,'')):t;
   const row=sh.rows[r]||(sh.rows[r]=[]);while(row.length<c)row.push('');if((row[c]??'')!==v){row[c]=v;if(pxLive())pxPush(r,c,v);else pxDirty=true}else if(pxStale&&pxLive())setTimeout(()=>{if(pxStale&&!$('#pxTable .ed')){pxStale=false;loadPrice()}},0)
   if(num&&t.includes(',')){sh.comma=sh.comma||[];sh.comma[c]=true}
-  td.contentEditable='false';td.classList.remove('ed');td.classList.toggle('num',typeof v==='number');td.textContent=pxFmt(v,sh.comma?.[c])}
+  td.contentEditable='false';td.classList.remove('ed');td.classList.toggle('num',typeof v==='number');td.textContent=pxFmt(v,sh.comma?.[c]);pxBeat()}
 function pxMove(td,dr,dc){let tr=td.parentNode,c=+td.dataset.c+dc;if(dr)tr=dr>0?tr.nextElementSibling:tr.previousElementSibling;pxFlush();const n=tr?.querySelector(`[data-c="${c}"]`);if(n)pxOpen(n)}
 $('#pxTable').addEventListener('click',e=>{if(!pxEd())return;const sh=pxSh(),tr=e.target.closest('tr');if(!tr)return;if(!e.target.closest('.ed'))pxFlush();const r=+tr.dataset.r;
   if(pxLive()&&e.target.closest('[data-add]')){pxRowOp(r,'add');return}
@@ -3987,6 +4003,10 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 #fChips button{min-height:32px;padding:0 10px 0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
 #fChips button span{font-size:11px;color:var(--mute)}
 #offBadge{cursor:pointer}
+#pxPeers{margin:2px 0 10px;font-size:13px}#pxPeers b{color:var(--ink)}#pxPeers span{display:inline-block;margin-left:6px;padding:2px 10px;border-radius:999px;background:var(--soft);font-weight:600;color:var(--ink)}
+#pxTable .peer{outline:2px solid #2563eb;outline-offset:-2px;position:relative}
+#pxTable .peer::after{content:attr(data-peer) " 수정 중";position:absolute;left:0;bottom:100%;background:#2563eb;color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px 4px 0 0;white-space:nowrap;z-index:3;pointer-events:none}
+#pxTable .chg{animation:pxchg 3s ease-out}@keyframes pxchg{from{background:#fde68a}to{background:transparent}}
 /* 모바일: 업무보드 위쪽 메뉴가 8개라 한 줄에 겹침 → 4칸씩 두 줄 */
 @media(max-width:700px){#wbNav.subnav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px}
  #wbNav.subnav button{min-height:52px;padding:6px 2px;font-size:12.5px;letter-spacing:-.3px;overflow:hidden}
