@@ -534,10 +534,10 @@ nav button.on{background:var(--bg);color:var(--ink)}
 </style>
   <div class="panel">
     <h2>주문하기</h2>
-    <p>쓰시던 발주서와 같은 순서(납기일 · 품명 · 규격 · 수량 · 단위 · 학교)로 적어 보냅니다. 발주서 엑셀 파일을 그대로 올리거나, 엑셀에서 여러 줄을 복사해 첫 칸에 붙여넣어도 채워집니다. 다른 업체에는 보이지 않습니다.</p>
+    <p>쓰시던 발주서와 같은 순서(납기일 · 품명 · 규격 · 수량 · 단위 · 학교)로 적어 보냅니다. 엑셀로 주문하려면 ‘엑셀 파일로 주문하기’를 눌러 쓰시던 발주서나 내려받은 주문 양식을 올리세요(파일을 이 칸 위로 끌어다 놓아도 됩니다). 엑셀에서 여러 줄을 복사해 첫 칸에 붙여넣어도 채워집니다. 다른 업체에는 보이지 않습니다.</p>
     <div class="odh"><span>납기일</span><span>품명</span><span>규격</span><span>수량</span><span>단위</span><span>학교·납품처</span><span>비고</span><span></span></div>
     <div id="odRows"></div><datalist id="odDl"></datalist>
-    <div class="odbar"><button type="button" class="ghost sm" id="odAddBtn">줄 추가</button><button type="button" class="ghost sm" id="odFileBtn">발주서 엑셀 올리기</button><input type="file" id="odFile" accept=".xls,.xlsx" class="hide"><span class="note" id="odCnt"></span></div>
+    <div class="odbar"><button type="button" class="ghost sm" id="odAddBtn">줄 추가</button><button type="button" class="ghost sm" id="odFileBtn">엑셀 파일로 주문하기</button><input type="file" id="odFile" accept=".xls,.xlsx" class="hide"><button type="button" class="ghost sm" id="odTplBtn">주문 양식 내려받기</button><span class="note" id="odCnt"></span></div>
     <label class="f" style="margin-top:14px"><span>전할 말 (없으면 비워 두세요)</span><input id="odMemo" maxlength="300" placeholder="예: 오전 입고 부탁드립니다"></label>
     <div class="odbar"><span class="sp"></span><button type="button" class="pri" id="odSend">주문 보내기</button></div>
   </div>
@@ -1291,12 +1291,17 @@ const odLib=src=>new Promise((ok,no)=>{const e=document.createElement('script');
 function odFill(ls){$$('#odRows .odr').forEach(r=>{if(![...r.querySelectorAll('input')].some(i=>i.value.trim()))r.remove()});
   ls.forEach(l=>{const r=odAdd();OD_F.forEach(f=>{r.querySelector(`[data-f=${f[0]}]`).value=l[f[0]]==null?'':String(l[f[0]])})});if(!$('#odRows').children.length)odAdd();odCount()}
 $('#odFileBtn').onclick=()=>$('#odFile').click();
-$('#odFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;toast('발주서를 읽는 중…');
+$('#odFile').onchange=e=>{const f=e.target.files[0];e.target.value='';odRead(f)};
+/* 파일을 주문하기 칸 위로 끌어다 놓아도 읽는다 */
+{const pn=$('#tab-order .panel');['dragover','dragenter'].forEach(t=>pn.addEventListener(t,e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()}));pn.addEventListener('drop',e=>{const f=e.dataTransfer?.files?.[0];if(!f)return;e.preventDefault();if(!/\.xlsx?$/i.test(f.name))return toast('엑셀 파일(.xls, .xlsx)만 올릴 수 있습니다');odRead(f)})}
+/* 빈 주문 양식: 머리글만 있는 엑셀. 채워서 다시 올리면 그대로 읽힌다 */
+$('#odTplBtn').onclick=async()=>{try{if(!window.XLSX)await odLib('erp/xlsx.full.min.js');const ws=XLSX.utils.aoa_to_sheet([['납기일','품명','규격','수량','단위','학교','비고']]);ws['!cols']=[{wch:12},{wch:28},{wch:24},{wch:8},{wch:7},{wch:20},{wch:22}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'주문');XLSX.writeFile(wb,'솔바로_주문양식.xlsx');toast('양식을 내려받았습니다. 채운 뒤 ‘엑셀 파일로 주문하기’로 올려 주세요')}catch(er){toast(er.message||String(er))}};
+async function odRead(f){if(!f)return;toast('엑셀을 읽는 중…');
   try{if(!window.XLSX)await odLib('erp/xlsx.full.min.js');if(!window.ERPParse)await odLib('erp/orderparse.js');
-    const d=ERPParse.readBook(new Uint8Array(await f.arrayBuffer()),f.name,null);if(d.err)return toast(d.err);
-    if(d.kind!=='order')return toast(d.kind==='change'?'수정발주서는 여기서 올릴 수 없습니다. 변경은 ‘새 요청’으로 알려 주세요':'발주서 양식이 아닙니다');
+    const d=ERPParse.readBook(new Uint8Array(await f.arrayBuffer()),f.name,null);
+    if(d.err)return toast(d.err+' — ‘주문 양식 내려받기’의 양식에 맞춰 주세요');if(d.kind!=='order')return toast(d.kind==='change'?'수정발주서는 여기서 올릴 수 없습니다. 변경은 ‘새 요청’으로 알려 주세요':'발주서 양식이 아닙니다');
     const ls=d.lines.filter(l=>l.item&&l.qty>0);if(!ls.length)return toast('읽을 주문 줄이 없습니다');
-    odFill(ls);toast(d.fmt+' · '+ls.length+'줄을 채웠습니다. 확인하고 보내 주세요')}catch(er){toast(er.message||String(er))}};
+    odFill(ls);toast(ls.length+'줄을 채웠습니다. 확인하고 ‘주문 보내기’를 눌러 주세요')}catch(er){toast(er.message||String(er))}}
 $('#odRows').addEventListener('click',e=>{const b=e.target.closest('.odx');if(!b)return;b.closest('.odr').remove();if(!$('#odRows').children.length)odAdd();odCount()});
 $('#odRows').addEventListener('input',odCount);
 $('#odRows').addEventListener('change',e=>{if(e.target.dataset.f!=='item')return;const u=e.target.closest('.odr').querySelector('[data-f=unit]'),h=odItems.find(x=>x.item===e.target.value.trim());if(h&&h.unit&&!u.value)u.value=h.unit});
