@@ -3987,6 +3987,10 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 #fChips button{min-height:32px;padding:0 10px 0 12px;border:1px solid var(--hair);border-radius:999px;background:var(--canvas);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
 #fChips button span{font-size:11px;color:var(--mute)}
 #offBadge{cursor:pointer}
+/* 모바일: 업무보드 위쪽 메뉴가 8개라 한 줄에 겹침 → 4칸씩 두 줄 */
+@media(max-width:700px){#wbNav.subnav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px}
+ #wbNav.subnav button{min-height:52px;padding:6px 2px;font-size:12.5px;letter-spacing:-.3px;overflow:hidden}
+ #wbNav.subnav button .cnt:empty{display:none}}
 #wbAll{margin:22px 0}
 .wall-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 8px}.wall-h b{font-size:15px}
 .wall-h .cnt{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--red);color:#fff}.wall-h .cnt.z{background:var(--chip,var(--soft));color:var(--mute)}
