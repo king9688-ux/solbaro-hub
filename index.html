@@ -154,6 +154,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
   <div class="wrap"><nav id="tabs">
     <button data-tab="board" class="on">현황보드<span id="newBadge" class="badge hide"></span></button>
     <button data-tab="new" id="tabNew">새 요청</button>
+    <button data-tab="order" id="orderNavBtn" class="hide">주문하기</button>
     <button data-tab="office" class="off-only">업무보드<span id="offBadge" class="badge hide"></span></button>
     <button data-tab="notice" class="off-only">공지<span id="ntcBadge" class="badge hide"></span></button>
     <button data-tab="promo" id="promoNavBtn" class="hide">홍보방<span id="promoBadge" class="badge hide"></span></button>
@@ -161,6 +162,7 @@ nav button.on{background:var(--bg);color:var(--ink)}
     <button data-tab="price" data-pm="work" id="pworkNavBtn" class="hide">단가작업</button>
     <button data-tab="report" class="off-only">통계·보고</button>
     <button data-tab="admin" class="off-only">관리</button>
+    <button type="button" id="erpNavBtn" class="hide">ERP</button>
   </nav></div>
 </header>
 
@@ -515,6 +517,34 @@ nav button.on{background:var(--bg);color:var(--ink)}
       <span class="note" id="prMsg"></span>
     </form>
     <p class="note hide" id="prRO">전체공지는 본사만 올릴 수 있습니다.</p>
+  </div>
+</section>
+
+<section id="tab-order" class="hide">
+<style>
+.odh,.odr{display:grid;grid-template-columns:150px 1.1fr 1.5fr 1fr 90px 80px 1fr 76px;gap:6px;align-items:center}
+.odh{font-size:13px;color:var(--mute);font-weight:700;margin:16px 0 6px}.odr{margin-bottom:6px}.odr input{min-width:0;width:100%}.odr .odx{padding-inline:0}
+.odbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.odbar .sp{flex:1}
+.odg{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.odgh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.odgh b{font-size:15px}.odgh .sp{flex:1}
+.odtag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);color:var(--mute)}.odtag.go{color:var(--ink);border-color:var(--ink)}
+.odt{width:100%;border-collapse:collapse;font-size:14px}.odt th,.odt td{padding:5px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}.odt th{font-size:12px;color:var(--mute);border-top:0}.odt .n{text-align:right;white-space:nowrap}
+.odsc{overflow-x:auto}
+@media(max-width:860px){.odh{display:none}.odr{grid-template-columns:1fr 1fr;padding:10px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px}.odr [data-f=item],.odr [data-f=memo]{grid-column:1/-1}}
+</style>
+  <div class="panel">
+    <h2>주문하기</h2>
+    <p>솔바로에 넣을 주문을 한 줄씩 적어 보냅니다. 엑셀에서 여러 줄을 복사해 첫 칸에 붙여넣으면 한꺼번에 채워집니다. 다른 업체에는 보이지 않습니다.</p>
+    <div class="odh"><span>납품일</span><span>학교·납품처</span><span>품목</span><span>규격</span><span>수량</span><span>단위</span><span>비고</span><span></span></div>
+    <div id="odRows"></div><datalist id="odDl"></datalist>
+    <div class="odbar"><button type="button" class="ghost sm" id="odAddBtn">줄 추가</button><span class="note" id="odCnt"></span></div>
+    <label class="f" style="margin-top:14px"><span>전할 말 (없으면 비워 두세요)</span><input id="odMemo" maxlength="300" placeholder="예: 오전 입고 부탁드립니다"></label>
+    <div class="odbar"><span class="sp"></span><button type="button" class="pri" id="odSend">주문 보내기</button></div>
+  </div>
+  <div class="panel">
+    <h2>보낸 주문 <small class="note">최근 90일</small></h2>
+    <div id="odMine"><p class="note">불러오는 중…</p></div>
+    <p class="note">솔바로가 제조원에 발주하기 전에는 여기서 취소할 수 있습니다. 발주된 뒤의 변경·취소는 ‘새 요청’으로 알려 주세요.</p>
   </div>
 </section>
 
@@ -1070,7 +1100,7 @@ async function enterApp(){bootAt=performance.now();
   $$('#tabs button').forEach((x,i)=>x.classList.toggle('on',i===0));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-board'));
   await Promise.all([loadOrgs(),office?loadStaffTpl():null]);
   if(!TEST&&office&&staff.includes(me.name)&&myName!==me.name){myName=me.name;$('#myName').value=$('#hdName').value=myName}
-  const tk=loadTickets();loadNotices();initPromo();initPrice();amCheck();if(office){loadWb();initExp();initLv();initDr()}await tk;if(office)loadChat();
+  const tk=loadTickets();loadNotices();initPromo();initPrice();initOrder();amCheck();if(office){loadWb();initExp();initLv();initDr()}await tk;if(office)loadChat();
 }
 let chanUp=false;
 function subscribe(){
@@ -1233,11 +1263,54 @@ $('#bdgGo').onclick=async()=>{const k=$('#bdgTip').dataset.k;if(k==='inst'){cons
   if(k==='ask'){await $('#notiBtn').onclick();bdgTip()}};
 bdgTip();
 
+/* ---------- 주문하기: 대리점이 직접 넣는 주문. 서버 함수(erp_order_*)가 ERP 주문 표에 넣는다. 개발자 보기에서는 고른 대리점 이름으로 들어간다 ---------- */
+/* 지금은 메인관리자·개발자만 본다: 대리점에는 서버 설정(erp_agency_open)을 켠 뒤에 메뉴가 나오고, 그 전에는 개발자 보기에서만 보인다 */
+let odOpen=false,erpCan=false;
+const odOk=()=>!!me&&me.kind==='agency'&&!TEST&&(VIEW||odOpen),odOrg=()=>VIEW?me.org:null;
+const OD_F=[['due','납품일','date'],['school','학교·납품처'],['item','품목'],['spec','규격'],['qty','수량'],['unit','단위'],['memo','비고']];
+let odItems=[];
+function odReset(){$('#odRows').innerHTML='';for(let i=0;i<3;i++)odAdd();odCount()}
+async function initOrder(){$('#orderNavBtn').classList.add('hide');$('#erpNavBtn').classList.add('hide');if(TEST||!me)return;
+  try{if(me.kind==='agency'&&!VIEW){const {data}=await sb.rpc('erp_agency_open');odOpen=data===true}
+    if(office||VIEW){const {data}=await sb.rpc('erp_can');erpCan=data===true}else erpCan=false}catch(e){console.warn(e)}
+  $('#erpNavBtn').classList.toggle('hide',!erpCan||VIEW);$('#orderNavBtn').classList.toggle('hide',!odOk());if(odOk()){$('#odMemo').value='';odReset()}}
+function odAdd(focus){const prev=$('#odRows').lastElementChild,r=document.createElement('div');r.className='odr';
+  r.innerHTML=OD_F.map(f=>`<input data-f="${f[0]}"${f[2]?' type="'+f[2]+'"':''} placeholder="${f[1]}" aria-label="${f[1]}"${f[0]==='item'?' list="odDl"':''}${f[0]==='qty'?' inputmode="decimal"':''}>`).join('')+'<button type="button" class="ghost sm odx">지우기</button>';
+  if(prev&&focus)['due','school'].forEach(k=>r.querySelector(`[data-f=${k}]`).value=prev.querySelector(`[data-f=${k}]`).value);
+  $('#odRows').append(r);if(focus)r.querySelector('[data-f=item]').focus();return r}
+const odVals=()=>$$('#odRows .odr').map(r=>{const o={};r.querySelectorAll('input').forEach(i=>o[i.dataset.f]=i.value.trim());return o}).filter(o=>o.item||o.qty);
+function odCount(){const n=odVals().length;$('#odCnt').textContent=n?'적은 주문 '+n+'줄':''}
+function odDate(v){v=String(v).trim();const p=n=>String(n).padStart(2,'0');let m=/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(v);if(m)return m[1]+'-'+p(m[2])+'-'+p(m[3]);
+  m=/^(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(v);if(!m)return'';const t=new Date(),d=new Date(t.getFullYear(),m[1]-1,+m[2]);if(d<new Date(t.getFullYear(),t.getMonth()-2,t.getDate()))d.setFullYear(d.getFullYear()+1);return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+const odMd=d=>{const x=new Date(d+'T00:00:00');return (x.getMonth()+1)+'/'+x.getDate()+' ('+'일월화수목금토'[x.getDay()]+')'};
+$('#odAddBtn').onclick=()=>odAdd(true);
+$('#odRows').addEventListener('click',e=>{const b=e.target.closest('.odx');if(!b)return;b.closest('.odr').remove();if(!$('#odRows').children.length)odAdd();odCount()});
+$('#odRows').addEventListener('input',odCount);
+$('#odRows').addEventListener('change',e=>{if(e.target.dataset.f!=='item')return;const u=e.target.closest('.odr').querySelector('[data-f=unit]'),h=odItems.find(x=>x.item===e.target.value.trim());if(h&&h.unit&&!u.value)u.value=h.unit});
+/* 엑셀에서 여러 칸을 복사해 붙이면 붙인 칸부터 오른쪽·아래로 채운다 */
+$('#odRows').addEventListener('paste',e=>{const t=(e.clipboardData?.getData('text')||'').replace(/\r/g,'');if(!/[\t\n]/.test(t.trim())||!e.target.dataset?.f)return;e.preventDefault();
+  const rows=t.split('\n').filter(x=>x.trim()).map(x=>x.split('\t')),c0=OD_F.findIndex(f=>f[0]===e.target.dataset.f);let r=e.target.closest('.odr');
+  rows.forEach((cells,i)=>{if(i)r=r.nextElementSibling||odAdd();cells.forEach((c,j)=>{const f=OD_F[c0+j];if(!f)return;r.querySelector(`[data-f=${f[0]}]`).value=f[0]==='due'?odDate(c):f[0]==='qty'?c.replace(/,/g,'').trim():c.trim()})});odCount()});
+$('#odSend').onclick=async()=>{const L=odVals();if(!L.length)return toast('품목과 수량을 적어 주세요');
+  for(const o of L){if(!o.item)return toast('품목이 비어 있는 줄이 있습니다');if(!o.due)return toast('‘'+o.item+'’의 납품일을 넣어 주세요');const q=+o.qty.replace(/,/g,'');if(!(q>0))return toast('‘'+o.item+'’의 수량은 숫자로 적어 주세요');o.qty=q}
+  const days=[...new Set(L.map(o=>o.due))].sort();if(!confirm('주문 '+L.length+'줄을 솔바로에 보냅니다.\n납품일 '+odMd(days[0])+(days.length>1?' ~ '+odMd(days[days.length-1]):'')+'\n보낼까요?'))return;
+  const b=$('#odSend');b.disabled=true;const {error}=await sb.rpc('erp_order_submit',{p_lines:L,p_memo:$('#odMemo').value.trim(),p_org:odOrg()});b.disabled=false;
+  if(error)return toast(error.message);$('#odMemo').value='';odReset();toast('주문 '+L.length+'줄을 보냈습니다');odLoad();scrollTo(0,0)};
+async function odLoad(){if(!odOk())return;const [a,b]=await Promise.all([sb.rpc('erp_my_orders',{p_org:odOrg()}),sb.rpc('erp_item_list',{p_org:odOrg()})]);
+  if(!b.error){odItems=b.data||[];$('#odDl').innerHTML=odItems.map(x=>`<option value="${esc(x.item)}">`).join('')}
+  if(a.error){$('#odMine').innerHTML='<p class="note">주문 내역을 불러오지 못했습니다: '+esc(a.error.message)+'</p>';return}
+  const g=new Map();(a.data||[]).forEach(l=>{if(!g.has(l.mail_id))g.set(l.mail_id,[]);g.get(l.mail_id).push(l)});
+  $('#odMine').innerHTML=[...g].map(([id,ls])=>{const dn=ls.filter(l=>l.ordered).length,h=ls[0],at=new Date(h.sent_at);
+    return `<div class="odg"><div class="odgh"><b>${at.getMonth()+1}/${at.getDate()} ${String(at.getHours()).padStart(2,'0')}:${String(at.getMinutes()).padStart(2,'0')} 보냄</b><span class="note">${ls.length}줄${h.sender?' · '+esc(h.sender):''}</span><span class="odtag${dn?' go':''}">${dn===0?'접수됨':dn===ls.length?'제조원 발주 완료':'일부 발주됨'}</span><span class="sp"></span>${dn===0?`<button type="button" class="ghost sm" data-odc="${id}">주문 취소</button>`:''}</div>
+      ${h.note?`<p class="note" style="margin:0 0 6px">전한 말: ${esc(h.note)}</p>`:''}<div class="odsc"><table class="odt"><tr><th>납품일</th><th>학교·납품처</th><th>품목</th><th>규격</th><th class="n">수량</th><th>비고</th></tr>${ls.map(l=>`<tr><td style="white-space:nowrap">${odMd(l.due)}</td><td>${esc(l.school)}</td><td>${esc(l.item)}</td><td>${esc(l.spec)}</td><td class="n">${(+l.qty).toLocaleString('ko-KR')} ${esc(l.unit)}</td><td>${esc(l.memo)}</td></tr>`).join('')}</table></div></div>`}).join('')||'<p class="note">아직 보낸 주문이 없습니다.</p>'}
+$('#odMine').addEventListener('click',async e=>{const b=e.target.closest('[data-odc]');if(!b||!confirm('이 주문을 취소할까요? 취소하면 되돌릴 수 없습니다.'))return;b.disabled=true;
+  const {error}=await sb.rpc('erp_order_cancel',{p_mail:+b.dataset.odc,p_org:odOrg()});if(error){toast(error.message);b.disabled=false}else toast('주문을 취소했습니다');odLoad()});
+
 /* ---------- tabs ---------- */
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='erpNavBtn'){open('erp/index.html','_blank');return}
   $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='price')pxSetMode(b.dataset.pm||'pub')});
+  if(b.dataset.tab==='report'){renderReport();renderStats();loadLogs()}if(b.dataset.tab==='admin'){loadAdmin();if(office)loadOrgList()}if(b.dataset.tab==='notice')renderNotices();if(b.dataset.tab==='office')openOffice();if(b.dataset.tab==='promo')drawPromo();if(b.dataset.tab==='order')odLoad();if(b.dataset.tab==='price')pxSetMode(b.dataset.pm||'pub')});
 
 /* ---------- board ---------- */
 $('#fType').insertAdjacentHTML('beforeend',TYPES.map(t=>`<option>${t}</option>`).join(''));

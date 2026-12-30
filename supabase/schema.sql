@@ -991,3 +991,30 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- hub_office_msgs.user_id (기본값 auth.uid()) 추가. hub_chat_can_see(mentions, body, author_name, user_id):
 -- 지정이 없거나 '@전체' 면 본사 전원, 지정 대화는 보낸 사람·지정된 사람(이름은 띄어쓰기 무시, 포함 비교)·메인관리자·개발자만.
 -- 정책: hub_office_msgs_read / _ins / _upd / _del (기존 hub_office_msgs_office 대체).
+
+-- 2026-12-30 지출결의서·근태 신청서 알림 (migration hub_push_expense_leave)
+-- hub_push_to_logins(logins, uid, title, body, go): 아이디나 사용자 번호로 직원 이름을 찾아 hub_push_fire 로 알림.
+-- hub_push_expense (hub_expense insert / update of status): 결재대기 -> 결재자(expense_approver), 승인·반려 -> 작성자. 지급완료는 알림 없음.
+-- hub_push_leave (hub_leave insert / update of status): 결재대기 -> 관리이사(leave_director), 이사승인 -> 대표이사(leave_ceo), 승인·반려 -> 신청자.
+
+-- ============================================================
+-- 솔바로 ERP 1단계 (발주 접수) — migration erp_stage1_tables, erp_mail_cron
+-- 표: erp_mails(받은 메일·파일), erp_lines(주문 줄), erp_po(제조원 발주서),
+--     erp_makers(제조원 정보), erp_item_maker(품목→제조원), erp_stock(재고), erp_cfg(메일함 읽은 위치)
+-- 모두 RLS hub_is_office() — 본사 계정만. 비공개 보관함 erp-mail(원본 메일) 도 본사만.
+-- Edge Function erp-mail: 회사 메일함(IMAP)에서 제목에 발주/원장/명세서/주문이 든 메일만 읽어 보관.
+--   읽음 표시를 바꾸지 않고(PEEK, EXAMINE) 지우지 않음. 비밀값 ERP_IMAP_USER / ERP_IMAP_PASS 필요.
+-- erp_mail_fire(): pg_cron 'erp_mail_fetch' 가 10분마다 호출 (x-hub-secret 으로 인증).
+-- 화면은 erp-sian/ (아직 저장소에 올리지 않음).
+
+-- ============================================================
+-- 대리점 직접 주문 — migration erp_agency_orders
+-- erp_mails.org_id 추가. 대리점은 erp_* 표를 직접 못 보고 아래 함수로만 넣고 본다(모두 security definer).
+--   erp_order_org(p_org)            : 대리점 계정은 자기 업체, 본사 계정은 고른 대리점
+--   erp_order_submit(p_lines,p_memo,p_org) : 주문 넣기 (품목·수량>0·납품일 오늘 이후, 300줄까지) → erp_mails(source 'hub') + erp_lines
+--   erp_my_orders(p_org)            : 내 업체가 보낸 주문(90일), 제조원 정보는 주지 않음
+--   erp_order_cancel(p_mail,p_org)  : 제조원 발주 전의 내 주문만 취소
+--   erp_item_list(p_org)            : 품목 이름 도우미
+-- Edge Function erp-photo: 카톡 사진을 AI로 읽어 주문 줄로 돌려줌(본사만, 저장은 화면에서 사람이 확인 후).
+
+-- migration erp_admin_dev_only: ERP 표·보관함은 erp_can()(메인관리자·개발자)만. hub_settings.erp_agency_open 을 true 로 바꾸기 전에는 대리점 주문하기가 닫혀 있다(메뉴도 안 보임).
