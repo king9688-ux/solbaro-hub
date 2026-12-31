@@ -70,6 +70,7 @@ td input.num{text-align:right;width:90px}
 .status{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;color:var(--mute);font-size:13px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;z-index:9;max-width:90vw}
 .gate{max-width:520px;margin:60px auto;padding:26px;text-align:center}
+.imrow{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px}.imrow label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.imrow input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);min-width:0}@media(max-width:900px){.imrow{grid-template-columns:1fr}}
 .addrow{display:grid;grid-template-columns:130px 1fr 1.3fr 80px 70px 1fr auto;gap:6px;margin-top:10px}
 .addrow input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
 .sum{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -87,7 +88,7 @@ td input.num{text-align:right;width:90px}
   <div class="sum" id="sum"></div>
   <nav id="tabs">
     <button data-t="mail" class="on">받은 발주 메일<small id="cMail"></small></button>
-    <button data-t="ord">주문 모아보기<small id="cOrd"></small></button>
+    <button data-t="ord">전체 발주 현황<small id="cOrd"></small></button>
     <button data-t="mk">제조원별 발주<small id="cMk"></small></button>
     <button data-t="st">재고·발주 제안</button>
     <button data-t="mi">제조원 정보</button>
@@ -95,7 +96,12 @@ td input.num{text-align:right;width:90px}
   </nav>
 
   <section id="t-mail">
-    <div class="status"><span id="imapTx"></span><button class="b sm" id="imapGo">메일함에서 지금 가져오기</button></div>
+    <div class="status"><span id="imapTx"></span><button class="b sm" id="imapGo">메일함에서 지금 가져오기</button><button class="b sm" id="imapSet">메일 연결 설정</button></div>
+    <div class="card hide" id="imapBox" style="padding:14px 16px;margin-bottom:12px"><h3 style="margin:0 0 6px">메일 연결 설정</h3>
+      <p class="note" style="margin:0 0 10px">발주서가 들어오는 회사 메일함을 연결하면 10분마다 새 발주 메일을 가져옵니다. 메일은 읽기만 하고, 지우거나 옮기거나 읽음으로 바꾸지 않습니다.<br>다음(한메일)은 메일 환경설정에서 ‘IMAP 사용’을 켜야 합니다. 2단계 인증을 쓰는 계정은 다음 계정 보안 화면에서 만든 ‘앱 비밀번호’를 넣어 주세요.</p>
+      <div class="imrow"><label>메일 서버<input id="imHost" placeholder="imap.daum.net" autocomplete="off"></label><label>메일 주소(아이디)<input id="imUser" placeholder="예) ju-solbaro@hanmail.net" autocomplete="off"></label><label>비밀번호<input id="imPass" type="password" autocomplete="new-password"></label></div>
+      <div class="acts" style="margin-top:10px"><button class="b pri" id="imSave">저장하고 연결 확인</button><button class="b hide" id="imOff">연결 끊기</button><button class="b" id="imClose">닫기</button></div>
+      <p class="note" id="imTx" style="margin:8px 0 0"></p></div>
     <div class="two">
       <div class="card"><div class="scroll"><table id="mailTb"></table></div></div>
       <div class="card detail" id="mailDet"><p class="mute">왼쪽에서 메일을 누르면 읽은 내용이 여기에 나옵니다.</p></div>
@@ -106,11 +112,12 @@ td input.num{text-align:right;width:90px}
   <section id="t-ord" class="hide">
     <div class="bar">
       <select id="fAg"></select><select id="fMk"></select><select id="fDay"></select>
-      <input type="search" id="fQ" placeholder="학교·품명 찾기">
-      <span class="sp"></span><span class="mute" id="ordInfo"></span>
+      <select id="fSt"><option value="">모든 상태</option><option value="todo">아직 발주 안 함</option><option value="done">발주함</option></select>
+      <input type="search" id="fQ" placeholder="학교·품명 찾기"><datalist id="mkDl2"></datalist>
+      <span class="sp"></span><span class="mute" id="ordInfo"></span><button class="b sm" id="ordXls">엑셀로 내려받기</button>
     </div>
     <div class="card"><div class="scroll"><table id="ordTb"></table></div></div>
-    <p class="note">단가가 비어 있는 줄은 발주서에 단가가 없는 양식입니다.</p>
+    <p class="note">들어온 주문 전체입니다. 줄 오른쪽의 ‘수정’으로 납기일·수량·제조원 등을 고치고 ‘삭제’로 지울 수 있습니다. 이미 만든 발주서는 따로 바뀌지 않으니, 발주한 줄을 고쳤으면 발주서를 취소하고 다시 만들어 주세요. 단가가 비어 있는 줄은 발주서에 단가가 없는 양식입니다.</p>
   </section>
 
   <section id="t-mk" class="hide">
@@ -339,11 +346,30 @@ function fillFilters(){const L=live(),opt=(id,first,vals,f)=>{const e=$(id),k=e.
   opt('#fAg','모든 대리점',[...new Set(L.map(l=>l.agency))].sort());
   opt('#fMk','모든 제조원',[...new Set(L.map(l=>mk(l)||'-'))].sort(),v=>v==='-'?'제조원 미기재':v);
   opt('#fDay','모든 납기일',[...new Set(L.map(l=>l.due||''))].sort(),v=>v?md(v):'납기일 없음')}
-function drawOrd(){const a=$('#fAg').value,k=$('#fMk').value,d=$('#fDay').value,q=$('#fQ').value.trim(),pm={};pos.forEach(p=>pm[p.id]=p.po_no);
-  const L=live().filter(l=>(!a||l.agency===a)&&(!k||(mk(l)||'-')===k)&&(!d||l.due===d)&&(!q||(l.school+l.item+l.spec).includes(q))).sort((x,y)=>(x.due||'').localeCompare(y.due||'')||x.agency.localeCompare(y.agency));
-  const amt=L.reduce((s,l)=>s+(l.price!=null&&l.qty!=null?l.price*l.qty:0),0);
-  $('#ordInfo').textContent=L.length+'줄 · 단가 있는 줄 금액 '+won(amt)+'원';
-  $('#ordTb').innerHTML=lineTb(L,[['납기일',l=>md(l.due),'nw'],['대리점',l=>esc(l.agency),'nw'],['납품처·학교',l=>esc(l.school)],['품명',l=>esc(l.item)+(l.kind==='change'?` <span class="tag warn">${esc(l.chg||'변경')}${l.orig?'':' · 원래 발주 못 찾음'}</span>`:'')],['규격·설명',l=>esc(l.spec),'spec'],['수량',qtyCell,'n'],['단위',l=>esc(l.unit),'nw'],['단가',l=>l.price==null?'<span class="mute">-</span>':won(l.price),'n'],['금액',l=>l.price==null?'':won(l.price*l.qty),'n'],['제조원',l=>esc(mk(l))||'<span class="mute">미기재</span>','nw'],['발주',l=>l.po_id?`<span class="tag ok">${esc(pm[l.po_id]||'발주함')}</span>`:'<span class="mute">아직</span>','nw']])}
+let edId=0,ordL=[];
+const ordIn=(l,f,t)=>`<input data-ef="${f}"${t==='date'?' type="date"':t==='num'?' class="num" inputmode="decimal"':''}${f==='maker'?' list="mkDl2" placeholder="'+esc(imap[l.item]||'제조원')+'"':''} value="${esc(l[f]??'')}" style="min-width:${t==='num'?64:f==='unit'?48:f==='item'||f==='spec'?130:92}px${t==='num'?';width:76px':''}">`;
+function drawOrd(){const a=$('#fAg').value,k=$('#fMk').value,d=$('#fDay').value,st=$('#fSt').value,q=$('#fQ').value.trim(),pm={};pos.forEach(p=>pm[p.id]=p.po_no);
+  const L=live().filter(l=>(!a||l.agency===a)&&(!k||(mk(l)||'-')===k)&&(!d||l.due===d)&&(!st||(st==='done')===!!l.po_id)&&(!q||(l.school+l.item+l.spec).includes(q))).sort((x,y)=>(x.due||'').localeCompare(y.due||'')||x.agency.localeCompare(y.agency));ordL=L;
+  const amt=L.reduce((s,l)=>s+(l.price!=null&&l.qty!=null?l.price*l.qty:0),0),dn=L.filter(l=>l.po_id).length;
+  $('#ordInfo').textContent=L.length+'줄 (발주함 '+dn+' · 아직 '+(L.length-dn)+') · 단가 있는 줄 금액 '+won(amt)+'원';
+  $('#mkDl2').innerHTML=mkNames().map(n=>`<option value="${esc(n)}">`).join('');
+  const E=(f,t,show)=>l=>l.id===edId?ordIn(l,f,t):show(l);
+  $('#ordTb').innerHTML=lineTb(L,[['납기일',E('due','date',l=>md(l.due)),'nw'],['대리점',E('agency','',l=>esc(l.agency)),'nw'],['납품처·학교',E('school','',l=>esc(l.school))],['품명',E('item','',l=>esc(l.item)+(l.kind==='change'?` <span class="tag warn">${esc(l.chg||'변경')}${l.orig?'':' · 원래 발주 못 찾음'}</span>`:''))],['규격·설명',E('spec','',l=>esc(l.spec)),'spec'],['수량',E('qty','num',qtyCell),'n'],['단위',E('unit','',l=>esc(l.unit)),'nw'],['단가',E('price','num',l=>l.price==null?'<span class="mute">-</span>':won(l.price)),'n'],['금액',l=>l.price==null?'':won(l.price*l.qty),'n'],['제조원',E('maker','',l=>esc(mk(l))||'<span class="mute">미기재</span>'),'nw'],['발주',l=>l.po_id?`<span class="tag ok">${esc(pm[l.po_id]||'발주함')}</span>`:'<span class="mute">아직</span>','nw'],
+    ['',l=>l.id===edId?`<div class="acts" style="flex-wrap:nowrap"><button class="b sm pri" data-sv="${l.id}">저장</button><button class="b sm" data-cx="1">그만</button></div>`:`<div class="acts" style="flex-wrap:nowrap"><button class="b sm" data-ed="${l.id}">수정</button><button class="b sm" data-dl="${l.id}">삭제</button></div>`,'nw']]);
+  $$('#ordTb [data-ed]').forEach(b=>b.onclick=()=>{edId=+b.dataset.ed;drawOrd()});
+  $$('#ordTb [data-cx]').forEach(b=>b.onclick=()=>{edId=0;drawOrd()});
+  $$('#ordTb [data-sv]').forEach(b=>b.onclick=async()=>{const l=lines.find(x=>x.id===+b.dataset.sv),o={};b.closest('tr').querySelectorAll('[data-ef]').forEach(i=>o[i.dataset.ef]=i.value.trim());
+    if(!l)return;if(!o.item)return toast('품명을 적어 주세요');const qv=toN(o.qty);if(qv==null||qv<0)return toast('수량을 적어 주세요');if(o.price!==''&&toN(o.price)==null)return toast('단가는 숫자로 적어 주세요');
+    b.disabled=true;const {error}=await sb.from('erp_lines').update({due:isD(o.due)?o.due:null,agency:o.agency,school:o.school,item:o.item,spec:o.spec,qty:qv,unit:o.unit,price:o.price===''?null:toN(o.price),maker:o.maker}).eq('id',l.id);if(error){b.disabled=false;return fail(error)}
+    edId=0;await load();draw();toast('고쳤습니다'+(l.po_id?'. 이미 만든 발주서는 그대로입니다':''))});
+  $$('#ordTb [data-dl]').forEach(b=>b.onclick=async()=>{const l=lines.find(x=>x.id===+b.dataset.dl);if(!l)return;
+    if(!confirm([l.agency,md(l.due),l.school,l.item+' '+num(l.qty)+l.unit].filter(Boolean).join(' · ')+'\n이 주문 줄을 지웁니다.'+(l.po_id?'\n이미 발주서에 들어간 줄입니다(발주서는 그대로 남습니다).':'')+'\n되돌릴 수 없습니다. 지울까요?'))return;
+    const {error}=await sb.from('erp_lines').delete().eq('id',l.id);if(error)return fail(error,'삭제');
+    await sb.from('erp_mails').update({line_count:lines.filter(x=>x.mail_id===l.mail_id&&x.id!==l.id).length}).eq('id',l.mail_id);await load();draw();toast('지웠습니다')})}
+$('#fSt').onchange=drawOrd;
+$('#ordXls').onclick=()=>{if(!ordL.length)return toast('내려받을 줄이 없습니다');const pm={};pos.forEach(p=>pm[p.id]=p.po_no);
+  const ws=XLSX.utils.aoa_to_sheet([['납기일','대리점','납품처·학교','품명','규격·설명','수량','단위','단가','금액','제조원','발주'],...ordL.map(l=>[l.due||'',l.agency,l.school,l.item,l.spec,l.qty,l.unit,l.price??'',l.price!=null&&l.qty!=null?l.price*l.qty:'',mk(l),l.po_id?(pm[l.po_id]||'발주함'):'아직'])]);
+  ws['!cols']=[{wch:11},{wch:16},{wch:18},{wch:26},{wch:36},{wch:8},{wch:6},{wch:9},{wch:11},{wch:14},{wch:14}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'전체 발주 현황');XLSX.writeFile(wb,'솔바로_전체발주현황_'+today()+'.xlsx')};
 ['#fAg','#fMk','#fDay'].forEach(s=>$(s).onchange=drawOrd);$('#fQ').oninput=drawOrd;
 
 /* ---------- 제조원별 발주 ---------- */
@@ -451,6 +477,18 @@ dz.addEventListener('drop',e=>take([...e.dataTransfer.files]));$('#pick').onclic
 document.addEventListener('paste',e=>{if(!meName&&$('#app').classList.contains('hide'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(!fs.length||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;e.preventDefault();
   $$('#tabs button')[0].click();take(fs.map((f,i)=>new File([f],'카톡사진_'+today()+'_'+Date.now()+'_'+i+'.'+(f.type.split('/')[1]||'png').replace('jpeg','jpg'),{type:f.type})))});
 if(window.ERP_SAMPLES){$('#sampleBtn').classList.remove('hide');$('#sampleBtn').textContent='보내 주신 예시 메일 '+ERP_SAMPLES.length+'통 넣기';$('#sampleBtn').onclick=()=>take(ERP_SAMPLES.map(s=>({name:s.name,bytes:b2u(atob(s.b64))})))}
+/* 메일 연결 설정: 비밀번호는 서버에만 두고 화면으로 다시 내려오지 않는다 */
+async function imInfo(){const {data,error}=await sb.rpc('erp_mail_info');if(error){$('#imTx').textContent='설정을 불러오지 못했습니다: '+error.message;return}const d=data||{};
+  $('#imHost').value=d.host||'imap.daum.net';$('#imUser').value=d.login||'';$('#imPass').value='';$('#imPass').placeholder=d.has_pass?'바꿀 때만 적어 주세요':'비밀번호 또는 앱 비밀번호';
+  $('#imTx').textContent=d.login?'지금 연결해 둔 메일: '+d.login+(d.updated_name?' · '+d.updated_name+' '+dt(d.updated_at):''):'아직 연결한 메일이 없습니다.';$('#imOff').classList.toggle('hide',!d.login)}
+$('#imapSet').onclick=()=>{const b=$('#imapBox');b.classList.toggle('hide');if(!b.classList.contains('hide'))imInfo()};
+$('#imClose').onclick=()=>$('#imapBox').classList.add('hide');
+$('#imSave').onclick=async()=>{const u=$('#imUser').value.trim();if(!u)return toast('메일 주소를 적어 주세요');const b=$('#imSave');b.disabled=true;$('#imTx').textContent='저장하고 연결을 확인하는 중…';
+  try{const {error}=await sb.rpc('erp_mail_set',{p_host:$('#imHost').value.trim(),p_user:u,p_pass:$('#imPass').value});if(error)throw error;$('#imPass').value='';
+    const {data,error:e2}=await sb.functions.invoke('erp-mail',{body:{}});if(e2)throw e2;await load();const n=await processNew();if(n)await load();draw();await imInfo();
+    $('#imTx').textContent=(data?.ok?'연결됐습니다 · ':'저장은 했지만 연결하지 못했습니다 · ')+(data?.msg||'')}
+  catch(e){$('#imTx').textContent='저장하지 못했습니다: '+(e.message||e)}b.disabled=false};
+$('#imOff').onclick=async()=>{if(!confirm('메일 연결을 끊습니다.\n저장해 둔 메일 주소와 비밀번호를 지웁니다. 이미 가져온 발주는 그대로 남습니다.\n끊을까요?'))return;const {error}=await sb.rpc('erp_mail_clear');if(error)return fail(error,'연결을 끊');await load();draw();await imInfo();toast('메일 연결을 끊었습니다')};
 $('#imapGo').onclick=async()=>{const b=$('#imapGo');b.disabled=true;toast('메일함을 확인하는 중…');
   try{const {data,error}=await sb.functions.invoke('erp-mail',{body:{}});if(error)throw error;await load();const n=await processNew();if(n)await load();draw();toast(data?.msg||'확인했습니다')}catch(e){toast('메일함을 확인하지 못했습니다: '+(e.message||e))}b.disabled=false};
 (async()=>{const {data:{session}}=await sb.auth.getSession();

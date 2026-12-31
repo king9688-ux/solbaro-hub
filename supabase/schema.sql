@@ -1020,3 +1020,12 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- migration erp_admin_dev_only: ERP 표·보관함은 erp_can()(메인관리자·개발자)만. hub_settings.erp_agency_open 을 true 로 바꾸기 전에는 대리점 주문하기가 닫혀 있다(메뉴도 안 보임).
 
 -- migration erp_push_agency_order: erp_mails 에 source=hub 주문이 들어오면 erp_push_order() 가 메인관리자·개발자에게 알림.
+
+-- ============================================================
+-- ERP 메일 연결 설정 (2026-12-31, migration erp_mail_account)
+-- erp_mail_acct(id=1, host, login, pass, updated_name, updated_at): RLS 켬 + 정책 없음 → 화면에서는 읽을 수 없고 서버 함수(erp-mail)만 읽는다.
+-- erp_mail_info()  : 서버 주소·아이디·비밀번호 유무만 돌려줌 (erp_can)
+-- erp_mail_set(p_host,p_user,p_pass) : 저장. 비밀번호를 비우면 기존 값 유지. 계정이 바뀌면 erp_cfg 의 읽은 위치를 초기화 (erp_can)
+-- erp_mail_clear() : 연결 끊기 (erp_can)
+-- 서버 함수 erp-mail v2: 위 표의 계정을 먼저 쓰고 없으면 비밀값(ERP_IMAP_*)을 쓴다. 화면에서 부를 때 권한은 erp_can.
+-- ============================================================

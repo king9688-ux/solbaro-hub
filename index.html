@@ -1722,7 +1722,7 @@ async function loadNotices(){
   const [a,b]=await Promise.all([sb.from('hub_notices').select('*').order('created_at',{ascending:false}).limit(200),
     office?sb.from('hub_notice_reads').select('*'):sb.from('hub_notice_reads').select('*').eq('org_id',me.org)]);
   const all=a.data||[];sNotices=office?all.filter(n=>n.target==='office'):[];notices=all.filter(n=>n.target!=='office'&&forMe(n));reads=b.data||[];
-  const fp=notices.flatMap(n=>n.files||[]).filter(x=>!ntcUrls[x]);
+  const fp=[...notices,...sNotices].flatMap(n=>n.files||[]).filter(x=>!ntcUrls[x]);
   if(fp.length){const {data}=await sb.storage.from('hub-photos').createSignedUrls(fp,3600);(data||[]).forEach(x=>{if(x.signedUrl)ntcUrls[x.path]=x.signedUrl})}
   renderNoticeTile();if(office){renderNotices();renderSnt();loadSntReads()}meAlert();
 }
