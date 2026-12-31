@@ -1029,3 +1029,9 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- erp_mail_clear() : 연결 끊기 (erp_can)
 -- 서버 함수 erp-mail v2: 위 표의 계정을 먼저 쓰고 없으면 비밀값(ERP_IMAP_*)을 쓴다. 화면에서 부를 때 권한은 erp_can.
 -- ============================================================
+
+-- ============================================================
+-- ERP PDF 읽기 (2026-12-31)
+-- erp_mails.ledger jsonb (migration erp_mail_ledger_json): PDF 거래원장을 AI가 읽은 결과. 엑셀 원장은 원본을 다시 읽으므로 비어 있음.
+-- 서버 함수 erp-photo v3: 사진과 함께 PDF(pdfs)도 받는다. mode "ledger" 는 거래원장을 거래 줄로 돌려준다. 권한은 erp_can.
+-- ============================================================
