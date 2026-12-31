@@ -205,9 +205,11 @@ function readBook(u8,fname,mail){
   const led=names.includes('발주원장');
   let wb;try{wb=XLSX.read(u8,{type:'array',sheets:led?['발주원장']:undefined})}catch(e){return{err:'엑셀을 열지 못했습니다: '+e.message}}
   const rows=XLSX.utils.sheet_to_json(wb.Sheets[led?'발주원장':wb.SheetNames[0]],{header:1,raw:true,defval:''});
-  let hi=-1;for(let i=0;i<Math.min(rows.length,12);i++){const k=rows[i].map(key);if(k.includes('품명')||k.includes('상품명')||k.includes('제품명')){hi=i;break}}
+  let hi=-1;for(let i=0;i<Math.min(rows.length,12);i++){const k=rows[i].map(key);if(k.includes('품명')||k.includes('상품명')||k.includes('제품명')||k.includes('식품명')||(k.includes('품목')&&k.includes('수량'))){hi=i;break}}
   if(hi<0)return{err:'머리글(품명·수량 등)을 찾지 못한 양식입니다'};
-  const H=rows[hi].map(key),col=(...n)=>{for(const x of n){const i=H.indexOf(x);if(i>=0)return i}return -1},body=rows.slice(hi+1);
+  /* 같은 프로그램이라도 머리글 이름이 조금씩 다르다: 식품명=상품명, 당초일자=당초납품일, 업체가=단가 */
+  const H0=rows[hi].map(key),AL={당초일자:'당초납품일',변경일자:'변경납품일',업체가:'단가'};if(!H0.some(x=>x==='품명'||x==='상품명'||x==='제품명'))AL.식품명='상품명';
+  const H=H0.map(x=>AL[x]||x),col=(...n)=>{for(const x of n){const i=H.indexOf(x);if(i>=0)return i}return -1},body=rows.slice(hi+1);
   const g=(r,i)=>i<0?'':r[i];
   const subjAg=clean((/\]\s*(.+?)\s*발주서/.exec(mail?.subject||'')||[])[1]||mail?.from||'');
   if(led){ /* 제조원이 보낸 월 마감 원장 */
@@ -217,16 +219,22 @@ function readBook(u8,fname,mail){
     const lines=body.filter(r=>clean(g(r,c.it))&&toN(g(r,c.q))).map(r=>({due:ymd(g(r,c.d)),to:clean(g(r,c.to)).replace(/^[`★*\s]+/,''),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),qty:toN(g(r,c.q)),price:toN(g(r,c.p)),amt:toN(g(r,c.a))}));
     const sup=clean((top.filter(x=>/^상\s*호\s*:/.test(x))[1]||'').replace(/^상\s*호\s*:/,''));
     return{kind:'ledger',fmt:'제조원 월 마감 원장',lines,statedAmt:ti>=0?toN(top[ti+1]):null,statedQty:qi>=0?toN(top[qi+1]):null,supplier:sup||mail?.from||'',title:clean(rows[0][0]),dc}}
+  if(H.includes('품목')&&H.includes('월')&&H.includes('일')){ /* 손으로 만든 주문서: 월·일이 따로 있고 연도가 없다. 주문서에 적힌 날짜(없으면 메일 받은 날)를 기준으로 연도를 붙인다 */
+    const isoRe=/^\d{4}-\d\d-\d\d$/,base=rows.slice(0,hi).flat().map(ymd).find(x=>isoRe.test(x))||(mail?.date?mail.date.toISOString().slice(0,10):new Date().toISOString().slice(0,10));
+    const c={mo:col('월'),dd:col('일'),it:col('품목'),u:col('단량','단위'),q:col('수량'),sc:col('발주처','납품처','학교명','학교'),m:col('비고')};
+    const due=r=>{const mo=toN(g(r,c.mo)),dd=toN(g(r,c.dd));if(!mo||!dd)return'';let y=+base.slice(0,4);if(+base.slice(5,7)-mo>=6)y++;return y+'-'+String(mo).padStart(2,'0')+'-'+String(dd).padStart(2,'0')};
+    const lines=body.filter(r=>clean(g(r,c.it))&&toN(g(r,c.q))!=null).map(r=>({agency:subjAg,due:due(r),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:'',qty:toN(g(r,c.q)),unit:clean(g(r,c.u)),price:null,maker:'',contract:'',memo:clean(g(r,c.m))}));
+    return{kind:'order',fmt:'엑셀 주문서',title:clean(rows[0][0]),lines}}
   if(H.includes('당초납품일')){ /* 두탑ERP 수정발주서 */
-    const t=clean(rows[0][0]),ag=(/^(.+?\))\(/.exec(t)||[])[1]||subjAg;
-    const c={d0:col('당초납품일'),d1:col('변경납품일'),it:col('상품명'),sp:col('식품설명'),sz:col('규격'),u:col('단위'),q0:col('변경전수량'),q1:col('변경후수량'),sc:col('납품처'),st:col('상태'),m:col('비고')};
-    const lines=body.filter(r=>clean(g(r,c.it))).map(r=>({agency:ag,due:ymd(g(r,c.d1)),due0:ymd(g(r,c.d0)),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:[clean(g(r,c.sp)),clean(g(r,c.sz))].filter(Boolean).join(' · '),qty:toN(g(r,c.q1)),qty0:toN(g(r,c.q0)),unit:clean(g(r,c.u)),price:null,maker:'',contract:'',memo:clean(g(r,c.m)),chg:clean(g(r,c.st))||'변경'}));
+    const t=clean(rows[0][0]),ag=clean((/^(.+?)\(\d{3}-\d{2}-\d{5}\)/.exec(t)||[])[1]||'')||subjAg;
+    const c={d0:col('당초납품일'),d1:col('변경납품일'),it:col('상품명'),sp:col('식품설명'),sz:col('규격'),u:col('단위'),q0:col('변경전수량'),q1:col('변경후수량'),sc:col('납품처','학교명','학교'),st:col('상태'),m:col('비고'),p:col('단가')};
+    const lines=body.filter(r=>clean(g(r,c.it))).map(r=>({agency:ag,due:ymd(g(r,c.d1)),due0:ymd(g(r,c.d0)),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:[clean(g(r,c.sp)),clean(g(r,c.sz))].filter(Boolean).join(' · '),qty:toN(g(r,c.q1)),qty0:toN(g(r,c.q0)),unit:clean(g(r,c.u)),price:toN(g(r,c.p)),maker:'',contract:'',memo:clean(g(r,c.m)),chg:clean(g(r,c.st))||'변경'}));
     return{kind:'change',fmt:'두탑ERP 수정발주서',title:t,lines}}
   if(H.includes('상품명')&&H.includes('일자')){ /* 두탑ERP 발주서 */
-    const t=clean(rows[0][0]),ag=(/^(.+?\))\(/.exec(t)||[])[1]||subjAg;
-    const c={d:col('일자'),it:col('상품명'),sp:col('식품설명'),sz:col('규격'),q:col('수량'),u:col('단위'),sc:col('납품처'),m:col('비고')};
-    const lines=body.filter(r=>clean(g(r,c.it))).map(r=>({agency:ag,due:ymd(g(r,c.d)),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:[clean(g(r,c.sp)),clean(g(r,c.sz))].filter(Boolean).join(' · '),qty:toN(g(r,c.q)),unit:clean(g(r,c.u)),price:null,maker:'',contract:'',memo:clean(g(r,c.m))}));
-    return{kind:'order',fmt:'두탑ERP 발주서',title:t,lines}}
+    const t=clean(rows[0][0]),ag=clean((/^(.+?)\(\d{3}-\d{2}-\d{5}\)/.exec(t)||[])[1]||'')||subjAg;
+    const c={d:col('일자'),it:col('상품명'),sp:col('식품설명'),sz:col('규격'),q:col('수량'),u:col('단위'),sc:col('납품처','학교명','학교'),m:col('비고'),p:col('단가')};
+    const lines=body.filter(r=>clean(g(r,c.it))&&toN(g(r,c.q))!=null).map(r=>({agency:ag,due:ymd(g(r,c.d)),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:[clean(g(r,c.sp)),clean(g(r,c.sz))].filter(Boolean).join(' · '),qty:toN(g(r,c.q)),unit:clean(g(r,c.u)),price:toN(g(r,c.p)),maker:'',contract:'',memo:clean(g(r,c.m))}));
+    return{kind:'order',fmt:H.includes('식품설명')?'두탑ERP 발주서':'엑셀 주문서',title:t,lines}}
   if(H.includes('품명')&&H.includes('납기일')){ /* 급식 발주 프로그램 엑셀 (자세한 양식 / 줄인 양식 모두) */
     const c={d:col('납기일'),it:col('품명'),sp:col('규격'),q:col('수량'),u:col('단위'),sc:col('학교'),p:col('단가'),mk:col('제조원'),ct:col('계약명'),m:col('비고'),m2:col('납품메모'),by:col('발주자'),or:col('원산지')};
     const lines=body.filter(r=>clean(g(r,c.it))).map(r=>({agency:clean(g(r,c.by))||subjAg,due:ymd(g(r,c.d)),school:clean(g(r,c.sc)),item:clean(g(r,c.it)),spec:clean(g(r,c.sp)),qty:toN(g(r,c.q)),unit:clean(g(r,c.u)),price:toN(g(r,c.p)),maker:clean(g(r,c.mk)),contract:clean(g(r,c.ct)),origin:clean(g(r,c.or)),memo:[clean(g(r,c.m)),clean(g(r,c.m2))].filter(Boolean).join(' / ')}));
