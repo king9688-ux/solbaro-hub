@@ -71,6 +71,18 @@ td input.num{text-align:right;width:90px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;z-index:9;max-width:90vw}
 .gate{max-width:520px;margin:60px auto;padding:26px;text-align:center}
 .imrow{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px}.imrow label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.imrow input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);min-width:0}@media(max-width:900px){.imrow{grid-template-columns:1fr}}
+.calh{margin:14px 2px 8px;font-size:15px}.calh .mute{font-size:13px;margin-left:6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .hd{font-size:12px;color:var(--mute);text-align:center;padding:2px 0}
+.cal .d{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 10px 12px;min-height:82px;overflow:hidden}
+.cal .d.none{border:0;background:transparent}
+.cal .d.off{background:transparent;border-style:dashed}.cal .d.off .dn{opacity:.55}
+.cal .dn{font-size:15px;font-weight:700}.cal .dn em{font-style:normal;font-weight:400;font-size:12px;color:var(--mute);margin-left:4px}
+.cal .sun .dn{color:#b4432f}.cal .sat .dn{color:#2f62a8}
+.cal .d b{display:block;text-align:right;font-size:16px;margin-top:6px;font-variant-numeric:tabular-nums}
+.cal .d small{display:block;text-align:right;font-size:12px;color:var(--mute)}
+.cal .d i{position:absolute;left:0;bottom:0;height:4px;background:var(--ink);opacity:.28}
+@media(max-width:760px){.cal{grid-template-columns:1fr;gap:4px}.cal .hd,.cal .d.none,.cal .d.off{display:none}.cal .d{min-height:0;display:grid;grid-template-columns:76px 1fr auto;align-items:baseline;gap:8px;padding:9px 12px 11px}.cal .d b{margin:0;order:3}.cal .d small{text-align:left;order:2}}
 .addrow{display:grid;grid-template-columns:130px 1fr 1.3fr 80px 70px 1fr auto;gap:6px;margin-top:10px}
 .addrow input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
 .sum{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -489,8 +501,16 @@ async function drawLed(){const ms=mails.filter(m=>m.kind==='ledger');if(!ms.leng
     const grp=f=>{const g={};d.lines.forEach(l=>{const k=f(l);g[k]=g[k]||{q:0,a:0,n:0};g[k].q+=l.qty;g[k].a+=(l.amt??0);g[k].n++});return Object.entries(g)};
     const net=d.dc?Math.round(a*(1-d.dc/100)):a,okA=d.statedAmt!=null&&Math.abs(d.statedAmt-net)<1,okQ=d.statedQty!=null&&Math.abs(d.statedQty-q)<0.01;
     const tb=(t,rows,first)=>`<div><h2>${t}</h2><div class="card"><div class="scroll" style="max-height:46vh"><table><tr><th>${first}</th><th class="n">줄</th><th class="n">수량${d.pdf?'':'(kg)'}</th><th class="n">금액</th></tr>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${num(v.q)}</td><td class="n">${won(v.a)}</td></tr>`).join('')}</table></div></div></div>`;
+    /* 날짜별: 달력 모양으로. 칸 아래 막대는 그 달에서 가장 큰 날 대비 금액 */
+    const cal=rows=>{const ok=rows.filter(([k])=>isD(k)),bad=rows.filter(([k])=>!isD(k)),mx=Math.max(1,...ok.map(([,v])=>v.a)),by={},W='일월화수목금토';ok.forEach(([k,v])=>(by[k.slice(0,7)]=by[k.slice(0,7)]||{})[k]=v);
+      return '<div><h2>날짜별</h2>'+Object.keys(by).sort().map(ym=>{const [y,mo]=ym.split('-').map(Number),first=new Date(Date.UTC(y,mo-1,1)).getUTCDay(),n=new Date(Date.UTC(y,mo,0)).getUTCDate(),vs=Object.values(by[ym]);let h='';
+        for(let i=0;i<first;i++)h+='<div class="d none"></div>';
+        for(let dd=1;dd<=n;dd++){const v=by[ym][ym+'-'+String(dd).padStart(2,'0')],w=(first+dd-1)%7,c=w===0?' sun':w===6?' sat':'';
+          h+=v?`<div class="d${c}"><span class="dn">${dd}<em>${W[w]}</em></span><b>${won(v.a)}</b><small>${v.n}줄 · ${num(v.q)}${d.pdf?'':'kg'}</small><i style="width:${Math.max(3,Math.min(100,Math.round(v.a/mx*100)))}%"></i></div>`:`<div class="d off${c}"><span class="dn">${dd}<em>${W[w]}</em></span></div>`}
+        return `<p class="calh"><b>${y}년 ${mo}월</b><span class="mute">거래 ${vs.length}일 · ${vs.reduce((s,v)=>s+v.n,0)}줄 · ${won(vs.reduce((s,v)=>s+v.a,0))}원</span></p><div class="cal">${[...W].map(x=>'<div class="hd">'+x+'</div>').join('')}${h}</div>`}).join('')
+        +(bad.length?'<p class="note">날짜가 적히지 않은 줄: '+bad.reduce((s,[,v])=>s+v.n,0)+'줄 · '+won(bad.reduce((s,[,v])=>s+v.a,0))+'원</p>':'')+(ok.length||bad.length?'':'<p class="mute">날짜별로 볼 줄이 없습니다.</p>')+'</div>'};
     return `<div class="sum"><div><b>${esc(d.supplier)}</b><span>${esc(d.title||'월 마감 원장')}</span></div><div><b>${d.lines.length}</b><span>읽은 줄</span></div><div><b>${num(q)}</b><span>${d.statedQty==null?'수량 합계 · 원장에 수량 합계는 없음':`수량 합계(kg) · 원장에 적힌 값 ${num(d.statedQty)} <span class="tag ${okQ?'ok':'warn'}">${okQ?'일치':'차이 '+num(q-d.statedQty)}</span>`}</span></div><div><b>${won(net)}</b><span>${d.dc?'줄 합계 '+won(a)+'에서 '+d.dc+'% 할인 · ':'금액 합계 · '}${d.statedAmt==null?'원장에 합계는 없음':`원장에 적힌 값 ${won(d.statedAmt)} <span class="tag ${okA?'ok':'warn'}">${okA?'일치':'차이 '+won(net-d.statedAmt)}</span>`}</span></div></div>${d.pdf?`<p class="note" style="margin:0 0 10px">PDF를 AI가 읽은 자료입니다. ${esc(d.memo||'')}</p>`:''}
-    <div class="grid2">${tb('품목별',grp(l=>l.item).sort((x,y)=>y[1].a-x[1].a),'품명')}${tb('납품처(대리점)별',grp(l=>l.to||l.school||'적히지 않음').sort((x,y)=>y[1].a-x[1].a),'납품처')}</div>${tb('날짜별',grp(l=>l.due).sort((x,y)=>x[0].localeCompare(y[0])).map(([k,v])=>[md(k),v]),'납기일')}`}).join('<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">')}
+    <div class="grid2">${tb('품목별',grp(l=>l.item).sort((x,y)=>y[1].a-x[1].a),'품명')}${tb('납품처(대리점)별',grp(l=>l.to||l.school||'적히지 않음').sort((x,y)=>y[1].a-x[1].a),'납품처')}</div>${cal(grp(l=>l.due))}`}).join('<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">')}
 
 /* ---------- 넣기·가져오기 ---------- */
 $$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+b.dataset.t));if(b.dataset.t==='led')drawLed()});
