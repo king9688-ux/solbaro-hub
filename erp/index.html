@@ -163,9 +163,9 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
 
   <section id="t-it" class="hide">
     <div class="bar"><input type="search" id="itQ" placeholder="품명·코드·규격 찾기"><select id="itCat"></select><select id="itMk"></select><select id="itSt"><option value="">모든 상태</option><option>발주가능</option><option>일시정지</option><option>발주불가</option></select>
-      <span class="sp"></span><span class="mute" id="itInfo"></span><button class="b sm" id="itAdd">품목 추가</button><button class="b sm" id="itUp">엑셀 올리기</button><button class="b sm" id="itXls">엑셀로 내려받기</button><input type="file" id="itFile" accept=".xls,.xlsx" class="hide"></div>
+      <span class="sp"></span><span class="mute" id="itInfo"></span><button class="b sm" id="itAllBtn">모두 펼치기</button><button class="b sm" id="itAdd">품목 추가</button><button class="b sm" id="itUp">엑셀 올리기</button><button class="b sm" id="itXls">엑셀로 내려받기</button><input type="file" id="itFile" accept=".xls,.xlsx" class="hide"></div>
     <div class="card"><div class="scroll"><table id="itTb"></table></div></div>
-    <p class="note">솔바로가 다루는 품목입니다. 코드는 쓰던 전산의 코드 그대로입니다. 쓰던 전산의 상품정보 엑셀을 ‘엑셀 올리기’로 넣으면 코드·품명·규격·단위·원산지·보관·매입처·발주마감·부가세·식품설명·상태와 단가만 골라 읽고, 같은 코드는 새로 만들지 않고 고칩니다. 품명에 마우스를 올리면 식품설명이 보입니다.</p>
+    <p class="note">솔바로가 다루는 품목을 업체(매입처)별로 묶어 보여 줍니다. 업체 이름을 누르면 그 업체의 품목이 펼쳐지고, 찾기에 품명이나 코드를 적으면 해당 품목만 펼쳐 보입니다. 코드는 쓰던 전산의 코드 그대로입니다. 쓰던 전산의 상품정보 엑셀을 ‘엑셀 올리기’로 넣으면 코드·품명·규격·단위·원산지·보관·매입처·발주마감·부가세·식품설명·상태와 단가만 골라 읽고, 같은 코드는 새로 만들지 않고 고칩니다. 품명에 마우스를 올리면 식품설명이 보입니다.</p>
   </section>
 
   <section id="t-pr" class="hide">
@@ -631,7 +631,7 @@ async function drawLed(){const ms=mails.filter(m=>m.kind==='ledger');if(!ms.leng
 const IF=[['code','코드',64],['name','품명',190],['spec','규격',140],['unit','단위',50],['origin','원산지',90],['storage','보관',60],['maker','매입처',120],['deadline','발주마감',110],['tax','부가세',56],['status','상태',84]];
 const IX=[['descr','식품설명'],['memo','상품메모'],['category','분류'],['shelf','소비기한'],['box_qty','박스입수']],STS=['발주가능','일시정지','발주불가'];
 const PF=[['cost','매입가'],['p_agency','대리점가'],['p_bidder','업체가'],['p_school','학교가']];
-const IT_MAX=300;let itEd=0;
+const IT_MAX=300;let itEd=0,itAll=false;const itOpen=new Set();
 const itNum=x=>{PF.forEach(([k])=>x[k]=x[k]==null?null:+x[k]);x.box_qty=x.box_qty==null?null:+x.box_qty;return x};
 const setOpt=(sel,first,vals)=>{const e=$(sel),k=e.value;e.innerHTML=`<option value="">${first}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');e.value=[...e.options].some(o=>o.value===k)?k:''};
 const uniq=f=>[...new Set(items.map(f).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
@@ -639,11 +639,14 @@ async function reloadItems(){try{items=(await all('erp_items','name')).map(itNum
 function drawIt(){$('#cIt').textContent=items.length||'';setOpt('#itCat','모든 분류',uniq(x=>x.category));setOpt('#itMk','모든 매입처',uniq(x=>x.maker));
   const q=$('#itQ').value.trim().toLowerCase(),c=$('#itCat').value,k=$('#itMk').value,st=$('#itSt').value;
   const L=items.filter(x=>(!c||x.category===c)&&(!k||x.maker===k)&&(!st||x.status===st)&&(!q||(x.name+' '+x.code+' '+x.spec).toLowerCase().includes(q)));
-  $('#itInfo').textContent=L.length+'개'+(L.length>IT_MAX?' (앞 '+IT_MAX+'개만 보임 · 찾기로 좁혀 주세요)':'');
+  /* 업체(매입처)별로 묶어 보여 준다. 찾기나 매입처를 고르면 모두 펼치고, 아니면 업체 이름을 눌러 펼친다 */
+  const G={};L.forEach(x=>(G[x.maker||'']=G[x.maker||'']||[]).push(x));const gk=Object.keys(G).sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b,'ko')),wide=!!(q||k)||gk.length<=3||itAll,isOpen=g=>wide||itOpen.has(g);
+  $('#itInfo').textContent=L.length+'개 · 업체 '+gk.filter(g=>g).length+'곳';$('#itAllBtn').textContent=itAll?'모두 접기':'모두 펼치기';
   const cell=(x,[f,,w])=>f==='status'?`<select data-if="status">${STS.map(v=>`<option${(x.status||'발주가능')===v?' selected':''}>${v}</option>`).join('')}</select>`:`<input data-if="${f}" value="${esc(x[f]??'')}"${f==='box_qty'?' class="num" inputmode="decimal"':''} style="min-width:${w}px"${f==='maker'?' list="mkDl2"':''}>`;
   const edRow=x=>`<tr data-id="${x.id||0}">${IF.map(f=>`<td>${cell(x,f)}</td>`).join('')}<td class="nw"><div class="acts" style="flex-wrap:nowrap"><button class="b sm pri" data-isv="1">저장</button><button class="b sm" data-icx="1">그만</button></div></td></tr>`;
   const row=x=>x.id===itEd?edRow(x):`<tr>${IF.map(([f])=>`<td${f==='name'?(x.descr?' title="'+esc(x.descr)+'"':''):' class="'+(f==='spec'?'spec':'nw')+'"'}>${f==='status'&&x.status&&x.status!=='발주가능'?`<span class="tag warn">${esc(x.status)}</span>`:esc(x[f]??'')}</td>`).join('')}<td class="nw"><div class="acts" style="flex-wrap:nowrap"><button class="b sm" data-ied="${x.id}">수정</button><button class="b sm" data-idl="${x.id}">삭제</button></div></td></tr>`;
-  $('#itTb').innerHTML='<tr>'+IF.map(f=>`<th${f[0]==='box_qty'?' class="n"':''}>${f[1]}</th>`).join('')+'<th></th></tr>'+(itEd===-1?edRow({status:'발주가능'}):'')+(L.slice(0,IT_MAX).map(row).join('')||(itEd===-1?'':'<tr><td colspan="11" class="mute">'+(items.length?'조건에 맞는 품목이 없습니다.':'아직 등록한 품목이 없습니다. ‘품목 추가’로 하나씩 넣거나 ‘엑셀 올리기’로 한꺼번에 넣어 주세요.')+'</td></tr>'));
+  $('#itTb').innerHTML='<tr>'+IF.map(f=>`<th${f[0]==='box_qty'?' class="n"':''}>${f[1]}</th>`).join('')+'<th></th></tr>'+(itEd===-1?edRow({status:'발주가능'}):'')+(gk.map(g=>{const a=G[g],ok=a.filter(x=>(x.status||'발주가능')==='발주가능').length,m=makers[g]||{};return `<tr class="pick" data-ig="${esc(g)}" style="background:rgba(19,36,46,.045)"><td colspan="11"><b>${isOpen(g)?'▾':'▸'} ${esc(g||'매입처 없음')}</b> <span class="mute">품목 ${a.length}개${ok<a.length?' · 발주가능 '+ok:''}${m.tel?' · '+esc(m.tel.split(' / ')[0].slice(0,30)):''}${m.send_how?' · 발주 '+esc(m.send_how):''}</span></td></tr>`+(isOpen(g)?a.map(row).join(''):'')}).join('')||(itEd===-1?'':'<tr><td colspan="11" class="mute">'+(items.length?'조건에 맞는 품목이 없습니다.':'아직 등록한 품목이 없습니다. ‘품목 추가’로 하나씩 넣거나 ‘엑셀 올리기’로 한꺼번에 넣어 주세요.')+'</td></tr>'));
+  $$('#itTb [data-ig]').forEach(r=>r.onclick=()=>{const g=r.dataset.ig;if(itAll){itAll=false;gk.forEach(x=>itOpen.add(x))}itOpen.has(g)?itOpen.delete(g):itOpen.add(g);drawIt()});
   $$('#itTb [data-ied]').forEach(b=>b.onclick=()=>{itEd=+b.dataset.ied;drawIt()});
   $$('#itTb [data-icx]').forEach(b=>b.onclick=()=>{itEd=0;drawIt()});
   $$('#itTb [data-isv]').forEach(b=>b.onclick=async()=>{const tr=b.closest('tr'),id=+tr.dataset.id,o={};tr.querySelectorAll('[data-if]').forEach(i=>o[i.dataset.if]=i.value.trim());
@@ -663,6 +666,7 @@ function drawPr(){setOpt('#prMk','모든 매입처',uniq(x=>x.maker));setOpt('#p
     const {error}=await sb.from('erp_items').update({[f]:v,price_at:today(),updated_at:new Date().toISOString()}).eq('id',x.id);if(error){i.value=x[f]==null?'':num(x[f]);return fail(error)}
     x[f]=v;x.price_at=today();i.value=v==null?'':num(v);tr.querySelector('[data-rate]').textContent=rate(x);tr.querySelector('[data-at]').textContent=md(x.price_at);toast(x.name+' '+PF.find(p=>p[0]===f)[1]+' 저장했습니다')})}
 ['#itQ','#prQ'].forEach((s,n)=>$(s).oninput=n?drawPr:drawIt);['#itCat','#itMk','#itSt'].forEach(s=>$(s).onchange=drawIt);['#prMk','#prCat','#prEmpty'].forEach(s=>$(s).onchange=drawPr);
+$('#itAllBtn').onclick=()=>{itAll=!itAll;if(!itAll)itOpen.clear();drawIt()};
 $('#itAdd').onclick=()=>{itEd=-1;drawIt();const i=$('#itTb [data-if=name]');if(i)i.focus()};
 /* 엑셀: 머리글 이름으로 칸을 찾는다. 쓰던 전산에서 내려받은 품목 목록과 단가표를 그대로 올릴 수 있고, 파일에 있는 칸만 바꾼다 */
 const ICOL={code:/^(코드|상품코드|품목코드|품번)$/,category:/^(분류|상품분류|품목분류|카테고리)$/,name:/^(품명|품목명|상품명|제품명)$/,spec:/^규격$/,unit:/^단위$/,origin:/^원산지$/,maker:/^(매입처|매입처명)$/,maker2:/^(제조원|제조사)$/,storage:/^(보관방법|보관)$/,deadline:/^발주마감$/,tax:/^부가세$/,descr:/^식품설명$/,memo:/^상품메모$/,shelf:/^(소비기한|유통기한)$/,box_qty:/^(박스입수|입수|입수량)$/,status:/^상태$/,cost:/^(0_현단가|0_매입가|매입가|매입단가)$/,p_agency:/^(4_현단가|4_대리점가|대리점가)$/,p_bidder:/^(2_현단가|2_업체가|업체가)$/,p_school:/^(1_현단가|1_학교가|학교가)$/};
