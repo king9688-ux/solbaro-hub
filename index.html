@@ -1298,6 +1298,7 @@ function odSugHide(){if(odSugEl)odSugEl.remove();odSugEl=null;odSugIn=null;odSug
 function odSugShow(inp){odSugHide();const ws=inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);if(!ws.length)return;
   const hit=t=>{t=t.toLowerCase();return ws.every(w=>t.includes(w))};
   let all=odGoods.filter(g=>hit(g.name+' '+g.spec)).concat(odItems.filter(x=>!odGName[x.item]&&!odGoods.some(g=>g.name===x.item)&&hit(x.item)).map(x=>({name:x.item,spec:'',unit:x.unit||'',code:''})));
+  if(!all.length){const nzz=v=>String(v||'').replace(/[\s\[\]()（）·.,\-_\/]/g,'').toLowerCase(),sub=(w,t)=>{let i=0;for(const c of t){if(c===w[i]&&++i===w.length)return true}return false},nw=ws.map(nzz).filter(Boolean);if(nw.length)all=odGoods.filter(g=>nw.every(w=>sub(w,nzz(g.name+g.spec))))}
   if(!all.length)return;const w0=ws[0];all.sort((a,b)=>(a.code?0:1)-(b.code?0:1)||(a.name.toLowerCase().startsWith(w0)?0:1)-(b.name.toLowerCase().startsWith(w0)?0:1)||a.name.localeCompare(b.name,'ko'));
   odSugL=all.slice(0,50);odSugIn=inp;const el=odSugEl=document.createElement('div');el.id='odSug';
   el.innerHTML=odSugL.map((g,i)=>`<div data-i="${i}"><b>${esc(g.name)}</b><span>${esc([g.spec,g.unit].filter(Boolean).join(' · ')||(g.code?'':'전에 주문한 품목'))}</span></div>`).join('')+(all.length>50?`<p>${all.length}개 가운데 50개만 보입니다. 글자를 더 적어 주세요.</p>`:'');
