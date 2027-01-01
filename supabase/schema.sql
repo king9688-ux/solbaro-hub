@@ -1041,5 +1041,5 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- hub_ai_log(at, kind report|erp|ledger, who, tok_in, tok_out): RLS 켬, 정책 없음(함수로만 쓴다).
 -- hub_ai_note(p_kind, p_in, p_out): ERP 화면이 AI를 부른 뒤 한 줄 남김 (erp_can).
 -- hub_dr_ai_save: 일일업무보고를 저장할 때 'report' 한 줄을 함께 남김.
--- hub_ai_usage(): 이번 달·오늘·지난달 횟수와 토큰 합계 (erp_can). 관리 화면 "이번 달 AI로 읽은 횟수"가 쓴다.
+-- hub_ai_usage(): 이번 달·오늘·지난달 횟수와 토큰 합계 (개발자 계정만, migration hub_ai_usage_dev_only). 관리 화면 "이번 달 AI로 읽은 횟수"가 쓴다.
 -- ============================================================
