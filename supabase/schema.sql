@@ -1082,3 +1082,5 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- 주문하기 품목 인식 (2027-01-01, migrations erp_goods_for_orders, erp_goods_list_json)
 -- erp_goods_list(p_org) → jsonb [{code,name,spec,unit}] : 발주가능 품목만. 단가·매입처는 내주지 않는다.
 -- erp_order_submit 은 줄마다 code 를 받아, 발주가능 품목이면 erp_lines.code 와 maker 를 함께 넣는다.
+
+-- 거래명세표 (2027-01-01, migration erp_cfg_biz): erp_cfg.biz jsonb 에 공급자(솔바로) 등록번호·상호·대표·주소·업태·종목·전화·팩스를 둔다.
