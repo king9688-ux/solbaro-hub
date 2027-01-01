@@ -295,7 +295,7 @@ async function processNew(){let n=0;for(const m of mails.filter(x=>x.status==='n
     try{const r=parse((m.raw_path.split('/').pop()||'mail.eml'),await rawOf(m));await putLines(r.rows,m.id);
       await sb.from('erp_mails').update({who:r.who,fmt:r.fmt,kind:r.kind,status:r.status,note:r.note,line_count:r.rows.length,sender:m.sender||r.sender}).eq('id',m.id);n++}
     catch(e){await sb.from('erp_mails').update({status:'check',note:'읽는 중 오류: '+String(e.message||e).slice(0,120)}).eq('id',m.id)}}
-  return n}
+  setTimeout(()=>aiAuto().then(dedupe),1500);return n}
 
 /* 수정발주서는 같은 대리점·당초 납품일·납품처·품명의 원래 줄을 찾아 수량을 바꿔 준다 */
 function applyChanges(){lines.forEach(l=>{delete l.changed;delete l.orig});
@@ -303,8 +303,8 @@ function applyChanges(){lines.forEach(l=>{delete l.changed;delete l.orig});
 const live=()=>lines.filter(l=>l.kind==='order'?!l.changed:true);
 const mk=l=>l.maker||imap[l.item]||'';
 const mkNames=()=>[...new Set([...Object.keys(makers),...lines.map(l=>l.maker),...Object.values(imap)].filter(Boolean))].sort();
-const ST={done:['ok','자동으로 읽음'],checked:['ok','사람이 확인함'],ledger:['','마감 자료'],new:['','읽는 중'],parsing:['','읽는 중']};
-const mailState=m=>m.source==='hub'&&m.status==='done'?['ok','대리점 직접 주문']:ST[m.status]||['warn',m.note||'사람이 확인'];
+const ST={done:['ok','자동으로 읽음'],checked:['ok','사람이 확인함'],ledger:['','마감 자료'],new:['','읽는 중'],parsing:['','읽는 중'],dup:['','중복 · 합침']};
+const mailState=m=>m.source==='hub'&&m.status==='done'?['ok','대리점 직접 주문']:m.status==='done'&&/^AI/.test(m.fmt||'')?[m.note?'warn':'ok',m.note?'AI가 읽음 · 확인 필요':'AI가 읽음']:ST[m.status]||['warn',(m.note||'사람이 확인').split(' — ')[0]];
 const dt=d=>d?new Date(d).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'';
 const md=s=>isD(s)?(+s.slice(5,7))+'/'+(+s.slice(8))+' ('+'일월화수목금토'[new Date(s+'T00:00:00').getDay()]+')':(s||'');
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
@@ -323,6 +323,7 @@ const lineTb=(ls,cols)=>'<table><tr>'+cols.map(c=>`<th class="${c[2]||''}">${c[0
 const qtyCell=l=>l.kind==='change'?`<span class="chg">${num(l.qty0)} → ${num(l.qty)}</span>`:num(l.qty);
 function drawMail(){const m=mails.find(x=>x.id===selMail),e=$('#mailDet');if(!m)return;const ls=lines.filter(l=>l.mail_id===m.id);
   let h=`<h3>${esc(m.who||m.sender)}</h3><p class="mute" style="margin:0 0 8px">${esc(m.subject)}</p><p class="note" style="margin:0 0 8px">${m.source==='hub'?'대리점이 소통센터에서 직접 넣은 주문'+(m.sender?' ('+esc(m.sender)+')':'')+(m.note?' · 전한 말: '+esc(m.note):''):m.source==='imap'?'메일함에서 자동으로 가져옴':m.source==='photo'?'직접 넣은 사진':'직접 넣은 파일'} · ${esc(m.fmt||'양식 모름')}</p>`;
+  if(m.note&&(m.status==='dup'||m.status==='done'&&/^AI/.test(m.fmt||'')))h+='<p class="note"><span class="tag warn">'+(m.status==='dup'?'중복 메일':'AI가 남긴 확인 사항')+'</span> '+esc(m.note)+'</p>';
   if(m.status==='ledger')h+=`<p class="note">제조원이 보낸 마감 자료입니다. ‘제조원 마감 대조’에서 봅니다.</p>`;
   if(ls.length)h+='<div class="scroll" style="max-height:44vh;border:1px solid var(--line);border-radius:8px">'+lineTb(ls,[['납기일',l=>md(l.due),'nw'],['납품처·학교',l=>esc(l.school)],['품명',l=>esc(l.item)],['수량',l=>qtyCell(l)+' '+esc(l.unit),'n'],['제조원',l=>esc(mk(l))||'<span class="mute">미기재</span>']])+'</div>';
   if(m.status==='check'||m.status==='checked'){h+=`<p style="margin:10px 0 4px"><span class="tag ${m.status==='check'?'warn':'ok'}">${esc(m.status==='check'?(m.note||'사람이 확인'):'사람이 확인함')}</span></p><div id="mailImg" class="note">원본을 불러오는 중…</div><div class="acts" style="margin:10px 0;align-items:center"><button class="b pri" id="aiGo">${draft[m.id]?'다시 읽기':'사진·PDF 읽기'}</button><span class="mute" style="font-size:13px">사진이나 PDF 첨부를 AI가 읽어 주문 줄로 옮깁니다. 저장하기 전에 확인하고 고칠 수 있습니다.</span></div><div id="aiBox"></div>
@@ -358,6 +359,49 @@ async function ledRead(m,r0){const b=$('#ledGo');b.disabled=true;b.textContent='
       delete ledCache[m.id];await load();draw();$$('#tabs button').find(x=>x.dataset.t==='led').click();toast('‘제조원 마감 대조’에 넣었습니다')}}
   catch(e){toast('읽지 못했습니다: '+(e.message||e))}
   if($('#ledGo')){$('#ledGo').disabled=false;$('#ledGo').textContent='거래원장으로 다시 읽기'}}
+/* 본문에 글로 적어 보낸 주문과 PDF 첨부는 누르지 않아도 AI가 읽어 넣는다. 두 사람이 열어도 한 번만 읽게 먼저 표시를 바꾼다 */
+let aiBusy=false;
+async function aiAuto(){if(aiBusy)return;aiBusy=true;let n=0;
+  try{const {data:c}=await sb.from('erp_mails').select('*').eq('status','check').in('note',['읽을 첨부가 없음','PDF로 온 자료']).not('raw_path','is',null).order('id').limit(8);
+    for(const m of c||[]){const {data:got}=await sb.from('erp_mails').update({note:'AI가 읽는 중'}).eq('id',m.id).eq('status','check').eq('note',m.note).select('id');if(!got||!got.length)continue;
+      let up;
+      try{const r=await imgsOf(m),txt=(r.text||'').trim(),src=r.pdfs.length?'PDF':'본문';
+        if(!r.pdfs.length&&txt.length<15)up={note:'읽을 내용이 없음'};
+        else if(r.pdfs.some(p=>p.bytes.length>9e6))up={note:'PDF가 너무 큼 — 9MB까지 읽을 수 있습니다'};
+        else{const pdfs=r.pdfs.slice(0,3).map(p=>btoa(u2b(p.bytes))),hint={subject:(m.subject||'')+(r.pdfs.length?' / 첨부: '+r.pdfs.map(p=>p.name).join(', '):''),who:m.who,today:today(),makers:mkNames()};
+          const call=async mode=>{const {data,error}=await sb.functions.invoke('erp-photo',{body:{mode,pdfs,text:txt.slice(0,3000),hint}});if(error)throw error;if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');return data};
+          const d=await call('order'),rows=d.lines.filter(l=>l.qty!=null),miss=d.lines.length-rows.length;
+          if(rows.length){const ag=d.agency||m.who||'';
+            await putLines(rows.map(l=>({kind:'order',agency:ag,due:l.due,school:l.school,item:l.item,spec:l.spec,qty:l.qty,unit:l.unit,maker:l.maker,memo:('AI가 읽음'+(l.note?' · '+l.note:'')).slice(0,200)})),m.id);
+            up={who:ag,kind:'order',status:'done',fmt:'AI가 읽음 ('+src+')',line_count:rows.length,note:[miss?'수량을 못 읽어 넣지 않은 줄 '+miss+'개':'',d.note,...d.lines.filter(l=>l.note).map(l=>l.item+': '+l.note)].filter(Boolean).join(' / ').slice(0,500)}}
+          else{let L=null;if(r.pdfs.length){try{L=await call('ledger')}catch(e){}}
+            if(L&&L.is_ledger&&L.lines.length){const memo=[L.period?'거래기간 '+L.period:'',L.prev_balance!=null?'전잔액 '+won(L.prev_balance)+'원':'',L.balance!=null?'현잔액 '+won(L.balance)+'원':'',L.note].filter(Boolean).join(' · ');
+              up={kind:'ledger',status:'ledger',who:L.supplier||m.who||'',fmt:'거래원장 PDF',note:'',ledger:{pdf:true,supplier:L.supplier||m.who||'',title:L.title||'거래원장',lines:L.lines,statedAmt:L.stated_amt,statedQty:L.stated_qty,dc:0,memo}};delete ledCache[m.id]}
+            else up={fmt:'AI가 읽음 ('+src+')',note:'주문 줄 없음 — '+(d.note||'주문으로 보이는 내용이 없습니다').slice(0,400)}}}}
+      catch(e){up={note:'AI가 읽지 못함 — '+String(e.message||e).slice(0,150)}}
+      await sb.from('erp_mails').update(up).eq('id',m.id);n++}}
+  catch(e){}
+  aiBusy=false;if(n){await load();draw();toast('AI가 메일 '+n+'통을 읽어 넣었습니다. 확인해 주세요')}}
+/* 같은 내용의 메일이 두 통 넘게 오면 한 통만 남긴다. 이미 제조원 발주에 들어간 줄이 있는 쪽을 남기고, 없으면 먼저 온 쪽을 남긴다 */
+let ddBusy=false;
+async function dedupe(){if(ddBusy||aiBusy)return;ddBusy=true;let n=0;
+  try{await load();const by={},sig=m=>{const ls=lines.filter(l=>l.mail_id===m.id);if(!ls.length)return'';return JSON.stringify(ls.map(l=>[l.kind,l.agency,l.due,l.due0,l.school,l.item,l.spec,l.qty,l.unit].join('\u0001')).sort())};
+    mails.filter(m=>m.source!=='hub'&&(m.status==='done'||m.status==='checked')).forEach(m=>{const k=sig(m);if(k)(by['o'+k]=by['o'+k]||[]).push(m)});
+    mails.filter(m=>m.status==='ledger').forEach(m=>{const d=m.ledger||ledCache[m.id];if(d&&d.lines&&d.lines.length)(by['l'+[d.supplier,d.lines.length,d.statedAmt,d.lines.reduce((s,l)=>s+(l.amt??0),0)].join('|')]=by['l'+[d.supplier,d.lines.length,d.statedAmt,d.lines.reduce((s,l)=>s+(l.amt??0),0)].join('|')]||[]).push(m)});
+    for(const g of Object.values(by)){if(g.length<2)continue;g.sort((a,b)=>a.id-b.id);const po=m=>lines.some(l=>l.mail_id===m.id&&l.po_id),keep=g.find(po)||g[0];
+      for(const m of g){if(m===keep||po(m))continue;const note='중복 — 같은 내용의 메일이 이미 있어 한 통으로 합쳤습니다. 남긴 메일: '+dt(keep.received_at||keep.created_at)+' '+(keep.subject||'').slice(0,60);
+        if(m.status==='ledger'){const {error}=await sb.from('erp_mails').update({status:'dup',kind:'',note}).eq('id',m.id);if(error)continue;delete ledCache[m.id]}
+        else{const {error}=await sb.from('erp_lines').delete().eq('mail_id',m.id).is('po_id',null);if(error)continue;await sb.from('erp_mails').update({status:'dup',line_count:0,note}).eq('id',m.id)}n++}}}
+  catch(e){}
+  ddBusy=false;if(n){await load();draw();toast('같은 내용의 메일 '+n+'통을 한 통으로 합쳤습니다')}}
+/* 읽다가 창이 닫혀 '읽는 중'에 멈춘 메일은 3분 넘게 그대로면 처음부터 다시 읽는다 */
+const stuck={};
+async function unstick(){const {data:c}=await sb.from('erp_mails').select('id,note').or('status.eq.parsing,and(status.eq.check,note.eq.AI가 읽는 중)');const now=Date.now(),ids=(c||[]).map(x=>x.id);Object.keys(stuck).forEach(k=>{if(!ids.includes(+k))delete stuck[k]});let n=0;
+  for(const x of c||[]){if(!stuck[x.id]){stuck[x.id]=now;continue}if(now-stuck[x.id]<180000||aiBusy)continue;delete stuck[x.id];
+    if(x.note==='AI가 읽는 중'){await sb.from('erp_lines').delete().eq('mail_id',x.id);await sb.from('erp_mails').update({note:'읽을 첨부가 없음',line_count:0}).eq('id',x.id).eq('note','AI가 읽는 중');imgCache[x.id]&&0}
+    else{await sb.from('erp_lines').delete().eq('mail_id',x.id);await sb.from('erp_mails').update({status:'new'}).eq('id',x.id).eq('status','parsing')}n++}
+  if(n){await load();if(await processNew())await load();draw()}}
+setInterval(()=>{if(document.hidden)return;unstick().catch(()=>{}).then(aiAuto).then(dedupe)},90000);
 async function imgsOf(m){if(imgCache[m.id])return imgCache[m.id];const u=await rawOf(m);let r={imgs:[],text:'',pdfs:[]};const pd=(name,bytes)=>({name,bytes,url:URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))});
   if(/\.eml$/i.test(m.raw_path)){const e=readEml(u);r={imgs:e.imgs,text:e.bodyText||'',pdfs:e.atts.filter(a=>isPdf(a.name)).map(a=>pd(a.name,a.bytes))}}
   else if(isPdf(m.raw_path))r={imgs:[],text:'',pdfs:[pd(m.subject||'첨부.pdf',u)]}
