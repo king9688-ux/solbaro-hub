@@ -1086,3 +1086,5 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- 거래명세표 (2027-01-01, migration erp_cfg_biz): erp_cfg.biz jsonb 에 공급자(솔바로) 등록번호·상호·대표·주소·업태·종목·전화·팩스를 둔다.
 
 -- erp_goods_list: 주문하기 화면에 원산지·보관도 보이도록 origin, storage 를 함께 준다 (값·매입처는 여전히 주지 않음)
+
+-- migration erp_items_partner_price: erp_items + p_partner(제휴출고가). 품목 등록 화면은 쓰던 전산의 상품정보 엑셀과 같은 칸 순서로 모두 보여 준다
