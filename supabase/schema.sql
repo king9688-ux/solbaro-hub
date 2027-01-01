@@ -1074,3 +1074,7 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- erp_mails(source='board', msg_key='board:<요청 번호>') 와 erp_lines(kind='change', due=바뀐 날, due0=원래 납품일, qty/qty0, memo='현황보드 #번호 …') 를 넣는다.
 -- ERP 화면이 같은 납품일에서 대리점·품목이 맞는 주문 줄이 하나뿐이면 그 줄을 바꿔 보여 주고, 아니면 '원래 발주 못 찾음'으로 올린다.
 -- ============================================================
+-- 업무보드 '전산(ERP) 반영 완료' 체크도 같은 길로 넘긴다 (migration hub_board_erp_to_erp, _fix).
+-- hub_board(주문변경 · 수량변경/날짜변경)의 erp 가 true 로 바뀌면 트리거 hub_board_to_erp 가 erp_put_change() 를 부른다.
+-- 요청에 이어진 업무는 그 요청 내용으로(msg_key 'board:<요청 번호>'), 직접 적은 업무는 메모의 "[업체] A → B" 를 읽어('wb:<업무 번호>') 넣는다.
+-- 체크를 풀면 아직 제조원 발주에 안 들어간 변경 줄은 지운다. hub_ticket_to_erp 도 erp_put_change() 를 쓰고 업체 종류를 가리지 않는다.
