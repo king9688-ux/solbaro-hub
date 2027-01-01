@@ -1078,3 +1078,7 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- hub_board(주문변경 · 수량변경/날짜변경)의 erp 가 true 로 바뀌면 트리거 hub_board_to_erp 가 erp_put_change() 를 부른다.
 -- 요청에 이어진 업무는 그 요청 내용으로(msg_key 'board:<요청 번호>'), 직접 적은 업무는 메모의 "[업체] A → B" 를 읽어('wb:<업무 번호>') 넣는다.
 -- 체크를 풀면 아직 제조원 발주에 안 들어간 변경 줄은 지운다. hub_ticket_to_erp 도 erp_put_change() 를 쓰고 업체 종류를 가리지 않는다.
+
+-- 주문하기 품목 인식 (2027-01-01, migrations erp_goods_for_orders, erp_goods_list_json)
+-- erp_goods_list(p_org) → jsonb [{code,name,spec,unit}] : 발주가능 품목만. 단가·매입처는 내주지 않는다.
+-- erp_order_submit 은 줄마다 code 를 받아, 발주가능 품목이면 erp_lines.code 와 maker 를 함께 넣는다.
