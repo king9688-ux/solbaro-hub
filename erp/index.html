@@ -151,6 +151,7 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
 
   <section id="t-mk" class="hide">
     <h2 style="margin-top:0">아직 발주하지 않은 주문</h2>
+    <div class="bar"><label class="mute" style="font-size:13px">납기일 <input type="date" id="mkFrom" aria-label="납기일 시작"></label><span class="mute">~</span><input type="date" id="mkTo" aria-label="납기일 끝"><button class="b sm" id="mkDayAll">모든 날짜</button><span class="mute" id="mkDayInfo" style="font-size:13px"></span></div>
     <div id="mkList"></div>
     <h2>만든 발주서</h2>
     <div class="card"><div class="scroll"><table id="poTb"></table></div></div>
@@ -539,8 +540,12 @@ $('#ordXls').onclick=()=>{if(!ordL.length)return toast('내려받을 줄이 없�
 ['#fAg','#fMk','#fDay'].forEach(s=>$(s).onchange=drawOrd);$('#fQ').oninput=drawOrd;
 
 /* ---------- 제조원별 발주 ---------- */
-function drawMk(){const L=live().filter(l=>!l.po_id),g={};L.forEach(l=>(g[mk(l)]=g[mk(l)]||[]).push(l));
-  const ks=Object.keys(g).sort((a,b)=>(a===''?1:0)-(b===''?1:0)||g[b].length-g[a].length);$('#cMk').textContent=L.length||'';
+function drawMk(){const A=live().filter(l=>!l.po_id),g={};$('#cMk').textContent=A.length||'';
+  /* 달력으로 납기일을 고르면 그 날짜 주문만 보이고, 발주서도 그 줄로만 만든다. 하루만 보려면 앞 칸만 고른다 */
+  const f=$('#mkFrom').value,t=$('#mkTo').value||f,on=!!(f||t),L=on?A.filter(l=>l.due&&(!f||l.due>=f)&&(!t||l.due<=t)):A;
+  $('#mkDayInfo').textContent=on?(f&&t&&f!==t?md(f)+' ~ '+md(t):md(f||t))+' 납기 '+L.length+'줄 (전체 '+A.length+'줄)':'';$('#mkDayAll').classList.toggle('hide',!on);
+  L.forEach(l=>(g[mk(l)]=g[mk(l)]||[]).push(l));
+  const ks=Object.keys(g).sort((a,b)=>(a===''?1:0)-(b===''?1:0)||g[b].length-g[a].length);
   $('#mkList').innerHTML=ks.map(k=>{const ls=g[k].sort((x,y)=>(x.due||'').localeCompare(y.due||'')||x.item.localeCompare(y.item)),days=[...new Set(ls.map(l=>l.due).filter(Boolean))];
     if(!k){const it={};ls.forEach(l=>it[l.item]=(it[l.item]||0)+1);
       return `<details class="card maker" open><summary><b>제조원 미기재</b><span class="mute">${ls.length}줄</span><span class="tag warn">품목마다 제조원을 골라 주세요. 한 번 고르면 다음부터 자동으로 붙습니다</span></summary>
@@ -549,7 +554,7 @@ function drawMk(){const L=live().filter(l=>!l.po_id),g={};L.forEach(l=>(g[mk(l)]
     const top=Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([n,q])=>esc(n.split('|')[0])+' '+num(q)+esc(n.split('|')[1])).join(', ');
     return `<details class="card maker"><summary><b>${esc(k)}</b><span class="mute">${ls.length}줄 · 납기 ${md(days[0])}${days.length>1?' ~ '+md(days[days.length-1]):''}</span><span class="mute" style="flex-basis:100%;font-size:13px">${top}${Object.keys(it).length>4?' 외 '+(Object.keys(it).length-4)+'품목':''}</span></summary>
       <div style="padding:10px 14px;border-bottom:1px solid var(--line)"><button class="b pri" data-po="${esc(k)}">이 ${ls.length}줄로 발주서 만들기</button></div>
-      <div class="scroll" style="max-height:48vh">${lineTb(ls,[['납기일',l=>md(l.due),'nw'],['납품처(대리점)',l=>esc(l.agency),'nw'],['학교',l=>esc(l.school)],['품명',l=>esc(l.item)],['코드',l=>itOf(l)?`<b>${esc(itOf(l).code)}</b>`:'<span class="mute">-</span>','nw'],['솔바로 품목',l=>esc(itOf(l)?.name||'')||'<span class="mute">-</span>','spec'],['규격·설명',l=>esc(l.spec),'spec'],['수량',qtyCell,'n'],['단위',l=>esc(l.unit),'nw']])}</div></details>`}).join('')||'<p class="mute">발주할 주문이 없습니다.</p>';
+      <div class="scroll" style="max-height:48vh">${lineTb(ls,[['납기일',l=>md(l.due),'nw'],['납품처(대리점)',l=>esc(l.agency),'nw'],['학교',l=>esc(l.school)],['품명',l=>esc(l.item)],['코드',l=>itOf(l)?`<b>${esc(itOf(l).code)}</b>`:'<span class="mute">-</span>','nw'],['솔바로 품목',l=>esc(itOf(l)?.name||'')||'<span class="mute">-</span>','spec'],['규격·설명',l=>esc(l.spec),'spec'],['수량',qtyCell,'n'],['단위',l=>esc(l.unit),'nw']])}</div></details>`}).join('')||'<p class="mute">'+(on?'고른 날짜에 발주할 주문이 없습니다.':'발주할 주문이 없습니다.')+'</p>';
   $$('#mkList [data-po]').forEach(b=>b.onclick=()=>makePo(b.dataset.po,g[b.dataset.po]));
   $$('#mkList [data-im]').forEach(s=>s.onchange=async()=>{let v=s.value;if(v==='+')v=(prompt('제조원 이름을 적어 주세요')||'').trim();if(!v){s.value='';return}
     const {error}=await sb.from('erp_item_maker').upsert({item:s.dataset.im,maker:v});if(error)return fail(error);imap[s.dataset.im]=v;draw();toast(s.dataset.im+' → '+v)});
@@ -748,6 +753,8 @@ document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.ef==
 document.addEventListener('keydown',e=>{if(!sgEl||e.target!==sgIn||e.isComposing)return;if(e.key==='ArrowDown'){e.preventDefault();sgMove(1)}else if(e.key==='ArrowUp'){e.preventDefault();sgMove(-1)}else if(e.key==='Enter'&&sgI>=0){e.preventDefault();sgPick(sgI)}else if(e.key==='Escape')sgHide()});
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.ef==='code'&&e.target.value.trim()&&!itByCode[(/^\s*(\S+)/.exec(e.target.value)||[])[1]])sgShow(e.target)});
 document.addEventListener('focusout',e=>{if(e.target===sgIn)setTimeout(()=>{if(sgIn===e.target)sgHide()},150)});
+
+$('#mkFrom').onchange=()=>{const f=$('#mkFrom').value,t=$('#mkTo');if(f&&t.value&&t.value<f)t.value='';drawMk()};$('#mkTo').onchange=()=>{const f=$('#mkFrom'),t=$('#mkTo').value;if(t&&f.value&&f.value>t)f.value=t;drawMk()};$('#mkDayAll').onclick=()=>{$('#mkFrom').value='';$('#mkTo').value='';drawMk()};
 
 /* 탭 묶음(발주, 품목·단가): 묶음 안의 탭이 열려 있으면 머리 단추에 그 이름을 보여 준다 */
 const tabShut=x=>$$('#tabs .grp').forEach(g=>{if(g!==x){g.querySelector('.gm').classList.add('hide');g.querySelector('.gh').setAttribute('aria-expanded','false')}});
