@@ -1051,3 +1051,11 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- RLS: erp_can() 인 계정만 읽고 씀. ERP 화면의 "품목 등록", "단가 관리"가 쓴다.
 -- 서버 함수 erp-photo v4: 학교와 함께 적힌 업체는 입찰업체(bidder)로 돌려준다.
 -- ============================================================
+
+-- ============================================================
+-- ERP 매입처·상품정보 연결 (2027-01-01, migration erp_items_link)
+-- erp_makers + full_name, owner, biz_no, addr, send_how, src_name(쓰던 전산의 관리상호)
+-- erp_items  + deadline(발주마감), tax(부가세), descr(식품설명); code 는 쓰던 전산 코드 그대로(빈 값 말고는 겹칠 수 없음)
+-- erp_lines  + code : 주문 줄에 이어 둔 솔바로 품목 코드
+-- 자료: 매입처 155곳(+상품에만 있던 8곳), 상품 1,988개를 ERP 화면의 엑셀 올리기로 넣음
+-- ============================================================
