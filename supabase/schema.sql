@@ -1043,3 +1043,11 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- hub_dr_ai_save: 일일업무보고를 저장할 때 'report' 한 줄을 함께 남김.
 -- hub_ai_usage(): 이번 달·오늘·지난달 횟수와 토큰 합계 (개발자 계정만, migration hub_ai_usage_dev_only). 관리 화면 "이번 달 AI로 읽은 횟수"가 쓴다.
 -- ============================================================
+
+-- ============================================================
+-- ERP 품목 등록·단가 관리 (2027-01-01, migration erp_items)
+-- erp_items(code, category, name, spec, unit, origin, maker, storage, shelf, box_qty, status,
+--           cost 매입가, p_agency 대리점가, p_bidder 업체가, p_school 학교가, price_at, memo)
+-- RLS: erp_can() 인 계정만 읽고 씀. ERP 화면의 "품목 등록", "단가 관리"가 쓴다.
+-- 서버 함수 erp-photo v4: 학교와 함께 적힌 업체는 입찰업체(bidder)로 돌려준다.
+-- ============================================================

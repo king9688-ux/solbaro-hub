@@ -107,6 +107,8 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
     <button data-t="mk">제조원별 발주<small id="cMk"></small></button>
     <button data-t="st">재고·발주 제안</button>
     <button data-t="mi">제조원 정보</button>
+    <button data-t="it">품목 등록<small id="cIt"></small></button>
+    <button data-t="pr">단가 관리</button>
     <button data-t="led">제조원 마감 대조<small id="cLed"></small></button>
   </nav>
 
@@ -157,6 +159,21 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
     <div class="bar"><span class="mute">발주서를 보낼 메일·팩스와 준비 기간을 적어 둡니다. 적으면 바로 저장됩니다.</span><span class="sp"></span><button class="b" id="miUp">업체·품목 엑셀 올리기</button><input type="file" id="miFile" accept=".xls,.xlsx" class="hide"><button class="b" id="miAdd">제조원 추가</button></div>
     <div class="card"><div class="scroll"><table id="miTb"></table></div></div>
   </section>
+
+  <section id="t-it" class="hide">
+    <div class="bar"><input type="search" id="itQ" placeholder="품명·코드·규격 찾기"><select id="itCat"></select><select id="itMk"></select><select id="itSt"><option value="">모든 상태</option><option>발주가능</option><option>일시정지</option><option>단종</option></select>
+      <span class="sp"></span><span class="mute" id="itInfo"></span><button class="b sm" id="itAdd">품목 추가</button><button class="b sm" id="itUp">엑셀 올리기</button><button class="b sm" id="itXls">엑셀로 내려받기</button><input type="file" id="itFile" accept=".xls,.xlsx" class="hide"></div>
+    <div class="card"><div class="scroll"><table id="itTb"></table></div></div>
+    <p class="note">솔바로가 다루는 품목입니다. 쓰던 전산의 품목 목록을 엑셀로 내려받아 ‘엑셀 올리기’로 넣으면 코드·품명·규격·단위·원산지·매입처·보관방법·소비기한·박스입수·상태 칸만 골라 읽습니다. 같은 코드(코드가 없으면 같은 품명)는 새로 만들지 않고 고칩니다.</p>
+  </section>
+
+  <section id="t-pr" class="hide">
+    <div class="bar"><input type="search" id="prQ" placeholder="품명·코드·규격 찾기"><select id="prMk"></select><select id="prCat"></select><label class="mute" style="font-size:13px"><input type="checkbox" id="prEmpty"> 단가가 빈 품목만</label>
+      <span class="sp"></span><span class="mute" id="prInfo"></span><button class="b sm" id="prUp">엑셀 올리기</button><button class="b sm" id="prXls">엑셀로 내려받기</button></div>
+    <div class="card"><div class="scroll"><table id="prTb"></table></div></div>
+    <p class="note">품목마다 매입가(제조원에서 사는 값)·대리점가·업체가(입찰업체)·학교가를 적습니다. 칸에 적으면 바로 저장되고 바꾼 날이 남습니다. 쓰던 전산의 단가표 엑셀(0_현단가·4_현단가·2_현단가·1_현단가)도 그대로 올릴 수 있습니다. 이 화면은 관리자와 개발자 계정만 볼 수 있습니다.</p>
+  </section>
+
 
   <section id="t-led" class="hide"><div id="ledBox"><p class="mute">마감 자료가 없습니다.</p></div></section>
 </main>
@@ -266,7 +283,7 @@ const fail=(e,w)=>{console.error(w,e);toast((w||'저장')+'하지 못했습니�
 async function all(t,ord){let out=[],from=0;for(;;){const {data,error}=await sb.from(t).select('*').order(ord).range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 async function load(){const [m,l,mk,im,st,po,c]=await Promise.all([all('erp_mails','id'),all('erp_lines','id'),all('erp_makers','name'),all('erp_item_maker','item'),all('erp_stock','item'),all('erp_po','id'),sb.from('erp_cfg').select('*').eq('id',1).maybeSingle()]);
   mails=m.sort((a,b)=>new Date(b.received_at||b.created_at)-new Date(a.received_at||a.created_at));lines=l.map(x=>({...x,qty:x.qty==null?null:+x.qty,qty0:x.qty0==null?null:+x.qty0,price:x.price==null?null:+x.price}));
-  makers={};mk.forEach(x=>makers[x.name]=x);imap={};im.forEach(x=>imap[x.item]=x.maker);stock={};st.forEach(x=>stock[x.item+'|'+x.unit]={...x,stock:+x.stock,safety:+x.safety});pos=po.reverse();cfg=c.data||{}}
+  makers={};mk.forEach(x=>makers[x.name]=x);imap={};im.forEach(x=>imap[x.item]=x.maker);stock={};st.forEach(x=>stock[x.item+'|'+x.unit]={...x,stock:+x.stock,safety:+x.safety});pos=po.reverse();cfg=c.data||{};try{items=(await all('erp_items','name')).map(itNum)}catch(e){items=[]}itMk={};items.forEach(x=>{if(x.maker&&!itMk[x.name])itMk[x.name]=x.maker})}
 const sha=async u=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',u))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const isD=s=>/^\d{4}-\d\d-\d\d$/.test(s||'');
 
@@ -303,7 +320,8 @@ async function processNew(){let n=0;for(const m of mails.filter(x=>x.status==='n
 function applyChanges(){lines.forEach(l=>{delete l.changed;delete l.orig});
   lines.filter(l=>l.kind==='change').forEach(c=>{const o=lines.find(l=>l.kind==='order'&&!l.changed&&l.agency===c.agency&&l.due===c.due0&&l.school===c.school&&l.item===c.item);if(o){o.changed=c;c.orig=o}})}
 const live=()=>lines.filter(l=>l.kind==='order'?!l.changed:true);
-const mk=l=>l.maker||imap[l.item]||'';
+let items=[],itMk={};
+const mk=l=>l.maker||imap[l.item]||itMk[l.item]||'';
 const mkNames=()=>[...new Set([...Object.keys(makers),...lines.map(l=>l.maker),...Object.values(imap)].filter(Boolean))].sort();
 const ST={done:['ok','자동으로 읽음'],checked:['ok','사람이 확인함'],ledger:['','마감 자료'],new:['','읽는 중'],parsing:['','읽는 중'],dup:['','중복 · 합침']};
 const mailState=m=>m.source==='hub'&&m.status==='done'?['ok','대리점 직접 주문']:m.status==='done'&&/^AI/.test(m.fmt||'')?[m.note?'warn':'ok',m.note?'AI가 읽음 · 확인 필요':'AI가 읽음']:ST[m.status]||['warn',(m.note||'사람이 확인').split(' — ')[0]];
@@ -326,7 +344,7 @@ function draw(){applyChanges();const L=live(),todo=L.filter(l=>!l.po_id).length,
   if($('#needOff'))$('#needOff').onclick=()=>{onlyNeed=false;draw()};
   if($('#needLn'))$('#needLn').onclick=()=>{$('#fSt').value='chk';drawOrd();$$('#tabs button').find(b=>b.dataset.t==='ord').click()};
   $$('#mailTb tr.pick').forEach(r=>r.onclick=()=>{selMail=+r.dataset.m;draw()});
-  drawMail();fillFilters();drawOrd();drawMk();drawSt();drawMi();if(!$('#t-led').classList.contains('hide'))drawLed()}
+  drawMail();fillFilters();drawOrd();drawMk();drawSt();drawMi();if(!itEd&&document.activeElement?.dataset?.pf==null){drawIt();drawPr()}if(!$('#t-led').classList.contains('hide'))drawLed()}
 const lineTb=(ls,cols)=>'<table><tr>'+cols.map(c=>`<th class="${c[2]||''}">${c[0]}</th>`).join('')+'</tr>'+ls.map(l=>'<tr>'+cols.map(c=>`<td class="${c[2]||''}">${c[1](l)}</td>`).join('')+'</tr>').join('')+'</table>';
 const qtyCell=l=>l.kind==='change'?`<span class="chg">${num(l.qty0)} → ${num(l.qty)}</span>`:num(l.qty);
 function drawMail(){const m=mails.find(x=>x.id===selMail),e=$('#mailDet');if(!m)return;const ls=lines.filter(l=>l.mail_id===m.id);
@@ -573,6 +591,75 @@ async function drawLed(){const ms=mails.filter(m=>m.kind==='ledger');if(!ms.leng
     <div class="grid2">${tb('품목별',grp(l=>l.item).sort((x,y)=>y[1].a-x[1].a),'품명')}${agTb()}</div>`}).join('<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">');
   $$('#ledBox tr.agr').forEach(r=>r.onclick=()=>{const on=r.classList.toggle('open');$$('#ledBox tr.sub').filter(x=>x.dataset.of===r.dataset.ag).forEach(x=>x.classList.toggle('hide',!on))});
   $$('#ledBox [data-agall]').forEach(b=>b.onclick=()=>{const pre=b.dataset.agall+'-',on=b.textContent==='모두 펼치기';$$('#ledBox tr.agr').filter(x=>x.dataset.ag.startsWith(pre)).forEach(x=>x.classList.toggle('open',on));$$('#ledBox tr.sub').filter(x=>x.dataset.of.startsWith(pre)).forEach(x=>x.classList.toggle('hide',!on));b.textContent=on?'모두 접기':'모두 펼치기'})}
+
+/* ---------- 품목 등록 · 단가 관리 ---------- */
+const IF=[['code','코드',64],['category','분류',84],['name','품명',170],['spec','규격',130],['unit','단위',50],['origin','원산지',90],['maker','매입처',120],['storage','보관',64],['shelf','소비기한',90],['box_qty','박스입수',60],['status','상태',84]];
+const PF=[['cost','매입가'],['p_agency','대리점가'],['p_bidder','업체가'],['p_school','학교가']];
+const IT_MAX=300;let itEd=0;
+const itNum=x=>{PF.forEach(([k])=>x[k]=x[k]==null?null:+x[k]);x.box_qty=x.box_qty==null?null:+x.box_qty;return x};
+const setOpt=(sel,first,vals)=>{const e=$(sel),k=e.value;e.innerHTML=`<option value="">${first}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');e.value=[...e.options].some(o=>o.value===k)?k:''};
+const uniq=f=>[...new Set(items.map(f).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+async function reloadItems(){try{items=(await all('erp_items','name')).map(itNum)}catch(e){fail(e,'품목을 불러오')}itMk={};items.forEach(x=>{if(x.maker&&!itMk[x.name])itMk[x.name]=x.maker});drawIt();drawPr()}
+function drawIt(){$('#cIt').textContent=items.length||'';setOpt('#itCat','모든 분류',uniq(x=>x.category));setOpt('#itMk','모든 매입처',uniq(x=>x.maker));
+  const q=$('#itQ').value.trim().toLowerCase(),c=$('#itCat').value,k=$('#itMk').value,st=$('#itSt').value;
+  const L=items.filter(x=>(!c||x.category===c)&&(!k||x.maker===k)&&(!st||x.status===st)&&(!q||(x.name+' '+x.code+' '+x.spec).toLowerCase().includes(q)));
+  $('#itInfo').textContent=L.length+'개'+(L.length>IT_MAX?' (앞 '+IT_MAX+'개만 보임 · 찾기로 좁혀 주세요)':'');
+  const cell=(x,[f,,w])=>f==='status'?`<select data-if="status">${['발주가능','일시정지','단종'].map(v=>`<option${(x.status||'발주가능')===v?' selected':''}>${v}</option>`).join('')}</select>`:`<input data-if="${f}" value="${esc(x[f]??'')}"${f==='box_qty'?' class="num" inputmode="decimal"':''} style="min-width:${w}px"${f==='maker'?' list="mkDl2"':''}>`;
+  const edRow=x=>`<tr data-id="${x.id||0}">${IF.map(f=>`<td>${cell(x,f)}</td>`).join('')}<td class="nw"><div class="acts" style="flex-wrap:nowrap"><button class="b sm pri" data-isv="1">저장</button><button class="b sm" data-icx="1">그만</button></div></td></tr>`;
+  const row=x=>x.id===itEd?edRow(x):`<tr>${IF.map(([f])=>`<td${f==='box_qty'?' class="n"':f==='name'?'':' class="'+(f==='spec'?'spec':'nw')+'"'}>${f==='status'&&x.status&&x.status!=='발주가능'?`<span class="tag warn">${esc(x.status)}</span>`:f==='box_qty'?num(x.box_qty):esc(x[f]??'')}</td>`).join('')}<td class="nw"><div class="acts" style="flex-wrap:nowrap"><button class="b sm" data-ied="${x.id}">수정</button><button class="b sm" data-idl="${x.id}">삭제</button></div></td></tr>`;
+  $('#itTb').innerHTML='<tr>'+IF.map(f=>`<th${f[0]==='box_qty'?' class="n"':''}>${f[1]}</th>`).join('')+'<th></th></tr>'+(itEd===-1?edRow({status:'발주가능'}):'')+(L.slice(0,IT_MAX).map(row).join('')||(itEd===-1?'':'<tr><td colspan="12" class="mute">아직 등록한 품목이 없습니다. ‘품목 추가’로 하나씩 넣거나 ‘엑셀 올리기’로 한꺼번에 넣어 주세요.</td></tr>'));
+  $$('#itTb [data-ied]').forEach(b=>b.onclick=()=>{itEd=+b.dataset.ied;drawIt()});
+  $$('#itTb [data-icx]').forEach(b=>b.onclick=()=>{itEd=0;drawIt()});
+  $$('#itTb [data-isv]').forEach(b=>b.onclick=async()=>{const tr=b.closest('tr'),id=+tr.dataset.id,o={};tr.querySelectorAll('[data-if]').forEach(i=>o[i.dataset.if]=i.value.trim());
+    if(!o.name)return toast('품명을 적어 주세요');if(o.box_qty!==''&&toN(o.box_qty)==null)return toast('박스입수는 숫자로 적어 주세요');o.box_qty=o.box_qty===''?null:toN(o.box_qty);o.updated_at=new Date().toISOString();
+    b.disabled=true;const {error}=id?await sb.from('erp_items').update(o).eq('id',id):await sb.from('erp_items').insert(o);if(error){b.disabled=false;return fail(error)}
+    itEd=0;await reloadItems();toast(id?'고쳤습니다':'넣었습니다')});
+  $$('#itTb [data-idl]').forEach(b=>b.onclick=async()=>{const x=items.find(y=>y.id===+b.dataset.idl);if(!x||!confirm([x.name,x.spec,x.maker].filter(Boolean).join(' · ')+'\n이 품목과 단가를 지웁니다. 되돌릴 수 없습니다. 지울까요?'))return;
+    const {error}=await sb.from('erp_items').delete().eq('id',x.id);if(error)return fail(error,'삭제');await reloadItems();toast('지웠습니다')})}
+const rate=x=>x.cost!=null&&x.p_agency?((x.p_agency-x.cost)/x.p_agency*100).toFixed(1)+'%':'';
+function drawPr(){setOpt('#prMk','모든 매입처',uniq(x=>x.maker));setOpt('#prCat','모든 분류',uniq(x=>x.category));
+  const q=$('#prQ').value.trim().toLowerCase(),k=$('#prMk').value,c=$('#prCat').value,em=$('#prEmpty').checked;
+  const L=items.filter(x=>(!k||x.maker===k)&&(!c||x.category===c)&&(!em||PF.some(([f])=>x[f]==null))&&(!q||(x.name+' '+x.code+' '+x.spec).toLowerCase().includes(q)));
+  $('#prInfo').textContent=L.length+'개'+(L.length>IT_MAX?' (앞 '+IT_MAX+'개만 보임 · 찾기로 좁혀 주세요)':'');
+  $('#prTb').innerHTML='<tr><th>품명</th><th>규격</th><th>단위</th><th>매입처</th>'+PF.map(f=>`<th class="n">${f[1]}</th>`).join('')+'<th class="n">대리점 이익률</th><th>바꾼 날</th></tr>'+(L.slice(0,IT_MAX).map(x=>`<tr data-id="${x.id}"><td>${esc(x.name)}${x.status&&x.status!=='발주가능'?` <span class="tag warn">${esc(x.status)}</span>`:''}</td><td class="spec">${esc(x.spec)}</td><td class="nw">${esc(x.unit)}</td><td class="nw">${esc(x.maker)}</td>${PF.map(([f])=>`<td class="n"><input class="num" inputmode="decimal" data-pf="${f}" value="${x[f]==null?'':num(x[f])}" style="width:92px"></td>`).join('')}<td class="n" data-rate="1">${rate(x)}</td><td class="nw" data-at="1">${x.price_at?md(x.price_at):''}</td></tr>`).join('')||'<tr><td colspan="10" class="mute">'+(items.length?'조건에 맞는 품목이 없습니다.':'먼저 ‘품목 등록’에서 품목을 넣어 주세요.')+'</td></tr>');
+  $$('#prTb input[data-pf]').forEach(i=>i.onchange=async()=>{const tr=i.closest('tr'),x=items.find(y=>y.id===+tr.dataset.id),f=i.dataset.pf,v=i.value.trim()===''?null:toN(i.value);if(!x)return;
+    if(i.value.trim()!==''&&(v==null||v<0)){i.value=x[f]==null?'':num(x[f]);return toast('단가는 숫자로 적어 주세요')}if(v===x[f])return;
+    const {error}=await sb.from('erp_items').update({[f]:v,price_at:today(),updated_at:new Date().toISOString()}).eq('id',x.id);if(error){i.value=x[f]==null?'':num(x[f]);return fail(error)}
+    x[f]=v;x.price_at=today();i.value=v==null?'':num(v);tr.querySelector('[data-rate]').textContent=rate(x);tr.querySelector('[data-at]').textContent=md(x.price_at);toast(x.name+' '+PF.find(p=>p[0]===f)[1]+' 저장했습니다')})}
+['#itQ','#prQ'].forEach((s,n)=>$(s).oninput=n?drawPr:drawIt);['#itCat','#itMk','#itSt'].forEach(s=>$(s).onchange=drawIt);['#prMk','#prCat','#prEmpty'].forEach(s=>$(s).onchange=drawPr);
+$('#itAdd').onclick=()=>{itEd=-1;drawIt();const i=$('#itTb [data-if=name]');if(i)i.focus()};
+/* 엑셀: 머리글 이름으로 칸을 찾는다. 쓰던 전산에서 내려받은 품목 목록과 단가표를 그대로 올릴 수 있고, 파일에 있는 칸만 바꾼다 */
+const ICOL={code:/^(코드|상품코드|품목코드|품번)$/,category:/^(분류|상품분류|품목분류|카테고리)$/,name:/^(품명|품목명|상품명|제품명)$/,spec:/^규격$/,unit:/^단위$/,origin:/^원산지$/,maker:/^(매입처|매입처명)$/,maker2:/^(제조원|제조사)$/,storage:/^(보관방법|보관)$/,shelf:/^(소비기한|유통기한)$/,box_qty:/^(박스입수|입수|입수량)$/,status:/^상태$/,cost:/^(0_현단가|0_매입가|매입가|매입단가)$/,p_agency:/^(4_현단가|4_대리점가|대리점가)$/,p_bidder:/^(2_현단가|2_업체가|업체가)$/,p_school:/^(1_현단가|1_학교가|학교가)$/};
+function readItems(u8){const wb=XLSX.read(u8,{type:'array'}),out=[];let cols=null;
+  wb.SheetNames.forEach(sn=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});let hi=-1,col={};
+    for(let i=0;i<Math.min(rows.length,20)&&hi<0;i++){const c={};rows[i].forEach((v,j)=>{const t=String(v).replace(/\s/g,'');if(!t)return;for(const k in ICOL)if(c[k]==null&&ICOL[k].test(t)){c[k]=j;break}});if((c.name!=null||c.code!=null)&&Object.keys(c).length>1){hi=i;col=c}}
+    if(hi<0)return;cols=cols||col;
+    rows.slice(hi+1).forEach(r=>{const g=k=>col[k]==null?'':String(r[col[k]]??'').trim(),o={};
+      ['code','category','name','spec','unit','origin','storage','shelf','status'].forEach(k=>{if(g(k))o[k]=g(k)});const mkv=(g('maker')||g('maker2')).replace(/^["'<*•·\s]+/,'');if(mkv)o.maker=mkv;
+      ['box_qty','cost','p_agency','p_bidder','p_school'].forEach(k=>{const v=toN(g(k));if(v!=null&&g(k)!=='')o[k]=v});
+      if(o.name||o.code)out.push(o)})});
+  return {rows:out,cols}}
+async function upItems(f){let r;try{r=readItems(new Uint8Array(await f.arrayBuffer()))}catch(e){return toast('엑셀을 읽지 못했습니다: '+(e.message||e))}
+  if(!r.cols||!r.rows.length)return toast('머리글에서 품명이나 코드 칸을 찾지 못했습니다. 첫 줄에 머리글(코드·품명·규격·매입가 등)이 있는지 봐 주세요');
+  const byCode={};items.forEach(x=>{if(x.code)byCode[x.code]=x});const ins=[],upd=[];let skip=0,same=0;
+  for(const o of r.rows){let x=o.code?byCode[o.code]:null;
+    if(!x&&o.name){let c=items.filter(y=>y.name===o.name&&(!o.code||!y.code));if(c.length>1&&o.spec)c=c.filter(y=>y.spec===o.spec);if(c.length>1&&o.maker)c=c.filter(y=>y.maker===o.maker);if(c.length>1){skip++;continue}x=c[0]}
+    if(!x){if(!o.name){skip++;continue}ins.push({status:'발주가능',...o,...(PF.some(([k])=>o[k]!=null)?{price_at:today()}:{})});continue}
+    const ch=Object.keys(o).filter(k=>o[k]!==x[k]);if(!ch.length){same++;continue}
+    upd.push({...x,...o,...(ch.some(k=>PF.some(p=>p[0]===k))?{price_at:today()}:{}),updated_at:new Date().toISOString()})}
+  if(!ins.length&&!upd.length)return toast('바뀐 내용이 없습니다'+(skip?' (건너뜀 '+skip+'줄)':''));
+  const has=Object.keys(r.cols).filter(k=>k!=='maker2').map(k=>({...Object.fromEntries(IF.map(f=>[f[0],f[1]])),...Object.fromEntries(PF)}[k]||k)).join(', ');
+  if(!confirm(f.name+'\n읽은 칸: '+has+'\n\n새로 넣을 품목 '+ins.length+'개, 고칠 품목 '+upd.length+'개'+(same?', 그대로 '+same+'개':'')+(skip?'\n품명이 없거나 같은 이름이 여럿이라 건너뛴 줄 '+skip+'개':'')+'\n\n파일에 있는 칸만 바꿉니다. 진행할까요?'))return;
+  toast('저장하는 중…');
+  try{for(let i=0;i<ins.length;i+=400){const {error}=await sb.from('erp_items').insert(ins.slice(i,i+400));if(error)throw error}
+    for(let i=0;i<upd.length;i+=400){const {error}=await sb.from('erp_items').upsert(upd.slice(i,i+400));if(error)throw error}}
+  catch(e){await reloadItems();return fail(e)}
+  await reloadItems();toast('새 품목 '+ins.length+'개, 고친 품목 '+upd.length+'개를 저장했습니다')}
+['#itUp','#prUp'].forEach(s=>$(s).onclick=()=>$('#itFile').click());
+$('#itFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upItems(f)};
+const itXls=()=>{if(!items.length)return toast('내려받을 품목이 없습니다');const ws=XLSX.utils.aoa_to_sheet([[...IF.map(f=>f[0]==='storage'?'보관방법':f[1]),...PF.map(f=>f[1]),'단가 바꾼 날'],...items.map(x=>[...IF.map(([f])=>x[f]??''),...PF.map(([f])=>x[f]??''),x.price_at||''])]);
+  ws['!cols']=[{wch:8},{wch:12},{wch:28},{wch:22},{wch:6},{wch:12},{wch:16},{wch:8},{wch:12},{wch:8},{wch:9},{wch:10},{wch:10},{wch:10},{wch:10},{wch:12}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'품목·단가');XLSX.writeFile(wb,'솔바로_품목단가_'+today()+'.xlsx')};
+$('#itXls').onclick=itXls;$('#prXls').onclick=itXls;
 
 /* ---------- 넣기·가져오기 ---------- */
 $$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+b.dataset.t));if(b.dataset.t==='led')drawLed()});
