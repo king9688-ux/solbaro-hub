@@ -1088,3 +1088,7 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- erp_goods_list: 주문하기 화면에 원산지·보관도 보이도록 origin, storage 를 함께 준다 (값·매입처는 여전히 주지 않음)
 
 -- migration erp_items_partner_price: erp_items + p_partner(제휴출고가). 품목 등록 화면은 쓰던 전산의 상품정보 엑셀과 같은 칸 순서로 모두 보여 준다
+
+-- edge function erp-match v2: 기본 품목 규칙 추가. 주문이 일반 품명에 원산지 정도만 밝혔으면 그 원산지의 기본 품목을 고른다(예: 콩나물 + 무농약·국산 → 국산콩나물). 기본 품목이 없으면 전처럼 사람이 고르게 둔다
+
+-- migration erp_cfg_match_rules: erp_cfg.match_rules(담당자가 정한 품목별 규칙, 한 줄에 하나). erp-match v3 가 지시문 뒤에 덧붙여 쓴다. 예: 용도 없는 3kg 두부 → 그 원산지의 부침용 두부

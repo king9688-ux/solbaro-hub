@@ -23,6 +23,10 @@ nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;
 nav button{font:inherit;background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;color:var(--mute);cursor:pointer;margin-bottom:-1px}
 nav button.on{color:var(--ink);border-bottom-color:var(--brown);font-weight:700}
 nav button small{font-weight:400;color:var(--mute);margin-left:4px}
+/* 발주 관련 탭 네 개는 내림 메뉴 하나로 묶는다 */
+nav .grp{position:relative}nav .gh b{font-weight:inherit}nav .gh i{font-style:normal;font-size:11px;color:var(--mute);margin-left:2px}
+nav .gm{position:absolute;left:0;top:100%;z-index:40;min-width:210px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:4px;display:grid}
+nav .gm.hide{display:none}nav .gm button{text-align:left;border:0;border-radius:6px;margin:0;padding:9px 12px;color:var(--ink);display:flex;justify-content:space-between;gap:16px}nav .gm button:hover{background:var(--soft)}nav .gm button.on{background:var(--soft);font-weight:700}
 section.hide,.hide{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .scroll{overflow:auto;max-height:70vh}
@@ -104,10 +108,12 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
 <main id="app" class="hide">
   <div class="sum" id="sum"></div>
   <nav id="tabs">
+    <div class="grp" id="tabGrp"><button type="button" class="gh on" id="tabGh" aria-haspopup="true" aria-expanded="false">발주 <b id="tabGhNow"></b> <i>▾</i></button><div class="gm hide" id="tabGm">
     <button data-t="mail" class="on">받은 발주 메일<small id="cMail"></small></button>
     <button data-t="ord">전체 발주 현황<small id="cOrd"></small></button>
     <button data-t="mk">제조원별 발주<small id="cMk"></small></button>
     <button data-t="st">재고·발주 제안</button>
+    </div></div>
     <button data-t="mi">제조원 정보</button>
     <button data-t="it">품목 등록<small id="cIt"></small></button>
     <button data-t="pr">단가 관리</button>
@@ -359,14 +365,14 @@ let onlyNeed=false;
 function draw(){applyChanges();const L=live(),todo=L.filter(l=>!l.po_id).length,need=mails.filter(m=>mailState(m)[0]==='warn').length+lines.filter(l=>l.kind==='change'&&!l.orig).length;
   $('#sum').innerHTML=`<div data-go="mail" title="받은 발주 메일로 가기"><b>${mails.length}</b><span>받은 메일·파일</span></div><div data-go="ord" title="전체 발주 현황으로 가기"><b>${L.length}</b><span>주문 줄</span></div><div data-go="mk" title="제조원별 발주로 가기"><b>${todo}</b><span>아직 제조원에 발주하지 않은 줄</span></div><div data-go="need" title="확인할 메일만 보기"${onlyNeed?' class="on"':''}><b>${need}</b><span>사람이 확인할 것</span></div>`;
   $$('#sum [data-go]').forEach(e=>e.onclick=()=>{const g=e.dataset.go,t=g==='need'?'mail':g;if(t==='mail'){onlyNeed=g==='need';if(onlyNeed){const f=mails.find(m=>mailState(m)[0]==='warn');if(f)selMail=f.id}draw()}
-    $$('#tabs button').find(b=>b.dataset.t===t).click();$('#tabs').scrollIntoView({block:'start',behavior:'smooth'})});
+    $$('#tabs button[data-t]').find(b=>b.dataset.t===t).click();$('#tabs').scrollIntoView({block:'start',behavior:'smooth'})});
   const shown=onlyNeed?mails.filter(m=>mailState(m)[0]==='warn'):mails,lost=lines.filter(l=>l.kind==='change'&&!l.orig).length;
   $('#cMail').textContent=mails.length;$('#cOrd').textContent=L.length;$('#cLed').textContent=mails.filter(m=>m.kind==='ledger').length||'';
   $('#imapTx').textContent='메일함 자동 가져오기(10분마다): '+(cfg.last_msg||'아직 실행 전')+(cfg.last_run?' · '+dt(cfg.last_run):'');
   $('#mailTb').innerHTML='<tr><th>받은 때</th><th>보낸 곳</th><th>양식</th><th class="n">줄</th><th>상태</th></tr>'+(onlyNeed?'<tr><td colspan="5" class="mute" style="font-size:13px">사람이 확인할 메일 '+shown.length+'통만 보는 중 &nbsp;<button class="b sm" id="needOff">전체 보기</button>'+(lost?'<br>원래 발주를 못 찾은 변경 발주 '+lost+'줄이 따로 있습니다 &nbsp;<button class="b sm" id="needLn">그 줄 보기</button>':'')+'</td></tr>':'')+(shown.map(m=>{const s=mailState(m);
     return `<tr class="pick${m.id===selMail?' sel':''}" data-m="${m.id}"><td class="nw">${dt(m.received_at||m.created_at)}</td><td>${esc(m.who||m.sender||m.subject)}</td><td>${esc(m.fmt||'-')}</td><td class="n">${m.line_count||''}</td><td><span class="tag ${s[0]}">${esc(s[1])}</span></td></tr>`}).join('')||'<tr><td colspan="5" class="mute">아직 받은 메일이 없습니다. 아래에 파일을 놓거나 메일함에서 가져오세요.</td></tr>').replace(onlyNeed?/<tr><td colspan="5" class="mute">아직 받은[^<]*<\/td><\/tr>$/:/$^/,'');
   if($('#needOff'))$('#needOff').onclick=()=>{onlyNeed=false;draw()};
-  if($('#needLn'))$('#needLn').onclick=()=>{$('#fSt').value='chk';drawOrd();$$('#tabs button').find(b=>b.dataset.t==='ord').click()};
+  if($('#needLn'))$('#needLn').onclick=()=>{$('#fSt').value='chk';drawOrd();$$('#tabs button[data-t]').find(b=>b.dataset.t==='ord').click()};
   $$('#mailTb tr.pick').forEach(r=>r.onclick=()=>{selMail=+r.dataset.m;draw()});
   drawMail();fillFilters();drawOrd();drawMk();drawSt();drawMi();if(!itEd&&document.activeElement?.dataset?.pf==null){drawIt();drawPr()}if(!$('#t-led').classList.contains('hide'))drawLed()}
 const lineTb=(ls,cols)=>'<table><tr>'+cols.map(c=>`<th class="${c[2]||''}">${c[0]}</th>`).join('')+'</tr>'+ls.map(l=>'<tr>'+cols.map(c=>`<td class="${c[2]||''}">${c[1](l)}</td>`).join('')+'</tr>').join('')+'</table>';
@@ -406,7 +412,7 @@ async function ledRead(m,r0){const b=$('#ledGo');b.disabled=true;b.textContent='
     $('#ledPrev').innerHTML=`<div class="card" style="padding:10px 12px;margin:8px 0"><b>${esc(data.supplier||m.who)}</b> · ${esc(data.title||'거래원장')}<br>읽은 줄 ${data.lines.length} · 줄 금액 합계 ${won(a)}원 · 문서에 적힌 합계 ${has?won(data.stated_amt)+'원':'없음'} ${has?`<span class="tag ${ok?'ok':'warn'}">${ok?'일치':'차이 '+won(a-data.stated_amt)}</span>`:''}${memo?'<p class="note" style="margin:6px 0 0">'+esc(memo)+'</p>':''}<div class="acts" style="margin-top:8px"><button class="b pri" id="ledSave">마감 대조에 넣기</button></div></div>`;
     $('#ledSave').onclick=async()=>{const led={pdf:true,supplier:data.supplier||m.who||'',title:data.title||'거래원장',lines:data.lines,statedAmt:data.stated_amt,statedQty:data.stated_qty,dc:0,memo};
       const {error}=await sb.from('erp_mails').update({kind:'ledger',status:'ledger',who:led.supplier,fmt:'거래원장 PDF',note:'',ledger:led}).eq('id',m.id);if(error)return fail(error);
-      delete ledCache[m.id];await load();draw();$$('#tabs button').find(x=>x.dataset.t==='led').click();toast('‘제조원 마감 대조’에 넣었습니다')}}
+      delete ledCache[m.id];await load();draw();$$('#tabs button[data-t]').find(x=>x.dataset.t==='led').click();toast('‘제조원 마감 대조’에 넣었습니다')}}
   catch(e){toast('읽지 못했습니다: '+(e.message||e))}
   if($('#ledGo')){$('#ledGo').disabled=false;$('#ledGo').textContent='거래원장으로 다시 읽기'}}
 /* 본문에 글로 적어 보낸 주문과 PDF 첨부는 누르지 않아도 AI가 읽어 넣는다. 두 사람이 열어도 한 번만 읽게 먼저 표시를 바꾼다 */
@@ -741,6 +747,11 @@ document.addEventListener('keydown',e=>{if(!sgEl||e.target!==sgIn||e.isComposing
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.ef==='code'&&e.target.value.trim()&&!itByCode[(/^\s*(\S+)/.exec(e.target.value)||[])[1]])sgShow(e.target)});
 document.addEventListener('focusout',e=>{if(e.target===sgIn)setTimeout(()=>{if(sgIn===e.target)sgHide()},150)});
 
+/* 탭 묶음(발주): 묶음 안의 탭이 열려 있으면 머리 단추에 그 이름을 보여 준다 */
+function tabGrp(){const gm=$('#tabGm'),on=gm.querySelector('button.on');$('#tabGh').classList.toggle('on',!!on);$('#tabGhNow').textContent=on?'· '+on.firstChild.textContent.trim():'';gm.classList.add('hide');$('#tabGh').setAttribute('aria-expanded','false')}
+$('#tabGh').onclick=e=>{e.stopPropagation();const h=$('#tabGm').classList.toggle('hide');$('#tabGh').setAttribute('aria-expanded',String(!h))};
+document.addEventListener('click',e=>{if(!e.target.closest('#tabGrp'))$('#tabGm').classList.add('hide')});document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#tabGm').classList.add('hide')});tabGrp();
+
 /* ---------- 거래명세표: 솔바로가 쓰던 양식 그대로. 업체용은 A4 한 장에 공급받는자용·공급자용 두 장, 대리점용은 '거래명세서' 한 장. 품명은 이어진 솔바로 품목 이름으로 나간다 ---------- */
 let gsOrgs=null,gsSel='';
 const GSB=[['no','등록번호'],['name','상호'],['owner','대표'],['addr','주소'],['type','업태'],['kind','종목'],['tel','전화'],['fax','팩스'],['tel2','대리점용 전화'],['bank','결제계좌']];
@@ -795,13 +806,13 @@ $('#gsBizBtn').onclick=()=>{const b=gsBiz(),bx=$('#gsBizBox');bx.classList.toggl
 $('#gsBizSave').onclick=async()=>{const o={};$$('#gsBizF [data-gb]').forEach(i=>{if(i.value.trim())o[i.dataset.gb]=i.value.trim()});const {error}=await sb.from('erp_cfg').update({biz:o}).eq('id',1);if(error)return toast('저장하지 못했습니다: '+error.message);cfg.biz=o;$('#gsBizBox').classList.add('hide');toast('공급자 정보를 저장했습니다');drawGs()};
 
 /* ---------- 넣기·가져오기 ---------- */
-$$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+b.dataset.t));if(b.dataset.t==='led')drawLed();if(b.dataset.t==='gs')drawGs()});
+$$('#tabs button[data-t]').forEach(b=>b.onclick=()=>{$$('#tabs button[data-t]').forEach(x=>x.classList.toggle('on',x===b));$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+b.dataset.t));tabGrp();if(b.dataset.t==='led')drawLed();if(b.dataset.t==='gs')drawGs()});
 async function take(list){let ok=0,dup=0,bad=0;toast('읽어서 저장하는 중…');for(const f of list){try{const r=await saveFile(f.name,f.bytes||new Uint8Array(await f.arrayBuffer()));r==='dup'?dup++:ok++}catch(e){bad++;console.error(f.name,e)}}
   await load();if(ok)selMail=mails.slice().sort((a,b)=>b.id-a.id)[0]?.id??selMail;draw();toast('저장 '+ok+'건'+(dup?' · 이미 있던 것 '+dup+'건':'')+(bad?' · 실패 '+bad+'건':''))}
 const dz=$('#drop');['dragover','dragenter'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>take([...e.dataTransfer.files]));$('#pick').onclick=()=>$('#file').click();$('#file').onchange=e=>{take([...e.target.files]);e.target.value=''};
 document.addEventListener('paste',e=>{if(!meName&&$('#app').classList.contains('hide'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(!fs.length||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;e.preventDefault();
-  $$('#tabs button')[0].click();take(fs.map((f,i)=>new File([f],'카톡사진_'+today()+'_'+Date.now()+'_'+i+'.'+(f.type.split('/')[1]||'png').replace('jpeg','jpg'),{type:f.type})))});
+  $$('#tabs button[data-t]')[0].click();take(fs.map((f,i)=>new File([f],'카톡사진_'+today()+'_'+Date.now()+'_'+i+'.'+(f.type.split('/')[1]||'png').replace('jpeg','jpg'),{type:f.type})))});
 if(window.ERP_SAMPLES){$('#sampleBtn').classList.remove('hide');$('#sampleBtn').textContent='보내 주신 예시 메일 '+ERP_SAMPLES.length+'통 넣기';$('#sampleBtn').onclick=()=>take(ERP_SAMPLES.map(s=>({name:s.name,bytes:b2u(atob(s.b64))})))}
 /* 메일 연결 설정: 비밀번호는 서버에만 두고 화면으로 다시 내려오지 않는다 */
 async function imInfo(){const {data,error}=await sb.rpc('erp_mail_info');if(error){$('#imTx').textContent='설정을 불러오지 못했습니다: '+error.message;return}const d=data||{};
