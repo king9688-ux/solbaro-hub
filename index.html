@@ -699,6 +699,11 @@ tr.ol-grp td{position:sticky;top:0;z-index:1;background:var(--chip,var(--soft));
     <div class="scroll" style="max-height:60vh;overflow:auto;margin-top:10px"><table><thead><tr><th>구분</th><th>업체명</th><th>대표자</th><th>사업자번호</th><th>연락처</th><th>주소</th></tr></thead><tbody id="olBody"></tbody></table></div>
     <p class="note">줄을 누르면 팩스·이메일·배송지역·청구방식이 보이고, 거기서 수정·삭제할 수 있습니다. 계좌정보는 넣지 않았습니다.</p>
   </div>
+  <div class="panel hide" id="aiUsePanel">
+    <h2>이번 달 AI로 읽은 횟수 <span class="note" id="aiUseMonth"></span></h2>
+    <div id="aiUseBody"></div>
+    <p class="note">AI를 한 번 부를 때마다 1번으로 셉니다. 거래원장 PDF는 주문인지 먼저 보고 다시 읽기 때문에 2번으로 잡힙니다. 정확한 금액은 Claude Console(platform.claude.com)의 사용량·비용 화면에서 확인해 주세요.</p>
+  </div>
   <div class="panel">
     <h2>사용 규칙 (단톡방 → 소통센터)</h2>
     <ol class="rules">
@@ -2946,7 +2951,17 @@ function renderStats(){if(!office)return;
 
 /* ---------- admin ---------- */
 let members=[];
-async function loadAdmin(){$('#coMailIn').value=coMail;loadPw();await loadOrgs();
+/* 관리자·개발자에게만: 이번 달 AI를 쓴 횟수 */
+async function loadAiUse(){const {data:d,error}=await sb.rpc('hub_ai_usage');const P=$('#aiUsePanel');if(error||!d){P.classList.add('hide');return}P.classList.remove('hide');
+  const K=[['erp','ERP 주문 읽기','본문·PDF·사진'],['ledger','거래원장 읽기','제조원 마감 자료'],['report','일일업무보고','매일 아침 한 번']],g=(o,k)=>+(o?.[k]||0),sum=o=>K.reduce((a,[k])=>a+g(o,k),0),n=x=>Number(x).toLocaleString('ko-KR');
+  const box='border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)',usd=d.tok_in*4/1e6+d.tok_out*20/1e6;
+  $('#aiUseMonth').textContent=d.month.replace('-','년 ')+'월';
+  $('#aiUseBody').innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0">
+    <div style="${box}"><b style="font-size:26px">${n(sum(d.this))}</b><span class="note" style="margin-left:4px">번</span><div class="note">이번 달 합계 · 오늘 ${n(sum(d.today))}번</div></div>
+    ${K.map(([k,t,h])=>`<div style="${box}"><b style="font-size:20px">${n(g(d.this,k))}</b><span class="note" style="margin-left:4px">번</span><div>${t}</div><div class="note">${h} · 오늘 ${n(g(d.today,k))}번</div></div>`).join('')}</div>
+    <p class="note" style="margin:0 0 6px">지난달 ${n(sum(d.prev))}번${d.tok_rows?` · 이번 달 사용량이 기록된 ${n(d.tok_rows)}번 기준: 읽은 양 ${n(d.tok_in)} · 쓴 양 ${n(d.tok_out)} 토큰, 대략 ${usd.toFixed(2)}달러(약 ${n(Math.round(usd*1450/10)*10)}원, 환율 1,450원으로 어림)`:''}</p>
+    ${d.days.length?`<p class="note" style="margin:0">날짜별: ${d.days.slice(0,31).map(x=>esc(x.d.replace('-','/'))+' '+n(x.n)+'번').join(' · ')}</p>`:'<p class="note" style="margin:0">이번 달에는 아직 쓴 기록이 없습니다.</p>'}`}
+async function loadAdmin(){$('#coMailIn').value=coMail;loadPw();loadAiUse();await loadOrgs();
   const {data}=await sb.from('hub_members').select('login_id,name,org_id').order('login_id');members=data||[];drawAdmin();drawBoss();loadSignups()}
 function drawBoss(){const l=members.filter(m=>orgMap[m.org_id]?.kind==='office'),can=!mainAdmin||isBoss();
   $('#bossSel').innerHTML='<option value="">지정 안 함</option>'+l.map(m=>`<option value="${esc(m.login_id)}"${m.login_id===mainAdmin?' selected':''}>${esc(m.name||'')} (${esc(m.login_id)})</option>`).join('')+(mainAdmin&&!l.some(m=>m.login_id===mainAdmin)?`<option value="${esc(mainAdmin)}" selected>${esc(mainAdmin)}</option>`:'');

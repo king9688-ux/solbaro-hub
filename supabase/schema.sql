@@ -1035,3 +1035,11 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- erp_mails.ledger jsonb (migration erp_mail_ledger_json): PDF 거래원장을 AI가 읽은 결과. 엑셀 원장은 원본을 다시 읽으므로 비어 있음.
 -- 서버 함수 erp-photo v3: 사진과 함께 PDF(pdfs)도 받는다. mode "ledger" 는 거래원장을 거래 줄로 돌려준다. 권한은 erp_can.
 -- ============================================================
+
+-- ============================================================
+-- AI 사용 횟수 기록 (2027-01-01, migration hub_ai_log)
+-- hub_ai_log(at, kind report|erp|ledger, who, tok_in, tok_out): RLS 켬, 정책 없음(함수로만 쓴다).
+-- hub_ai_note(p_kind, p_in, p_out): ERP 화면이 AI를 부른 뒤 한 줄 남김 (erp_can).
+-- hub_dr_ai_save: 일일업무보고를 저장할 때 'report' 한 줄을 함께 남김.
+-- hub_ai_usage(): 이번 달·오늘·지난달 횟수와 토큰 합계 (erp_can). 관리 화면 "이번 달 AI로 읽은 횟수"가 쓴다.
+-- ============================================================

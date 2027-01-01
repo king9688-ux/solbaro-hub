@@ -348,7 +348,7 @@ function drawMail(){const m=mails.find(x=>x.id===selMail),e=$('#mailDet');if(!m)
   if($('#aiGo')){drawDraft(m,ls);$('#aiGo').onclick=async()=>{const b=$('#aiGo');b.disabled=true;b.textContent='읽는 중… (30초쯤 걸립니다)';
     try{const r=await imgsOf(m);if(!r.imgs.length&&!r.pdfs.length&&!r.text)throw new Error('읽을 사진이나 PDF가 없습니다');const big=r.pdfs.find(p=>p.bytes.length>9e6);if(big)throw new Error('PDF가 너무 큽니다(9MB까지): '+big.name);
       const {data,error}=await sb.functions.invoke('erp-photo',{body:{images:await Promise.all(r.imgs.slice(0,6).map(shrink)),pdfs:r.pdfs.slice(0,3).map(p=>btoa(u2b(p.bytes))),text:r.text.slice(0,2000),hint:{subject:m.subject+(r.pdfs.length?' / 첨부: '+r.pdfs.map(p=>p.name).join(', '):''),who:m.who,today:today(),makers:mkNames()}}});
-      if(error)throw error;if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');draft[m.id]=data;if(selMail===m.id)drawMail();toast(data.lines.length?data.lines.length+'줄을 읽었습니다. 확인한 뒤 저장해 주세요':'주문 줄은 없습니다. 읽은 내용을 확인해 주세요')}
+      if(error)throw error;aiNote('erp',data);if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');draft[m.id]=data;if(selMail===m.id)drawMail();toast(data.lines.length?data.lines.length+'줄을 읽었습니다. 확인한 뒤 저장해 주세요':'주문 줄은 없습니다. 읽은 내용을 확인해 주세요')}
     catch(e){toast('읽지 못했습니다: '+(e.message||e));if($('#aiGo')){$('#aiGo').disabled=false;$('#aiGo').textContent='사진·PDF 읽기'}}}}
   if($('#mailImg')&&m.raw_path)imgsOf(m).then(r0=>{if(selMail!==m.id||!$('#mailImg'))return;const r={imgs:r0.imgs,bodyText:r0.text};
     $('#mailImg').innerHTML=(r.bodyText?'<p>본문: '+esc(r.bodyText.slice(0,300))+'</p>':'')+r0.pdfs.map(p=>`<p>PDF 첨부: <b>${esc(p.name)}</b> (${Math.max(1,Math.round(p.bytes.length/1024))}KB) &nbsp;<a href="${p.url}" target="_blank" rel="noopener">열어 보기</a> · <a href="${p.url}" download="${esc(p.name)}">내려받기</a></p>`).join('')+(r0.pdfs.length?'<p><button class="b" id="ledGo">거래원장으로 읽어 ‘제조원 마감 대조’에 넣기</button> <span class="mute" style="font-size:13px">제조원이 보낸 거래원장·거래명세서 PDF일 때 누르세요. 1~2분 걸립니다.</span></p><div id="ledPrev"></div>':'')+(r.imgs.map(s=>`<img src="${s}" alt="발주 사진">`).join('')||(r.bodyText||r0.pdfs.length?'':'<p>본문에 사진이나 글이 없습니다.</p>'));
@@ -357,7 +357,7 @@ function drawMail(){const m=mails.find(x=>x.id===selMail),e=$('#mailDet');if(!m)
 async function ledRead(m,r0){const b=$('#ledGo');b.disabled=true;b.textContent='읽는 중… (1~2분 걸립니다)';
   try{const big=r0.pdfs.find(p=>p.bytes.length>9e6);if(big)throw new Error('PDF가 너무 큽니다(9MB까지): '+big.name);
     const {data,error}=await sb.functions.invoke('erp-photo',{body:{mode:'ledger',pdfs:r0.pdfs.slice(0,3).map(p=>btoa(u2b(p.bytes))),text:(r0.text||'').slice(0,2000),hint:{subject:m.subject+' / 첨부: '+r0.pdfs.map(p=>p.name).join(', '),who:m.who,today:today(),makers:mkNames()}}});
-    if(error)throw error;if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');if(!data.is_ledger||!data.lines.length)throw new Error('거래원장으로 보이지 않습니다'+(data.note?' — '+data.note:''));
+    if(error)throw error;aiNote('ledger',data);if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');if(!data.is_ledger||!data.lines.length)throw new Error('거래원장으로 보이지 않습니다'+(data.note?' — '+data.note:''));
     if(selMail!==m.id||!$('#ledPrev'))return;
     const a=data.lines.reduce((s,l)=>s+(l.amt??0),0),has=data.stated_amt!=null,ok=has&&Math.abs(data.stated_amt-a)<1;
     const memo=[data.period?'거래기간 '+data.period:'',data.prev_balance!=null?'전잔액 '+won(data.prev_balance)+'원':'',data.balance!=null?'현잔액 '+won(data.balance)+'원':'',data.note].filter(Boolean).join(' · ');
@@ -368,6 +368,8 @@ async function ledRead(m,r0){const b=$('#ledGo');b.disabled=true;b.textContent='
   catch(e){toast('읽지 못했습니다: '+(e.message||e))}
   if($('#ledGo')){$('#ledGo').disabled=false;$('#ledGo').textContent='거래원장으로 다시 읽기'}}
 /* 본문에 글로 적어 보낸 주문과 PDF 첨부는 누르지 않아도 AI가 읽어 넣는다. 두 사람이 열어도 한 번만 읽게 먼저 표시를 바꾼다 */
+/* AI를 한 번 쓸 때마다 서버에 남겨, 소통센터 관리 화면에서 이번 달 횟수를 볼 수 있게 한다 */
+const aiNote=(k,d)=>{if(d&&d.usage)sb.rpc('hub_ai_note',{p_kind:k,p_in:d.usage.input_tokens||0,p_out:d.usage.output_tokens||0}).then(()=>{},()=>{})};
 let aiBusy=false;
 async function aiAuto(){if(aiBusy)return;aiBusy=true;let n=0;
   try{const {data:c}=await sb.from('erp_mails').select('*').eq('status','check').in('note',['읽을 첨부가 없음','PDF로 온 자료']).not('raw_path','is',null).order('id').limit(8);
@@ -377,7 +379,7 @@ async function aiAuto(){if(aiBusy)return;aiBusy=true;let n=0;
         if(!r.pdfs.length&&txt.length<15)up={note:'읽을 내용이 없음'};
         else if(r.pdfs.some(p=>p.bytes.length>9e6))up={note:'PDF가 너무 큼 — 9MB까지 읽을 수 있습니다'};
         else{const pdfs=r.pdfs.slice(0,3).map(p=>btoa(u2b(p.bytes))),hint={subject:(m.subject||'')+(r.pdfs.length?' / 첨부: '+r.pdfs.map(p=>p.name).join(', '):''),who:m.who,today:today(),makers:mkNames()};
-          const call=async mode=>{const {data,error}=await sb.functions.invoke('erp-photo',{body:{mode,pdfs,text:txt.slice(0,3000),hint}});if(error)throw error;if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');return data};
+          const call=async mode=>{const {data,error}=await sb.functions.invoke('erp-photo',{body:{mode,pdfs,text:txt.slice(0,3000),hint}});if(error)throw error;aiNote(mode==='ledger'?'ledger':'erp',data);if(!data?.ok)throw new Error(data?.msg||'읽지 못했습니다');return data};
           const d=await call('order'),rows=d.lines.filter(l=>l.qty!=null),miss=d.lines.length-rows.length;
           if(rows.length){const ag=d.agency||m.who||'';
             await putLines(rows.map(l=>({kind:'order',agency:ag,due:l.due,school:l.school,item:l.item,spec:l.spec,qty:l.qty,unit:l.unit,maker:l.maker,memo:('AI가 읽음'+(l.note?' · '+l.note:'')).slice(0,200)})),m.id);
