@@ -284,7 +284,7 @@ const fail=(e,w)=>{console.error(w,e);toast((w||'저장')+'하지 못했습니�
 async function all(t,ord){let out=[],from=0;for(;;){const {data,error}=await sb.from(t).select('*').order(ord).range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 async function load(){const [m,l,mk,im,st,po,c]=await Promise.all([all('erp_mails','id'),all('erp_lines','id'),all('erp_makers','name'),all('erp_item_maker','item'),all('erp_stock','item'),all('erp_po','id'),sb.from('erp_cfg').select('*').eq('id',1).maybeSingle()]);
   mails=m.sort((a,b)=>new Date(b.received_at||b.created_at)-new Date(a.received_at||a.created_at));lines=l.map(x=>({...x,qty:x.qty==null?null:+x.qty,qty0:x.qty0==null?null:+x.qty0,price:x.price==null?null:+x.price}));
-  makers={};mk.forEach(x=>makers[x.name]=x);imap={};im.forEach(x=>imap[x.item]=x.maker);stock={};st.forEach(x=>stock[x.item+'|'+x.unit]={...x,stock:+x.stock,safety:+x.safety});pos=po.reverse();cfg=c.data||{};try{items=(await all('erp_items','name')).map(itNum)}catch(e){items=[]}try{const lk={};(await all('erp_item_link','item')).forEach(x=>lk[x.item+'|'+x.spec]=x);links=lk}catch(e){links={}}idx()}
+  makers={};mk.forEach(x=>makers[x.name]=x);imap={};im.forEach(x=>imap[x.item]=x.maker);stock={};st.forEach(x=>stock[x.item+'|'+x.unit]={...x,stock:+x.stock,safety:+x.safety});pos=po.reverse();cfg=c.data||{};try{items=(await all('erp_items','name')).map(itNum)}catch(e){items=[]}try{const lk={};(await all('erp_item_link','item')).forEach(x=>lk[x.item+'|'+x.spec]=x);links=lk}catch(e){links={}}idx();applyChanges()}
 const sha=async u=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',u))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const isD=s=>/^\d{4}-\d\d-\d\d$/.test(s||'');
 
@@ -318,8 +318,13 @@ async function processNew(){let n=0;for(const m of mails.filter(x=>x.status==='n
   setTimeout(()=>aiAuto().then(dedupe).then(()=>autoLink()),1500);return n}
 
 /* 수정발주서는 같은 대리점·당초 납품일·납품처·품명의 원래 줄을 찾아 수량을 바꿔 준다 */
+/* 현황보드에서 ‘전산 반영’으로 넘어온 변경은 사람이 적은 글이라 이름이 조금씩 다르다. 같은 납품일에서 대리점·품목(·학교)이 서로 포함되는 주문이 하나뿐일 때만 잇고, 비어 있는 규격·단위·수량 등은 원래 주문에서 가져온다 */
+const nz=v=>String(v||'').replace(/[\s\[\]()（）·.,\-_]/g,'').toLowerCase(),inc=(a,b)=>{const ps=v=>String(v||'').split('/').map(nz).filter(x=>x.length>1);return ps(a).some(x=>ps(b).some(y=>x.includes(y)||y.includes(x)))};
+const isBoard=c=>/^현황보드 #/.test(c.memo||'');
 function applyChanges(){lines.forEach(l=>{delete l.changed;delete l.orig});
-  lines.filter(l=>l.kind==='change').forEach(c=>{const o=lines.find(l=>l.kind==='order'&&!l.changed&&l.agency===c.agency&&l.due===c.due0&&l.school===c.school&&l.item===c.item);if(o){o.changed=c;c.orig=o}})}
+  lines.filter(l=>l.kind==='change').forEach(c=>{let o=lines.find(l=>l.kind==='order'&&!l.changed&&l.agency===c.agency&&l.due===c.due0&&l.school===c.school&&l.item===c.item);
+    if(!o&&isBoard(c)){let cs=lines.filter(l=>l.kind==='order'&&!l.changed&&l.due===c.due0&&inc(l.agency,c.agency)&&inc(l.item,c.item));if(cs.length>1&&c.school){const s2=cs.filter(l=>inc(l.school,c.school));if(s2.length)cs=s2}if(cs.length>1&&c.qty0!=null){const s3=cs.filter(l=>l.qty===c.qty0);if(s3.length)cs=s3}if(cs.length===1)o=cs[0]}
+    if(o){o.changed=c;c.orig=o;if(isBoard(c)){if(c.qty==null){c.qty=o.qty;c.qty0=o.qty}else if(c.qty0==null)c.qty0=o.qty;['spec','unit','maker','code','school'].forEach(k=>{if(!c[k])c[k]=o[k]});if(c.price==null)c.price=o.price}}})}
 const live=()=>lines.filter(l=>l.kind==='order'?!l.changed:true);
 let items=[],itMk={},itByCode={},learn={},links={};
 /* 주문 줄에 솔바로 품목을 한 번 이어 두면 같은 품명·규격으로 들어오는 다음 주문에도 자동으로 붙는다 */
@@ -331,7 +336,7 @@ const linkRow=r=>{const c=learn[r.item+'|'+r.spec],x=c&&itByCode[c];r.code=x?c:'
 const mk=l=>l.maker||itOf(l)?.maker||imap[l.item]||itMk[l.item]||'';
 const mkNames=()=>[...new Set([...Object.keys(makers),...lines.map(l=>l.maker),...Object.values(imap)].filter(Boolean))].sort();
 const ST={done:['ok','자동으로 읽음'],checked:['ok','사람이 확인함'],ledger:['','마감 자료'],new:['','읽는 중'],parsing:['','읽는 중'],dup:['','중복 · 합침']};
-const mailState=m=>m.source==='hub'&&m.status==='done'?['ok','대리점 직접 주문']:m.status==='done'&&/^AI/.test(m.fmt||'')?[m.note?'warn':'ok',m.note?'AI가 읽음 · 확인 필요':'AI가 읽음']:ST[m.status]||['warn',(m.note||'사람이 확인').split(' — ')[0]];
+const mailState=m=>m.source==='hub'&&m.status==='done'?['ok','대리점 직접 주문']:m.source==='board'?['ok','현황보드 변경']:m.status==='done'&&/^AI/.test(m.fmt||'')?[m.note?'warn':'ok',m.note?'AI가 읽음 · 확인 필요':'AI가 읽음']:ST[m.status]||['warn',(m.note||'사람이 확인').split(' — ')[0]];
 const dt=d=>d?new Date(d).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'';
 const md=s=>isD(s)?(+s.slice(5,7))+'/'+(+s.slice(8))+' ('+'일월화수목금토'[new Date(s+'T00:00:00').getDay()]+')':(s||'');
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
@@ -353,9 +358,9 @@ function draw(){applyChanges();const L=live(),todo=L.filter(l=>!l.po_id).length,
   $$('#mailTb tr.pick').forEach(r=>r.onclick=()=>{selMail=+r.dataset.m;draw()});
   drawMail();fillFilters();drawOrd();drawMk();drawSt();drawMi();if(!itEd&&document.activeElement?.dataset?.pf==null){drawIt();drawPr()}if(!$('#t-led').classList.contains('hide'))drawLed()}
 const lineTb=(ls,cols)=>'<table><tr>'+cols.map(c=>`<th class="${c[2]||''}">${c[0]}</th>`).join('')+'</tr>'+ls.map(l=>'<tr>'+cols.map(c=>`<td class="${c[2]||''}">${c[1](l)}</td>`).join('')+'</tr>').join('')+'</table>';
-const qtyCell=l=>l.kind==='change'?`<span class="chg">${num(l.qty0)} → ${num(l.qty)}</span>`:num(l.qty);
+const qtyCell=l=>l.kind==='change'?(l.qty0===l.qty?num(l.qty):`<span class="chg">${num(l.qty0)} → ${num(l.qty)}</span>`)+(l.due0&&l.due&&l.due0!==l.due?`<div class="chg" style="font-size:12px">${md(l.due0).split(' ')[0]} → ${md(l.due).split(' ')[0]}</div>`:''):num(l.qty);
 function drawMail(){const m=mails.find(x=>x.id===selMail),e=$('#mailDet');if(!m)return;const ls=lines.filter(l=>l.mail_id===m.id);
-  let h=`<h3>${esc(m.who||m.sender)}</h3><p class="mute" style="margin:0 0 8px">${esc(m.subject)}</p><p class="note" style="margin:0 0 8px">${m.source==='hub'?'대리점이 소통센터에서 직접 넣은 주문'+(m.sender?' ('+esc(m.sender)+')':'')+(m.note?' · 전한 말: '+esc(m.note):''):m.source==='imap'?'메일함에서 자동으로 가져옴':m.source==='photo'?'직접 넣은 사진':'직접 넣은 파일'} · ${esc(m.fmt||'양식 모름')}</p>`;
+  let h=`<h3>${esc(m.who||m.sender)}</h3><p class="mute" style="margin:0 0 8px">${esc(m.subject)}</p><p class="note" style="margin:0 0 8px">${m.source==='hub'?'대리점이 소통센터에서 직접 넣은 주문'+(m.sender?' ('+esc(m.sender)+')':'')+(m.note?' · 전한 말: '+esc(m.note):''):m.source==='board'?'소통센터 현황보드에서 ‘전산 반영’으로 처리한 수량·일정 변경'+(m.sender?' ('+esc(m.sender)+')':'')+(m.note?' · '+esc(m.note):''):m.source==='imap'?'메일함에서 자동으로 가져옴':m.source==='photo'?'직접 넣은 사진':'직접 넣은 파일'} · ${esc(m.fmt||'양식 모름')}</p>`;
   if(m.note&&(m.status==='dup'||m.status==='done'&&/^AI/.test(m.fmt||'')))h+='<p class="note"><span class="tag warn">'+(m.status==='dup'?'중복 메일':'AI가 남긴 확인 사항')+'</span> '+esc(m.note)+'</p>';
   if(m.status==='ledger')h+=`<p class="note">제조원이 보낸 마감 자료입니다. ‘제조원 마감 대조’에서 봅니다.</p>`;
   if(ls.length)h+='<div class="scroll" style="max-height:44vh;border:1px solid var(--line);border-radius:8px">'+lineTb(ls,[['납기일',l=>md(l.due),'nw'],['납품처·학교',l=>esc(l.school)],['품명',l=>esc(l.item)],['수량',l=>qtyCell(l)+' '+esc(l.unit),'n'],['제조원',l=>esc(mk(l))||'<span class="mute">미기재</span>']])+'</div>';
@@ -439,7 +444,7 @@ async function aiAuto(){if(aiBusy)return;aiBusy=true;let n=0;
 let ddBusy=false;
 async function dedupe(){if(ddBusy||aiBusy)return;ddBusy=true;let n=0;
   try{await load();const by={},sig=m=>{const ls=lines.filter(l=>l.mail_id===m.id);if(!ls.length)return'';return JSON.stringify(ls.map(l=>[l.kind,l.agency,l.due,l.due0,l.school,l.item,l.spec,l.qty,l.unit].join('\u0001')).sort())};
-    mails.filter(m=>m.source!=='hub'&&(m.status==='done'||m.status==='checked')).forEach(m=>{const k=sig(m);if(k)(by['o'+k]=by['o'+k]||[]).push(m)});
+    mails.filter(m=>m.source!=='hub'&&m.source!=='board'&&(m.status==='done'||m.status==='checked')).forEach(m=>{const k=sig(m);if(k)(by['o'+k]=by['o'+k]||[]).push(m)});
     mails.filter(m=>m.status==='ledger').forEach(m=>{const d=m.ledger||ledCache[m.id];if(d&&d.lines&&d.lines.length)(by['l'+[d.supplier,d.lines.length,d.statedAmt,d.lines.reduce((s,l)=>s+(l.amt??0),0)].join('|')]=by['l'+[d.supplier,d.lines.length,d.statedAmt,d.lines.reduce((s,l)=>s+(l.amt??0),0)].join('|')]||[]).push(m)});
     for(const g of Object.values(by)){if(g.length<2)continue;g.sort((a,b)=>a.id-b.id);const po=m=>lines.some(l=>l.mail_id===m.id&&l.po_id),keep=g.find(po)||g[0];
       for(const m of g){if(m===keep||po(m))continue;const note='중복 — 같은 내용의 메일이 이미 있어 한 통으로 합쳤습니다. 남긴 메일: '+dt(keep.received_at||keep.created_at)+' '+(keep.subject||'').slice(0,60);
