@@ -522,8 +522,8 @@ nav button.on{background:var(--bg);color:var(--ink)}
 
 <section id="tab-order" class="hide">
 <style>
-.odh,.odr{display:grid;grid-template-columns:150px 1.5fr 1fr 90px 80px 1.1fr 1fr 76px;gap:6px;align-items:center}
-.odh{font-size:13px;color:var(--mute);font-weight:700;margin:16px 0 6px}.odr{margin-bottom:6px}.odr input{min-width:0;width:100%}.odr .odx{padding-inline:0}.odr input.hit{border-color:light-dark(#2f7d5b,#4fae86);background:light-dark(#f2f9f5,#14332b)}
+.odh,.odr{display:grid;grid-template-columns:150px 1.5fr 1fr 80px 70px 100px 56px 1.1fr .9fr 76px;gap:6px;align-items:center}
+.odh{font-size:13px;color:var(--mute);font-weight:700;margin:16px 0 6px}.odr{margin-bottom:6px}.odr input{min-width:0;width:100%}.odr .odx{padding-inline:0}.odr .odi{font-size:13px;color:var(--mute);overflow-wrap:anywhere;line-height:1.3}.odr input.hit{border-color:light-dark(#2f7d5b,#4fae86);background:light-dark(#f2f9f5,#14332b)}
 #odSug{position:absolute;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:320px;overflow:auto;font-size:14px}#odSug div{padding:8px 12px;cursor:pointer;display:flex;gap:12px;align-items:baseline}#odSug div.on,#odSug div:hover{background:var(--soft)}#odSug b{font-weight:600;color:var(--ink)}#odSug span{color:var(--mute);font-size:13px}#odSug p{margin:0;padding:6px 12px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
 .odbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.odbar .sp{flex:1}
 .odg{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
@@ -531,12 +531,12 @@ nav button.on{background:var(--bg);color:var(--ink)}
 .odtag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);color:var(--mute)}.odtag.go{color:var(--ink);border-color:var(--ink)}
 .odt{width:100%;border-collapse:collapse;font-size:14px}.odt th,.odt td{padding:5px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}.odt th{font-size:12px;color:var(--mute);border-top:0}.odt .n{text-align:right;white-space:nowrap}
 .odsc{overflow-x:auto}
-@media(max-width:860px){.odh{display:none}.odr{grid-template-columns:1fr 1fr;padding:10px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px}.odr [data-f=item],.odr [data-f=memo]{grid-column:1/-1}}
+@media(max-width:860px){.odh{display:none}.odr{grid-template-columns:1fr 1fr;padding:10px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px}.odr [data-f=item],.odr [data-f=memo]{grid-column:1/-1}.odr .odi:empty{display:none}.odr .odi::before{content:attr(data-l) ' ';font-weight:700}}
 </style>
   <div class="panel">
     <h2>주문하기</h2>
     <p>쓰시던 발주서와 같은 순서(납기일 · 품명 · 규격 · 수량 · 단위 · 학교)로 적어 보냅니다. 엑셀로 주문하려면 ‘엑셀 파일로 주문하기’를 눌러 쓰시던 발주서나 내려받은 주문 양식을 올리세요(파일을 이 칸 위로 끌어다 놓아도 됩니다). 엑셀에서 여러 줄을 복사해 첫 칸에 붙여넣어도 채워집니다. 다른 업체에는 보이지 않습니다.</p>
-    <div class="odh"><span>납기일</span><span>품명</span><span>규격</span><span>수량</span><span>단위</span><span>학교·납품처</span><span>비고</span><span></span></div>
+    <div class="odh"><span>납기일</span><span>품명</span><span>규격</span><span>수량</span><span>단위</span><span>원산지</span><span>보관</span><span>학교·납품처</span><span>비고</span><span></span></div>
     <div id="odRows"></div><datalist id="odDl"></datalist>
     <div class="odbar"><button type="button" class="ghost sm" id="odAddBtn">줄 추가</button><button type="button" class="ghost sm" id="odFileBtn">엑셀 파일로 주문하기</button><input type="file" id="odFile" accept=".xls,.xlsx" class="hide"><button type="button" class="ghost sm" id="odTplBtn">주문 양식 내려받기</button><span class="note" id="odCnt"></span></div>
     <label class="f" style="margin-top:14px"><span>전할 말 (없으면 비워 두세요)</span><input id="odMemo" maxlength="300" placeholder="예: 오전 입고 부탁드립니다"></label>
@@ -1279,19 +1279,19 @@ let odOpen=false,erpCan=false;
 const odOk=()=>!!me&&me.kind==='agency'&&!TEST&&(VIEW||odOpen),odOrg=()=>VIEW?me.org:null;
 const OD_F=[['due','납기일','date'],['item','품명'],['spec','규격'],['qty','수량'],['unit','단위'],['school','학교·납품처'],['memo','비고']];
 let odItems=[],odGoods=[],odGKey={},odGName={};
-/* 품명을 적거나 목록에서 고르면 등록된 솔바로 품목인지 알아보고 규격·단위를 채운다. 알아본 줄은 품목 코드와 함께 보낸다 */
+/* 품명을 적거나 목록에서 고르면 등록된 솔바로 품목인지 알아보고 규격·단위를 채우고 원산지·보관을 보여 준다. 알아본 줄은 품목 코드와 함께 보낸다 */
 const odKey=g=>g.name+(g.spec?' · '+g.spec:'');
 function odRecog(r){const q=k=>r.querySelector(`[data-f=${k}]`),it=q('item'),sp=q('spec'),un=q('unit'),v=it.value.trim();let g=odGKey[v];
   if(g){it.value=g.name;sp.value=g.spec;if(g.unit)un.value=g.unit}
   else{const s=sp.value.trim();g=v?odGKey[v+(s?' · '+s:'')]||odGName[v]||null:null;if(g){if(!s)sp.value=g.spec;if(!un.value.trim()&&g.unit)un.value=g.unit}}
-  r.dataset.code=g?g.code:'';it.classList.toggle('hit',!!g);it.title=g?'등록된 품목 · 코드 '+g.code:''}
+  r.dataset.code=g?g.code:'';r.querySelector('[data-x=origin]').textContent=g?g.origin||'':'';r.querySelector('[data-x=storage]').textContent=g?g.storage||'':'';it.classList.toggle('hit',!!g);it.title=g?'등록된 품목 · 코드 '+g.code:''}
 function odReset(){$('#odRows').innerHTML='';for(let i=0;i<3;i++)odAdd();odCount()}
 async function initOrder(){$('#orderNavBtn').classList.add('hide');$('#erpNavBtn').classList.add('hide');if(TEST||!me)return;
   try{if(me.kind==='agency'&&!VIEW){const {data}=await sb.rpc('erp_agency_open');odOpen=data===true}
     if(office||VIEW){const {data}=await sb.rpc('erp_can');erpCan=data===true}else erpCan=false}catch(e){console.warn(e)}
   $('#erpNavBtn').classList.toggle('hide',!erpCan||VIEW);$('#orderNavBtn').classList.toggle('hide',!odOk());if(odOk()){$('#odMemo').value='';odReset()}}
 function odAdd(focus){const prev=$('#odRows').lastElementChild,r=document.createElement('div');r.className='odr';
-  r.innerHTML=OD_F.map(f=>`<input data-f="${f[0]}"${f[2]?' type="'+f[2]+'"':''} placeholder="${f[1]}" aria-label="${f[1]}"${f[0]==='item'?' autocomplete="off"':''}${f[0]==='qty'?' inputmode="decimal"':''}>`).join('')+'<button type="button" class="ghost sm odx">지우기</button>';
+  r.innerHTML=OD_F.map(f=>`<input data-f="${f[0]}"${f[2]?' type="'+f[2]+'"':''} placeholder="${f[1]}" aria-label="${f[1]}"${f[0]==='item'?' autocomplete="off"':''}${f[0]==='qty'?' inputmode="decimal"':''}>${f[0]==='unit'?'<span class="odi" data-x="origin" data-l="원산지"></span><span class="odi" data-x="storage" data-l="보관"></span>':''}`).join('')+'<button type="button" class="ghost sm odx">지우기</button>';
   if(prev&&focus)['due','school'].forEach(k=>r.querySelector(`[data-f=${k}]`).value=prev.querySelector(`[data-f=${k}]`).value);
   $('#odRows').append(r);if(focus)r.querySelector('[data-f=item]').focus();return r}
 /* 품명을 일부만 쳐도 등록 품목 후보를 규격·단위와 함께 칸 아래에 보여 준다. 누르거나 ↓↑·Enter 로 고른다 */
@@ -1303,7 +1303,7 @@ function odSugShow(inp){odSugHide();const ws=inp.value.trim().toLowerCase().spli
   if(!all.length){const nzz=v=>String(v||'').replace(/[\s\[\]()（）·.,\-_\/]/g,'').toLowerCase(),sub=(w,t)=>{let i=0;for(const c of t){if(c===w[i]&&++i===w.length)return true}return false},nw=ws.map(nzz).filter(Boolean);if(nw.length)all=odGoods.filter(g=>nw.every(w=>sub(w,nzz(g.name+g.spec))))}
   if(!all.length)return;const w0=ws[0];all.sort((a,b)=>(a.code?0:1)-(b.code?0:1)||(a.name.toLowerCase().startsWith(w0)?0:1)-(b.name.toLowerCase().startsWith(w0)?0:1)||a.name.localeCompare(b.name,'ko'));
   odSugL=all.slice(0,50);odSugIn=inp;const el=odSugEl=document.createElement('div');el.id='odSug';
-  el.innerHTML=odSugL.map((g,i)=>`<div data-i="${i}"><b>${esc(g.name)}</b><span>${esc([g.spec,g.unit].filter(Boolean).join(' · ')||(g.code?'':'전에 주문한 품목'))}</span></div>`).join('')+(all.length>50?`<p>${all.length}개 가운데 50개만 보입니다. 글자를 더 적어 주세요.</p>`:'');
+  el.innerHTML=odSugL.map((g,i)=>`<div data-i="${i}"><b>${esc(g.name)}</b><span>${esc([g.spec,g.unit,g.origin,g.storage].filter(Boolean).join(' · ')||(g.code?'':'전에 주문한 품목'))}</span></div>`).join('')+(all.length>50?`<p>${all.length}개 가운데 50개만 보입니다. 글자를 더 적어 주세요.</p>`:'');
   const b=inp.getBoundingClientRect();el.style.left=(b.left+scrollX)+'px';el.style.top=(b.bottom+scrollY+4)+'px';el.style.width=Math.max(b.width,Math.min(560,innerWidth-b.left-12))+'px';document.body.append(el);
   el.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(!d)return;e.preventDefault();odSugPick(+d.dataset.i)})}
 function odSugPick(i){const g=odSugL[i],inp=odSugIn;if(!g||!inp)return;const r=inp.closest('.odr');
@@ -1333,7 +1333,7 @@ async function odRead(f){if(!f)return;toast('엑셀을 읽는 중…');
     const ls=d.lines.filter(l=>l.item&&l.qty>0);if(!ls.length)return toast('읽을 주문 줄이 없습니다');
     odFill(ls);toast(ls.length+'줄을 채웠습니다. 확인하고 ‘주문 보내기’를 눌러 주세요')}catch(er){toast(er.message||String(er))}}
 $('#odRows').addEventListener('click',e=>{const b=e.target.closest('.odx');if(!b)return;b.closest('.odr').remove();if(!$('#odRows').children.length)odAdd();odCount()});
-$('#odRows').addEventListener('input',e=>{if(e.target.dataset.f==='item'){const r=e.target.closest('.odr');if(r.dataset.code){r.dataset.code='';e.target.classList.remove('hit');e.target.title=''}odSugShow(e.target)}odCount()});
+$('#odRows').addEventListener('input',e=>{if(e.target.dataset.f==='item'){const r=e.target.closest('.odr');if(r.dataset.code){r.dataset.code='';e.target.classList.remove('hit');e.target.title='';r.querySelectorAll('.odi').forEach(x=>x.textContent='')}odSugShow(e.target)}odCount()});
 $('#odRows').addEventListener('keydown',e=>{if(e.target.dataset.f!=='item'||!odSugEl||e.isComposing)return;if(e.key==='ArrowDown'){e.preventDefault();odSugMove(1)}else if(e.key==='ArrowUp'){e.preventDefault();odSugMove(-1)}else if(e.key==='Enter'&&odSugI>=0){e.preventDefault();odSugPick(odSugI)}else if(e.key==='Escape')odSugHide()});
 $('#odRows').addEventListener('focusin',e=>{if(e.target.dataset.f==='item'&&e.target.value.trim()&&!e.target.closest('.odr').dataset.code)odSugShow(e.target)});
 $('#odRows').addEventListener('focusout',e=>{if(e.target.dataset.f==='item')setTimeout(()=>{if(odSugIn===e.target)odSugHide()},150)});

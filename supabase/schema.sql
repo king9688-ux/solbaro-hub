@@ -1084,3 +1084,5 @@ grant select, insert, update, delete on public.hub_snt_reads to authenticated;
 -- erp_order_submit 은 줄마다 code 를 받아, 발주가능 품목이면 erp_lines.code 와 maker 를 함께 넣는다.
 
 -- 거래명세표 (2027-01-01, migration erp_cfg_biz): erp_cfg.biz jsonb 에 공급자(솔바로) 등록번호·상호·대표·주소·업태·종목·전화·팩스를 둔다.
+
+-- erp_goods_list: 주문하기 화면에 원산지·보관도 보이도록 origin, storage 를 함께 준다 (값·매입처는 여전히 주지 않음)
