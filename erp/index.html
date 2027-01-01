@@ -23,7 +23,7 @@ nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;
 nav button{font:inherit;background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;color:var(--mute);cursor:pointer;margin-bottom:-1px}
 nav button.on{color:var(--ink);border-bottom-color:var(--brown);font-weight:700}
 nav button small{font-weight:400;color:var(--mute);margin-left:4px}
-/* 발주 관련 탭 네 개는 내림 메뉴 하나로 묶는다 */
+/* 발주 관련 탭 네 개, 품목·단가 탭 두 개는 내림 메뉴로 묶는다 */
 nav .grp{position:relative}nav .gh b{font-weight:inherit}nav .gh i{font-style:normal;font-size:11px;color:var(--mute);margin-left:2px}
 nav .gm{position:absolute;left:0;top:100%;z-index:40;min-width:210px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:4px;display:grid}
 nav .gm.hide{display:none}nav .gm button{text-align:left;border:0;border-radius:6px;margin:0;padding:9px 12px;color:var(--ink);display:flex;justify-content:space-between;gap:16px}nav .gm button:hover{background:var(--soft)}nav .gm button.on{background:var(--soft);font-weight:700}
@@ -108,15 +108,17 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
 <main id="app" class="hide">
   <div class="sum" id="sum"></div>
   <nav id="tabs">
-    <div class="grp" id="tabGrp"><button type="button" class="gh on" id="tabGh" aria-haspopup="true" aria-expanded="false">발주 <b id="tabGhNow"></b> <i>▾</i></button><div class="gm hide" id="tabGm">
+    <div class="grp"><button type="button" class="gh on" aria-haspopup="true" aria-expanded="false">발주 <b></b> <i>▾</i></button><div class="gm hide">
     <button data-t="mail" class="on">받은 발주 메일<small id="cMail"></small></button>
     <button data-t="ord">전체 발주 현황<small id="cOrd"></small></button>
     <button data-t="mk">제조원별 발주<small id="cMk"></small></button>
     <button data-t="st">재고·발주 제안</button>
     </div></div>
     <button data-t="mi">제조원 정보</button>
+    <div class="grp"><button type="button" class="gh" aria-haspopup="true" aria-expanded="false">품목·단가 <b></b> <i>▾</i></button><div class="gm hide">
     <button data-t="it">품목 등록<small id="cIt"></small></button>
     <button data-t="pr">단가 관리</button>
+    </div></div>
     <button data-t="led">제조원 마감 대조<small id="cLed"></small></button>
     <button data-t="gs">거래명세표</button>
   </nav>
@@ -747,10 +749,11 @@ document.addEventListener('keydown',e=>{if(!sgEl||e.target!==sgIn||e.isComposing
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.ef==='code'&&e.target.value.trim()&&!itByCode[(/^\s*(\S+)/.exec(e.target.value)||[])[1]])sgShow(e.target)});
 document.addEventListener('focusout',e=>{if(e.target===sgIn)setTimeout(()=>{if(sgIn===e.target)sgHide()},150)});
 
-/* 탭 묶음(발주): 묶음 안의 탭이 열려 있으면 머리 단추에 그 이름을 보여 준다 */
-function tabGrp(){const gm=$('#tabGm'),on=gm.querySelector('button.on');$('#tabGh').classList.toggle('on',!!on);$('#tabGhNow').textContent=on?'· '+on.firstChild.textContent.trim():'';gm.classList.add('hide');$('#tabGh').setAttribute('aria-expanded','false')}
-$('#tabGh').onclick=e=>{e.stopPropagation();const h=$('#tabGm').classList.toggle('hide');$('#tabGh').setAttribute('aria-expanded',String(!h))};
-document.addEventListener('click',e=>{if(!e.target.closest('#tabGrp'))$('#tabGm').classList.add('hide')});document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#tabGm').classList.add('hide')});tabGrp();
+/* 탭 묶음(발주, 품목·단가): 묶음 안의 탭이 열려 있으면 머리 단추에 그 이름을 보여 준다 */
+const tabShut=x=>$$('#tabs .grp').forEach(g=>{if(g!==x){g.querySelector('.gm').classList.add('hide');g.querySelector('.gh').setAttribute('aria-expanded','false')}});
+function tabGrp(){$$('#tabs .grp').forEach(g=>{const on=g.querySelector('.gm button.on'),h=g.querySelector('.gh');h.classList.toggle('on',!!on);h.querySelector('b').textContent=on?'· '+on.firstChild.textContent.trim():''});tabShut()}
+$$('#tabs .gh').forEach(h=>h.onclick=()=>{const g=h.parentNode;tabShut(g);const hid=g.querySelector('.gm').classList.toggle('hide');h.setAttribute('aria-expanded',String(!hid))});
+document.addEventListener('click',e=>{if(!e.target.closest('#tabs .grp'))tabShut()});document.addEventListener('keydown',e=>{if(e.key==='Escape')tabShut()});tabGrp();
 
 /* ---------- 거래명세표: 솔바로가 쓰던 양식 그대로. 업체용은 A4 한 장에 공급받는자용·공급자용 두 장, 대리점용은 '거래명세서' 한 장. 품명은 이어진 솔바로 품목 이름으로 나간다 ---------- */
 let gsOrgs=null,gsSel='';
