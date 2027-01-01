@@ -127,6 +127,7 @@ tr.sub td{background:rgba(0,0,0,.03);font-size:13px;padding-top:5px;padding-bott
     <div class="bar">
       <select id="fAg"></select><select id="fMk"></select><select id="fDay"></select>
       <select id="fSt"><option value="">모든 상태</option><option value="todo">아직 발주 안 함</option><option value="done">발주함</option></select>
+      <select id="fSort"><option value="desc">납기일 늦은 날부터</option><option value="asc">납기일 빠른 날부터</option></select>
       <input type="search" id="fQ" placeholder="학교·품명 찾기"><datalist id="mkDl2"></datalist>
       <span class="sp"></span><span class="mute" id="ordInfo"></span><button class="b sm" id="ordXls">엑셀로 내려받기</button>
     </div>
@@ -431,7 +432,7 @@ function fillFilters(){const L=live(),opt=(id,first,vals,f)=>{const e=$(id),k=e.
 let edId=0,ordL=[];
 const ordIn=(l,f,t)=>`<input data-ef="${f}"${t==='date'?' type="date"':t==='num'?' class="num" inputmode="decimal"':''}${f==='maker'?' list="mkDl2" placeholder="'+esc(imap[l.item]||'제조원')+'"':''} value="${esc(l[f]??'')}" style="min-width:${t==='num'?64:f==='unit'?48:f==='item'||f==='spec'?130:92}px${t==='num'?';width:76px':''}">`;
 function drawOrd(){const a=$('#fAg').value,k=$('#fMk').value,d=$('#fDay').value,st=$('#fSt').value,q=$('#fQ').value.trim(),pm={};pos.forEach(p=>pm[p.id]=p.po_no);
-  const L=live().filter(l=>(!a||l.agency===a)&&(!k||(mk(l)||'-')===k)&&(!d||l.due===d)&&(!st||(st==='done')===!!l.po_id)&&(!q||(l.school+l.item+l.spec).includes(q))).sort((x,y)=>(x.due||'').localeCompare(y.due||'')||x.agency.localeCompare(y.agency));ordL=L;
+  const L=live().filter(l=>(!a||l.agency===a)&&(!k||(mk(l)||'-')===k)&&(!d||l.due===d)&&(!st||(st==='done')===!!l.po_id)&&(!q||(l.school+l.item+l.spec).includes(q))).sort((x,y)=>($('#fSort').value==='asc'?1:-1)*(x.due||'').localeCompare(y.due||'')||x.agency.localeCompare(y.agency));ordL=L;
   const amt=L.reduce((s,l)=>s+(l.price!=null&&l.qty!=null?l.price*l.qty:0),0),dn=L.filter(l=>l.po_id).length;
   $('#ordInfo').textContent=L.length+'줄 (발주함 '+dn+' · 아직 '+(L.length-dn)+') · 단가 있는 줄 금액 '+won(amt)+'원';
   $('#mkDl2').innerHTML=mkNames().map(n=>`<option value="${esc(n)}">`).join('');
@@ -448,7 +449,7 @@ function drawOrd(){const a=$('#fAg').value,k=$('#fMk').value,d=$('#fDay').value,
     if(!confirm([l.agency,md(l.due),l.school,l.item+' '+num(l.qty)+l.unit].filter(Boolean).join(' · ')+'\n이 주문 줄을 지웁니다.'+(l.po_id?'\n이미 발주서에 들어간 줄입니다(발주서는 그대로 남습니다).':'')+'\n되돌릴 수 없습니다. 지울까요?'))return;
     const {error}=await sb.from('erp_lines').delete().eq('id',l.id);if(error)return fail(error,'삭제');
     await sb.from('erp_mails').update({line_count:lines.filter(x=>x.mail_id===l.mail_id&&x.id!==l.id).length}).eq('id',l.mail_id);await load();draw();toast('지웠습니다')})}
-$('#fSt').onchange=drawOrd;
+$('#fSt').onchange=drawOrd;$('#fSort').onchange=drawOrd;
 $('#ordXls').onclick=()=>{if(!ordL.length)return toast('내려받을 줄이 없습니다');const pm={};pos.forEach(p=>pm[p.id]=p.po_no);
   const ws=XLSX.utils.aoa_to_sheet([['납기일','대리점','납품처·학교','품명','규격·설명','수량','단위','단가','금액','제조원','발주'],...ordL.map(l=>[l.due||'',l.agency,l.school,l.item,l.spec,l.qty,l.unit,l.price??'',l.price!=null&&l.qty!=null?l.price*l.qty:'',mk(l),l.po_id?(pm[l.po_id]||'발주함'):'아직'])]);
   ws['!cols']=[{wch:11},{wch:16},{wch:18},{wch:26},{wch:36},{wch:8},{wch:6},{wch:9},{wch:11},{wch:14},{wch:14}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'전체 발주 현황');XLSX.writeFile(wb,'솔바로_전체발주현황_'+today()+'.xlsx')};
